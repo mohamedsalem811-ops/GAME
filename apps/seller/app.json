@@ -8,7 +8,7 @@
     "scheme": "wasly",
     "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/icon.png",
       "bundleIdentifier": "ly.com.wasl.seller",
       "supportsTablet": false,
       "infoPlist": {
@@ -36,7 +36,7 @@
         {
           "backgroundColor": "#0F766E",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 160
         }
       ],
       "expo-secure-store",
