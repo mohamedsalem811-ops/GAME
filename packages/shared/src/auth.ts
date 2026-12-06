@@ -1,0 +1,59 @@
+import { z } from 'zod';
+import { CLIENT_APPS, ROLES } from './roles';
+import { normalizeLibyanPhone } from './phone';
+
+export const OTP_LENGTH = 6;
+
+export const phoneSchema = z
+  .string()
+  .transform((value, ctx) => {
+    const normalized = normalizeLibyanPhone(value);
+    if (!normalized) {
+      ctx.addIssue({ code: 'custom', message: 'invalid_phone' });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+export const requestOtpSchema = z.object({
+  phone: phoneSchema,
+  app: z.enum(CLIENT_APPS),
+});
+export type RequestOtpInput = z.input<typeof requestOtpSchema>;
+
+export const verifyOtpSchema = z.object({
+  phone: phoneSchema,
+  app: z.enum(CLIENT_APPS),
+  code: z.string().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), 'invalid_code'),
+});
+export type VerifyOtpInput = z.input<typeof verifyOtpSchema>;
+
+export const refreshSchema = z.object({ refreshToken: z.string().min(10) });
+
+export const userSchema = z.object({
+  id: z.string(),
+  phone: z.string(),
+  name: z.string().nullable(),
+  role: z.enum(ROLES),
+  status: z.enum(['active', 'pending', 'suspended']),
+});
+export type PublicUser = z.infer<typeof userSchema>;
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  user: PublicUser;
+}
+
+/** Error codes the API returns; clients translate them. */
+export const API_ERRORS = [
+  'invalid_phone',
+  'invalid_code',
+  'code_expired',
+  'too_many_attempts',
+  'too_many_requests',
+  'not_allowed_in_app',
+  'account_suspended',
+  'unauthorized',
+] as const;
+export type ApiErrorCode = (typeof API_ERRORS)[number];

@@ -1,0 +1,72 @@
+import { DynamicModule, Global, Inject, Logger, Module, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import Redis from 'ioredis';
+import { normalizeLibyanPhone } from '@wasly/shared';
+import { APP_CONFIG, AppConfig } from './config';
+import { KV_STORE, KvStore, RedisKvStore } from './common/kv-store';
+import { DbModule } from './db/db.module';
+import { DB, Db, runMigrations } from './db/database';
+import { ConsoleSmsSender, SMS_SENDER } from './sms/sms-sender';
+import { OtpService } from './auth/otp.service';
+import { TokensService } from './auth/tokens.service';
+import { AuthService } from './auth/auth.service';
+import { AuthGuard } from './auth/guards';
+import { AuthController } from './auth/auth.controller';
+import { UsersService } from './users/users.service';
+import { AdminController } from './admin/admin.controller';
+import { HealthController } from './health/health.controller';
+
+@Global()
+@Module({})
+class CoreModule {
+  static forRoot(config: AppConfig, kv?: KvStore): DynamicModule {
+    return {
+      module: CoreModule,
+      providers: [
+        { provide: APP_CONFIG, useValue: config },
+        kv
+          ? { provide: KV_STORE, useValue: kv }
+          : { provide: KV_STORE, useFactory: () => new RedisKvStore(new Redis(config.REDIS_URL)) },
+        { provide: SMS_SENDER, inject: [KV_STORE], useFactory: (store: KvStore) => new ConsoleSmsSender(store) },
+      ],
+      exports: [APP_CONFIG, KV_STORE, SMS_SENDER],
+    };
+  }
+}
+
+@Module({})
+export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger('Bootstrap');
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(KV_STORE) private readonly kv: KvStore,
+    private readonly users: UsersService,
+  ) {}
+
+  static forRoot(config: AppConfig, kv?: KvStore): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
+      controllers: [AuthController, AdminController, HealthController],
+      providers: [UsersService, OtpService, TokensService, AuthService, AuthGuard],
+    };
+  }
+
+  async onApplicationBootstrap() {
+    await runMigrations(this.db);
+    const phone = this.config.SUPER_ADMIN_PHONE && normalizeLibyanPhone(this.config.SUPER_ADMIN_PHONE);
+    if (phone) {
+      const existing = await this.users.findByPhone(phone);
+      if (existing?.role !== 'super_admin') {
+        await this.users.upsertStaff(null, phone, 'super_admin');
+        this.logger.log(`Super admin ready: ${phone}`);
+      }
+    }
+  }
+
+  async onApplicationShutdown() {
+    if (this.kv instanceof RedisKvStore) await this.kv.quit();
+  }
+}
