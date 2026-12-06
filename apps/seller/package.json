@@ -50,7 +50,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "dev": "expo start",
-    "eas-build-post-install": "pnpm --filter @wasly/shared build"
+    "eas-build-post-install": "pnpm --filter @wasly/shared build",
+    "publish:expo-go": "EXPO_GO=1 EXPO_PUBLIC_SHOW_PROTOTYPES=1 EXPO_PUBLIC_API_URL=https://api-test.wasl.com.ly eas update --branch expo-go --environment preview --platform all"
   },
   "private": true
 }
