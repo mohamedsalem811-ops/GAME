@@ -5,4 +5,6 @@ export { HomeScreen } from './screens/home-screen';
 export { useAuth } from './auth';
 export { useI18n } from './i18n';
 export { API_URL } from './api';
-export * from './theme';
+export { colors, spacing, radius, fontSize } from './theme';
+export * from './ds';
+export * from './proto';

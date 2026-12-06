@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, fontSize, radius, spacing } from '../theme';
+import { colors, fonts, fontSize, radius, spacing } from '../theme';
+import { Mark } from '../ds/brand';
 
 export function Screen({ children }: { children: ReactNode }) {
   return (
@@ -29,6 +30,7 @@ export function Screen({ children }: { children: ReactNode }) {
 export function Brand({ title, tagline }: { title: string; tagline: string }) {
   return (
     <View style={styles.brandBox}>
+      <Mark size={88} />
       <Text style={styles.brand}>{title}</Text>
       <Text style={styles.muted}>{tagline}</Text>
     </View>
@@ -105,13 +107,13 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center' },
   brandBox: { alignItems: 'center', marginBottom: spacing.lg },
-  brand: { fontSize: fontSize.brand, fontWeight: '800', color: colors.brand },
-  title: { fontSize: fontSize.title, fontWeight: '700', color: colors.text },
-  body: { fontSize: fontSize.body, color: colors.text, lineHeight: 24 },
+  brand: { fontSize: fontSize.brand, fontFamily: fonts.bold, lineHeight: 50, color: colors.brand },
+  title: { fontSize: fontSize.title, fontFamily: fonts.bold, lineHeight: 36, color: colors.text },
+  body: { fontSize: fontSize.body, color: colors.text, lineHeight: 26, fontFamily: fonts.regular },
   muted: { color: colors.muted },
-  error: { color: colors.danger, fontSize: fontSize.small },
+  error: { color: colors.danger, fontSize: fontSize.small, fontFamily: fonts.regular },
   field: { gap: spacing.xs },
-  label: { fontSize: fontSize.small, fontWeight: '600', color: colors.text },
+  label: { fontSize: fontSize.small, fontFamily: fonts.semibold, color: colors.text },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -119,6 +121,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 12,
     fontSize: 18,
+    fontFamily: fonts.regular,
     backgroundColor: colors.card,
     color: colors.text,
   },
@@ -132,9 +135,9 @@ const styles = StyleSheet.create({
   },
   buttonPressed: { backgroundColor: colors.brandDark },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: colors.onBrand, fontSize: fontSize.body, fontWeight: '700' },
+  buttonText: { color: colors.onBrand, fontSize: fontSize.body, fontFamily: fonts.bold },
   linkButton: { paddingVertical: spacing.sm, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
-  linkText: { color: colors.brand, fontSize: fontSize.body, fontWeight: '600' },
+  linkText: { color: colors.brand, fontSize: fontSize.body, fontFamily: fonts.semibold },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.lg,
