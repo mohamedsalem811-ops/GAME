@@ -3,3 +3,7 @@ export * from './phone';
 export * from './auth';
 export * from './i18n';
 export * from './brand';
+export * from './money';
+export * from './geo';
+export * from './pricing';
+export * from './chat-parse';

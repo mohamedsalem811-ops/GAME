@@ -2,8 +2,8 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { svgA11y } from './svg-a11y';
 
 /** Parcel sizes as pictograms instead of words. Limits are checked by the API in step 3. */
-export const PARCEL_SIZES = ['envelope', 'shoebox', 'suitcase', 'fridge', 'pallet'] as const;
-export type ParcelSize = (typeof PARCEL_SIZES)[number];
+import type { ParcelSize } from '@wasly/shared';
+export { PARCEL_SIZES, type ParcelSize } from '@wasly/shared';
 
 export function ParcelIcon({
   size: kind,
