@@ -49,7 +49,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "dev": "expo start"
+    "dev": "expo start",
+    "eas-build-post-install": "pnpm --filter @wasly/shared build"
   },
   "private": true
 }
