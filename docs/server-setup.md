@@ -1,85 +1,66 @@
 # Test server setup (Libyan Spider VPS)
 
-Server: Araneae Native VPS, 2 vCPU, 4 GB RAM, 40 GB disk, Ubuntu 24.04 LTS, no control panel.
+Server: Araneae Native VPS (2 vCPU, 4 GB RAM, 40 GB), Ubuntu 24.04 LTS.
+**Never paste passwords, API keys or private keys into chat, issues or code.**
 
-Do these steps once, in order, from the VPS web console or over SSH as root. **Never paste the root password or private keys into chat, issues or code.**
+## 1. DNS (wasl.com.ly domain panel)
 
-## 1. Update and rename the server
-
-```bash
-apt update && apt -y full-upgrade
-hostnamectl set-hostname test-01.wasl.com.ly
-timedatectl set-timezone Africa/Tripoli
-reboot
-```
-
-## 2. Create a deploy user with an SSH key
-
-On **your own computer**, make a key if you don't have one: `ssh-keygen -t ed25519 -C "wasly"`.
-
-On the server:
-
-```bash
-adduser --disabled-password --gecos "" wasly
-usermod -aG sudo wasly
-mkdir -p /home/wasly/.ssh
-nano /home/wasly/.ssh/authorized_keys      # paste your PUBLIC key (the .pub file), one line
-chown -R wasly:wasly /home/wasly/.ssh && chmod 700 /home/wasly/.ssh && chmod 600 /home/wasly/.ssh/authorized_keys
-passwd wasly                               # password for sudo only
-```
-
-Check from your computer that `ssh wasly@<server-ip>` works **before** the next step.
-
-## 3. Turn off password and root logins
-
-```bash
-cat > /etc/ssh/sshd_config.d/10-wasly.conf <<'EOF'
-PermitRootLogin no
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-EOF
-systemctl restart ssh
-```
-
-## 4. Firewall and brute-force protection
-
-```bash
-ufw allow OpenSSH
-ufw allow 80/tcp
-ufw allow 443/tcp
-ufw enable
-apt -y install fail2ban unattended-upgrades
-systemctl enable --now fail2ban
-dpkg-reconfigure -plow unattended-upgrades
-```
-
-## 5. Install Docker
-
-```bash
-curl -fsSL https://get.docker.com | sh
-usermod -aG docker wasly
-```
-
-Docker publishes ports past UFW, so in the compose files only the web server (ports 80/443) is published; the database and Redis stay on the internal Docker network.
-
-## 6. DNS
-
-At the wasl.com.ly domain panel, add A records pointing to the server's IP:
+Add two A records pointing to the server's IP address:
 
 | Name | Used for |
 | --- | --- |
 | `api-test` | API (the mobile test builds use `https://api-test.wasl.com.ly`) |
 | `admin-test` | Staff dashboard |
-| `track-test` | Customer tracking page |
 
-HTTPS certificates are issued automatically by the web server once these records point at the server.
+## 2. Your own SSH key (on your Windows PC, PowerShell)
 
-## 7. Automatic deploys (next)
+```powershell
+ssh-keygen -t ed25519            # press Enter for every question
+type $env:USERPROFILE\.ssh\id_ed25519.pub
+```
 
-When steps 1–6 are done, the remaining pieces are added to this repository:
+Copy the printed line (it starts with `ssh-ed25519`). It is the **public** key and safe to share.
 
-- a production compose file (API, admin, tracking page, PostgreSQL + PostGIS, Redis, MinIO, and Caddy for HTTPS);
-- a GitHub Actions job that builds the images and deploys over SSH on every push to `main`;
-- daily database backups copied off the server.
+## 3. Run the setup script on the server
 
-For that, add a separate deploy key: make a new key pair, put its public key in `/home/wasly/.ssh/authorized_keys`, and save the private key as the GitHub Actions secret `DEPLOY_SSH_KEY` (GitHub → repository Settings → Secrets and variables → Actions). Add the server IP as the secret `DEPLOY_HOST`.
+In the Libyan Spider panel, check that the server firewall (جدار الحماية) allows ports 22, 80 and 443.
+
+From PowerShell, log in as root with the password from Libyan Spider:
+
+```powershell
+ssh root@<server-ip>
+```
+
+Then on the server:
+
+```bash
+nano bootstrap.sh      # paste the whole of infra/server/bootstrap.sh, then Ctrl+O, Enter, Ctrl+X
+WASLY_SSH_KEY="ssh-ed25519 AAAA...your line..." bash bootstrap.sh
+```
+
+The script updates the system, sets the hostname to `test-01.wasl.com.ly`, creates the user `wasly` with your key, turns on the firewall and Fail2ban, installs Docker, creates `/opt/wasly/.env` with random passwords, and turns off password and root logins. It asks you once for a sudo password for `wasly`.
+
+At the end it prints three values. Add each as a GitHub secret (repository **Settings → Secrets and variables → Actions → New repository secret**): `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_SSH_KEY`. Then:
+
+```bash
+sudo nano /opt/wasly/.env      # set RESALA_API_KEY and SUPER_ADMIN_PHONE (your mobile)
+sudo rm /root/wasly-deploy-key
+sudo reboot
+```
+
+From now on, log in with `ssh wasly@<server-ip>` (root and passwords are off).
+
+## 4. Deploy
+
+GitHub Actions deploys on every push to the default branch, or by hand: **Actions → Deploy test server → Run workflow**. It builds the images, copies them to the server, starts everything with Docker Compose, and checks the API health. Caddy gets HTTPS certificates automatically once DNS points at the server.
+
+Then open `https://admin-test.wasl.com.ly` and log in with `SUPER_ADMIN_PHONE`; the code arrives by SMS from Resala.
+
+## Day to day
+
+```bash
+cd /opt/wasly
+docker compose ps                 # what is running
+docker compose logs -f api        # API logs
+ls backups/                       # daily database backups (03:30, kept 14 days)
+```

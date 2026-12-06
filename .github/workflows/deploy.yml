@@ -1,0 +1,57 @@
+name: Deploy test server
+
+on:
+  push:
+    branches: [claude/epic-newton-vtq3o1, main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-test
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - name: Check that the server is set up
+        id: ready
+        run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "DEPLOY_HOST secret not set yet; skipping deploy (see docs/server-setup.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - name: Build images
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          docker build -f services/api/Dockerfile -t wasly-api:latest .
+          docker build -f apps/admin/Dockerfile -t wasly-admin:latest .
+          docker save wasly-api:latest wasly-admin:latest | gzip > images.tar.gz
+      - name: SSH access
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Upload and restart
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          scp images.tar.gz infra/server/docker-compose.yml infra/server/Caddyfile infra/server/backup.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
+          ssh "wasly@$DEPLOY_HOST" 'set -e
+            cd /opt/wasly
+            gunzip -c images.tar.gz | docker load && rm images.tar.gz
+            chmod +x backup.sh
+            docker compose up -d --remove-orphans
+            docker image prune -f
+            (crontab -l 2>/dev/null | grep -v backup.sh; echo "30 3 * * * /opt/wasly/backup.sh") | crontab -
+            sleep 10
+            docker compose ps'
+      - name: Health check
+        if: steps.ready.outputs.go == 'true'
+        run: ssh "wasly@$DEPLOY_HOST" 'docker compose -f /opt/wasly/docker-compose.yml exec -T api wget -qO- http://localhost:4000/api/health'

@@ -6,7 +6,7 @@ import { APP_CONFIG, AppConfig } from './config';
 import { KV_STORE, KvStore, RedisKvStore } from './common/kv-store';
 import { DbModule } from './db/db.module';
 import { DB, Db, runMigrations } from './db/database';
-import { ConsoleSmsSender, SMS_SENDER } from './sms/sms-sender';
+import { ConsoleSmsSender, ResalaSmsSender, SMS_SENDER } from './sms/sms-sender';
 import { OtpService } from './auth/otp.service';
 import { TokensService } from './auth/tokens.service';
 import { AuthService } from './auth/auth.service';
@@ -27,7 +27,18 @@ class CoreModule {
         kv
           ? { provide: KV_STORE, useValue: kv }
           : { provide: KV_STORE, useFactory: () => new RedisKvStore(new Redis(config.REDIS_URL)) },
-        { provide: SMS_SENDER, inject: [KV_STORE], useFactory: (store: KvStore) => new ConsoleSmsSender(store) },
+        {
+          provide: SMS_SENDER,
+          inject: [KV_STORE],
+          useFactory: (store: KvStore) =>
+            config.SMS_PROVIDER === 'resala'
+              ? new ResalaSmsSender({
+                  apiKey: config.RESALA_API_KEY!,
+                  sender: config.RESALA_SENDER || undefined,
+                  test: config.RESALA_TEST_MODE,
+                })
+              : new ConsoleSmsSender(store),
+        },
       ],
       exports: [APP_CONFIG, KV_STORE, SMS_SENDER],
     };

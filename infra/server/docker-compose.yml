@@ -1,0 +1,67 @@
+# Wasly test server. Lives in /opt/wasly next to .env (created by bootstrap.sh).
+# Deployed by GitHub Actions (.github/workflows/deploy.yml); images are loaded, not pulled.
+name: wasly
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api, admin]
+
+  api:
+    image: wasly-api:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://wasly:${POSTGRES_PASSWORD}@postgres:5432/wasly
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      SMS_PROVIDER: ${SMS_PROVIDER:-resala}
+      RESALA_API_KEY: ${RESALA_API_KEY:-}
+      RESALA_SENDER: ${RESALA_SENDER:-}
+      SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE}
+      CORS_ORIGINS: https://${ADMIN_DOMAIN}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  admin:
+    image: wasly-admin:latest
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+    depends_on: [api]
+
+  postgres:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wasly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: wasly
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wasly']
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+
+volumes:
+  caddy_data:
+  pgdata:
+  redisdata:

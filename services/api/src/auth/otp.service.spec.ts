@@ -1,9 +1,14 @@
 import { MemoryKvStore } from '../common/kv-store';
-import type { SmsSender } from '../sms/sms-sender';
+import { loginCodeMessage, randomCode, type SmsSender } from '../sms/sms-sender';
 import { OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, OTP_TTL_SECONDS, OtpService } from './otp.service';
 
 class CapturingSms implements SmsSender {
   last = '';
+  async sendLoginCode(phone: string, length: number) {
+    const code = randomCode(length);
+    await this.send(phone, loginCodeMessage(code));
+    return code;
+  }
   async send(_phone: string, message: string) {
     this.last = message;
   }

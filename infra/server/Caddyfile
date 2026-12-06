@@ -1,0 +1,10 @@
+# HTTPS certificates are issued automatically once DNS points here.
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy api:4000
+}
+
+{$ADMIN_DOMAIN} {
+	encode gzip
+	reverse_proxy admin:3000
+}

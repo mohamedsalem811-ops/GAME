@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { OTP_LENGTH } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
@@ -32,11 +32,10 @@ export class OtpService {
       throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const code = randomInt(0, 10 ** OTP_LENGTH).toString().padStart(OTP_LENGTH, '0');
+    const code = await this.sms.sendLoginCode(phone, OTP_LENGTH);
     await this.kv.set(`otp:code:${phone}`, hash(code, phone), OTP_TTL_SECONDS);
     await this.kv.del(`otp:attempts:${phone}`);
     await this.kv.set(cooldownKey, '1', OTP_RESEND_COOLDOWN_SECONDS);
-    await this.sms.send(phone, `رمز الدخول إلى وصّلي: ${code}\nWasly code: ${code}`);
     return { resendAfterSeconds: OTP_RESEND_COOLDOWN_SECONDS };
   }
 

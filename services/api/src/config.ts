@@ -7,7 +7,13 @@ const configSchema = z.object({
   REDIS_URL: z.string().url(),
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
-  SMS_PROVIDER: z.enum(['console']).default('console'),
+  SMS_PROVIDER: z.enum(['console', 'resala']).default('console'),
+  RESALA_API_KEY: z.string().optional(),
+  RESALA_SENDER: z.string().optional(),
+  RESALA_TEST_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   SUPER_ADMIN_PHONE: z.string().optional(),
   CORS_ORIGINS: z.string().default(''),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
@@ -22,7 +28,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     const problems = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Invalid configuration:\n${problems}`);
   }
-  return parsed.data;
+  const config = parsed.data;
+  if (config.SMS_PROVIDER === 'resala' && !config.RESALA_API_KEY) {
+    throw new Error('Invalid configuration:\nRESALA_API_KEY is required when SMS_PROVIDER=resala');
+  }
+  if (config.NODE_ENV === 'production' && config.SMS_PROVIDER === 'console') {
+    throw new Error('Invalid configuration:\nSMS_PROVIDER=console is for testing only; use resala in production');
+  }
+  return config;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

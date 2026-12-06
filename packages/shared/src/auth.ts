@@ -52,6 +52,7 @@ export const API_ERRORS = [
   'code_expired',
   'too_many_attempts',
   'too_many_requests',
+  'sms_failed',
   'not_allowed_in_app',
   'account_suspended',
   'unauthorized',
