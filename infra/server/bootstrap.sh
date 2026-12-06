@@ -47,6 +47,7 @@ if [ ! -f /opt/wasly/.env ]; then
 # Wasly test server settings. Edit RESALA_API_KEY, RESALA_SENDER and SUPER_ADMIN_PHONE; leave the rest.
 API_DOMAIN=api-test.wasl.com.ly
 ADMIN_DOMAIN=admin-test.wasl.com.ly
+TRACK_DOMAIN=track-test.wasl.com.ly
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JWT_ACCESS_SECRET=$(openssl rand -hex 32)
 JWT_REFRESH_SECRET=$(openssl rand -hex 32)

@@ -9,10 +9,11 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      TRACK_DOMAIN: ${TRACK_DOMAIN:-track-test.wasl.com.ly}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
-    depends_on: [api, admin]
+    depends_on: [api, admin, track]
 
   api:
     image: wasly-api:latest
@@ -35,6 +36,14 @@ services:
 
   admin:
     image: wasly-admin:latest
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:4000
+    depends_on: [api]
+
+  # Recipient pages (pin link, tracking): no login, talks to the API from the server side.
+  track:
+    image: wasly-track:latest
     restart: unless-stopped
     environment:
       API_URL: http://api:4000

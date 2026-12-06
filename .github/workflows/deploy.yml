@@ -32,7 +32,8 @@ jobs:
         run: |
           docker build -f services/api/Dockerfile -t wasly-api:latest .
           docker build -f apps/admin/Dockerfile -t wasly-admin:latest .
-          docker save wasly-api:latest wasly-admin:latest | gzip > images.tar.gz
+          docker build -f apps/track/Dockerfile -t wasly-track:latest .
+          docker save wasly-api:latest wasly-admin:latest wasly-track:latest | gzip > images.tar.gz
       - name: SSH access
         if: steps.ready.outputs.go == 'true'
         run: |

@@ -8,3 +8,8 @@
 	encode gzip
 	reverse_proxy admin:3000
 }
+
+{$TRACK_DOMAIN} {
+	encode gzip
+	reverse_proxy track:3001
+}
