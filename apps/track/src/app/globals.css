@@ -53,4 +53,6 @@ label { font-weight: 600; font-size: 14px; }
 .avatar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; flex: none; }
 .footer-growth { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; padding-top: 8px; }
 .map { position: relative; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); cursor: crosshair; touch-action: manipulation; }
-.map svg { display: block; width: 100%; height: auto; }
+.map > svg { display: block; width: 100%; height: auto; }
+.live-map { height: 320px; cursor: crosshair; }
+.pin-icon { background: none; border: none; }

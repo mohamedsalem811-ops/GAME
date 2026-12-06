@@ -1,0 +1,22 @@
+/** The API, reached from this server (never from the browser, so no CORS and no public API address). */
+export const API_URL = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+
+export const TOKEN_RE = /^[A-Za-z0-9_-]{10,40}$/;
+
+export interface LocateInfo {
+  code: string;
+  shopName: string | null;
+  recipientName: string;
+  landmark: string | null;
+  area: string | null;
+  shared: boolean;
+  /** Dirhams, once the price is known. */
+  toPay: number | null;
+  paymentMethod: 'cash' | 'transfer' | 'prepaid';
+}
+
+export async function getLocate(token: string): Promise<LocateInfo | null> {
+  const res = await fetch(`${API_URL}/api/public/locate/${token}`, { cache: 'no-store' }).catch(() => null);
+  if (!res?.ok) return null;
+  return res.json();
+}
