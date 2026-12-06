@@ -14,6 +14,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <aside className="sidebar">
         <p className="brand">{t('app.seller')}</p>
         <Link href="/">{t('nav.overview')}</Link>
+        <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
+        <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>
+        <Link href="/settings">{lang === 'ar' ? 'الإعدادات' : 'Settings'}</Link>
         <Link href="/staff">{t('nav.staff')}</Link>
         {user.role === 'super_admin' && <Link href="/sms-log">{t('nav.smsLog')}</Link>}
         <div className="spacer" />
