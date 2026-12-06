@@ -54,4 +54,11 @@ jobs:
             docker compose ps'
       - name: Health check
         if: steps.ready.outputs.go == 'true'
-        run: ssh "wasly@$DEPLOY_HOST" 'docker compose -f /opt/wasly/docker-compose.yml exec -T api wget -qO- http://localhost:4000/api/health'
+        run: |
+          ssh "wasly@$DEPLOY_HOST" 'cd /opt/wasly
+            for i in $(seq 1 12); do
+              docker compose exec -T api wget -qO- http://127.0.0.1:4000/api/health && exit 0
+              sleep 5
+            done
+            docker compose logs --tail 50 api
+            exit 1'
