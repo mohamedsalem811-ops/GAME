@@ -329,7 +329,7 @@ export function SellerNewOrder({ againId }: { againId?: string }) {
           onChange={setAskPin}
         />
         <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-          <Field label={L('المنطقة', 'Area')} value={area} onChangeText={setArea} placeholder={L('سوق الجمعة', 'Souq al-Jumaa')} />
+          <Field grow label={L('المنطقة', 'Area')} value={area} onChangeText={setArea} placeholder={L('سوق الجمعة', 'Souq al-Jumaa')} />
         </Row>
         <Field
           label={L('أقرب معلم', 'Nearest landmark')}

@@ -1,5 +1,5 @@
-import { HomeScreen } from '@wasly/mobile';
+import { SellerHomeScreen } from '@wasly/mobile/seller';
 
 export default function HomeRoute() {
-  return <HomeScreen />;
+  return <SellerHomeScreen />;
 }

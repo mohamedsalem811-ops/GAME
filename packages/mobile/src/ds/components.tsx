@@ -4,6 +4,7 @@ import {
   LayoutChangeEvent,
   Pressable,
   ScrollView,
+  ScrollViewProps,
   StyleProp,
   Text,
   TextProps,
@@ -68,10 +69,13 @@ export function Screen({
   scroll = true,
   padded = true,
   footer,
+  refreshControl,
 }: {
   children: ReactNode;
   scroll?: boolean;
   padded?: boolean;
+  /** Pull to refresh, for screens that show live data. */
+  refreshControl?: ScrollViewProps['refreshControl'];
   /** Stays at the bottom, above the keyboard: the one main action. */
   footer?: ReactNode;
 }) {
@@ -80,7 +84,7 @@ export function Screen({
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right', 'bottom']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
           {children}
         </ScrollView>
       ) : (

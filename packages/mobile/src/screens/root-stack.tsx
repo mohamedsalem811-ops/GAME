@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from '../auth';
 import { I18nProvider } from '../i18n';
 import { ThemeProvider, useTheme, useWaslyFonts } from '../ds/theme';
 
-function Routes() {
+function Routes({ screens }: { screens: string[] }) {
   const { user, ready } = useAuth();
   const { colors, dark } = useTheme();
   if (!ready) return null;
@@ -15,7 +15,9 @@ function Routes() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Protected guard={!!user}>
-          <Stack.Screen name="home" />
+          {screens.map((name) => (
+            <Stack.Screen key={name} name={name} />
+          ))}
         </Stack.Protected>
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />
@@ -29,7 +31,7 @@ function Routes() {
 }
 
 /** The root layout both apps share: fonts, theme, language, login state, and the screens each one may open. */
-export function RootStack({ app }: { app: Exclude<ClientApp, 'admin'> }) {
+export function RootStack({ app, screens = ['home'] }: { app: Exclude<ClientApp, 'admin'>; /** Routes that need a login. */ screens?: string[] }) {
   const fontsReady = useWaslyFonts();
   if (!fontsReady) return null;
   return (
@@ -37,7 +39,7 @@ export function RootStack({ app }: { app: Exclude<ClientApp, 'admin'> }) {
       <ThemeProvider>
         <I18nProvider>
           <AuthProvider app={app}>
-            <Routes />
+            <Routes screens={screens} />
           </AuthProvider>
         </I18nProvider>
       </ThemeProvider>

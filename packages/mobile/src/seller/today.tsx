@@ -1,0 +1,187 @@
+import { RefreshControl, View } from 'react-native';
+import { router } from 'expo-router';
+import { toLyd } from '@wasly/shared';
+import { Button, Card, Icon, IconButton, Logo, Money, ParcelIcon, Row, Screen, Section, StatusBadge, TopBar, Txt, useTheme } from '../ds';
+import { radii, space } from '../ds/tokens';
+import { useAuth } from '../auth';
+import { useI18n, useL } from '../i18n';
+import { SellerOrder, useLoad, useSellerApi } from './data';
+import { statusText, zoneName } from './labels';
+
+const go = (href: string) => router.push(href as never);
+const ACTIVE = ['pending', 'assigned', 'picked_up'];
+const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
+
+const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+
+export function SellerHomeScreen() {
+  const { L, lang } = useL();
+  const { setLanguage } = useI18n();
+  const { colors, dark, setPreference } = useTheme();
+  const { logout } = useAuth();
+  const sellerApi = useSellerApi();
+  const profile = useLoad(sellerApi.profile);
+  const addresses = useLoad(sellerApi.addresses);
+  const orders = useLoad(() => sellerApi.orders('?limit=50'));
+
+  const list = orders.data?.orders ?? [];
+  const needsYou = list.filter((o) => o.status === 'awaiting_location' || o.status === 'failed');
+  const active = list.filter((o) => ACTIVE.includes(o.status));
+  const delivered = list.filter((o) => o.status === 'delivered' && isToday(o.createdAt));
+  const sum = (os: SellerOrder[]) => os.reduce((s, o) => s + (o.quote?.sellerReceives ?? 0), 0);
+  const refreshing = orders.loading && !!orders.data;
+  const refresh = () => {
+    orders.reload();
+    profile.reload();
+    addresses.reload();
+  };
+
+  const setupNeeded = profile.data && (!profile.data.complete || (addresses.data && addresses.data.length === 0));
+
+  return (
+    <Screen
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
+      footer={
+        <Button
+          variant="accent"
+          large
+          icon="plus"
+          title={L('طلب جديد', 'New order')}
+          onPress={() => go(setupNeeded ? '/account' : '/orders/new')}
+        />
+      }
+    >
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Logo size={40} latin={false} />
+        <Row gap={0}>
+          <IconButton icon="globe" label={L('English', 'العربية')} onPress={() => setLanguage(lang === 'ar' ? 'en' : 'ar')} />
+          <IconButton icon={dark ? 'sun' : 'moon'} label={dark ? L('الوضع الفاتح', 'Light mode') : L('الوضع الداكن', 'Dark mode')} onPress={() => setPreference(dark ? 'light' : 'dark')} />
+          <IconButton icon="store" label={L('متجري', 'My shop')} onPress={() => go('/account')} />
+        </Row>
+      </Row>
+
+      {setupNeeded ? (
+        <Card onPress={() => go('/account')} label={L('أكمل بيانات متجرك', 'Finish setting up your shop')} style={{ backgroundColor: colors.accentSoft, borderColor: colors.accentSoft }}>
+          <Row>
+            <Icon name="store" color={colors.text} size={28} />
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">{L('أكمل بيانات متجرك', 'Finish setting up your shop')}</Txt>
+              <Txt variant="small" tone="muted">
+                {L('اسم المتجر ومكان الاستلام، مرة واحدة فقط، ثم تطلب سائقًا في ثوانٍ.', 'Your shop name and pickup place, once, then you can get a driver in seconds.')}
+              </Txt>
+            </View>
+            <Icon name="forward" color={colors.textMuted} size={20} rtl />
+          </Row>
+        </Card>
+      ) : null}
+
+      <View style={{ backgroundColor: colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.lg }}>
+        <Txt variant="heading" tone="onHero">
+          {L('فلوسك', 'Your money')}
+        </Txt>
+        <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+          <MoneyStep label={L('في طلبات جارية', 'In orders on the way')} amount={toLyd(sum(active))} />
+          <Icon name="forward" color={colors.onHeroMuted} size={20} rtl />
+          <MoneyStep label={L('من طلبات اليوم المسلّمة', 'From today’s deliveries')} amount={toLyd(sum(delivered))} highlight />
+        </Row>
+        <Txt variant="small" tone="onHeroMuted">
+          {L('بعد خصم رسوم التوصيل التي عليك. يصلك مرتين في الأسبوع.', 'After the delivery fees you pay. Paid to you twice a week.')}
+        </Txt>
+      </View>
+
+      {orders.error && !orders.data ? (
+        <Card>
+          <Txt>{L('تعذّر تحميل طلباتك. تحقق من الاتصال.', 'Couldn’t load your orders. Check your connection.')}</Txt>
+          <Button variant="secondary" icon="repeat" title={L('حاول مجددًا', 'Try again')} onPress={orders.reload} />
+        </Card>
+      ) : null}
+
+      {needsYou.length ? (
+        <Section title={L('يحتاج متابعتك', 'Needs you')} count={needsYou.length}>
+          {needsYou.map((o) => (
+            <OrderCard key={o.id} o={o} />
+          ))}
+        </Section>
+      ) : null}
+
+      <Section title={L('في الطريق', 'On the move')} count={active.length}>
+        {active.length === 0 && orders.data ? <Txt tone="muted">{L('لا توجد طلبات جارية. اضغط «طلب جديد».', 'No orders on the move. Tap “New order”.')}</Txt> : null}
+        {active.map((o) => (
+          <OrderCard key={o.id} o={o} />
+        ))}
+      </Section>
+
+      {delivered.length ? (
+        <Section title={L('تم التسليم اليوم', 'Delivered today')} count={delivered.length}>
+          {delivered.map((o) => (
+            <OrderCard key={o.id} o={o} />
+          ))}
+        </Section>
+      ) : null}
+
+      <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+        <Button variant="ghost" icon="list" title={L('كل الطلبات', 'All orders')} onPress={() => go('/orders')} />
+        {SHOW_PROTOTYPES ? <Button variant="ghost" title={L('النماذج التجريبية', 'Prototypes')} onPress={() => go('/proto')} /> : null}
+        <Button variant="ghost" title={L('تسجيل الخروج', 'Log out')} onPress={logout} />
+      </Row>
+    </Screen>
+  );
+}
+
+export function OrderCard({ o }: { o: SellerOrder }) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const st = statusText(o.status, L);
+  const place = zoneName(o.drop.zone, lang) || o.drop.area || '';
+  return (
+    <Card onPress={() => go(`/orders/${o.id}`)} label={`${o.recipient.name}, ${st.long}`}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Row style={{ flex: 1 }}>
+          <ParcelIcon size={o.parcel.size} px={32} color={colors.brand} fill={colors.brandSoft} />
+          <View style={{ flex: 1 }}>
+            <Txt variant="bodyStrong">{o.recipient.name}</Txt>
+            <Txt variant="small" tone="muted">
+              {[o.code, place].filter(Boolean).join(' · ')}
+            </Txt>
+          </View>
+        </Row>
+        <StatusBadge tone={st.tone} label={st.short} />
+      </Row>
+      {o.quote && o.status !== 'cancelled' ? (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="small" tone="muted">{L('يصلك', 'You receive')}</Txt>
+          <Money amount={toLyd(o.quote.sellerReceives)} lang={lang} variant="bodyStrong" />
+        </Row>
+      ) : null}
+    </Card>
+  );
+}
+
+function MoneyStep({ label, amount, highlight }: { label: string; amount: number; highlight?: boolean }) {
+  const { lang } = useL();
+  return (
+    <View style={{ flex: 1, gap: space.xxs }}>
+      <Txt variant="label" tone="onHeroMuted">
+        {label}
+      </Txt>
+      <Money amount={amount} lang={lang} tone={highlight ? 'accent' : 'onHero'} />
+    </View>
+  );
+}
+
+/** Every order, newest first, with filters. */
+export function SellerOrdersScreen() {
+  const { L } = useL();
+  const sellerApi = useSellerApi();
+  const { colors } = useTheme();
+  const orders = useLoad(() => sellerApi.orders('?limit=100'));
+  return (
+    <Screen refreshControl={<RefreshControl refreshing={orders.loading && !!orders.data} onRefresh={orders.reload} tintColor={colors.brand} />}>
+      <TopBarHome title={L('كل الطلبات', 'All orders')} />
+      {orders.data?.orders.length === 0 ? <Txt tone="muted">{L('لا توجد طلبات بعد.', 'No orders yet.')}</Txt> : null}
+      {orders.data?.orders.map((o) => <OrderCard key={o.id} o={o} />)}
+    </Screen>
+  );
+}
+
+export const TopBarHome = ({ title }: { title: string }) => <TopBar title={title} home="/home" />;

@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import type {
+  AddressInput,
+  CreateOrderInput,
+  OrderStatus,
+  ParcelSize,
+  Quote,
+  QuoteRequest,
+  QuoteResponse,
+  SellerProfileInput,
+  SellerDeal,
+  VehicleType,
+} from '@wasly/shared';
+import { useAuth } from '../auth';
+
+export interface ZoneRef {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+}
+
+export interface SellerProfile {
+  name: string | null;
+  phone: string;
+  shopName: string | null;
+  sellerType: 'shop' | 'individual' | 'social' | null;
+  pageUrl: string | null;
+  deal: SellerDeal | null;
+  complete: boolean;
+}
+
+export interface PickupAddress {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+  details: string | null;
+  isDefault: boolean;
+  zone: ZoneRef | null;
+}
+
+export interface SellerOrder {
+  id: string;
+  code: string;
+  status: OrderStatus;
+  createdAt: string;
+  pickup: { lat: number; lng: number; zone: ZoneRef | null; details: string | null };
+  recipient: { name: string; phone: string };
+  drop: { lat: number | null; lng: number | null; zone: ZoneRef | null; landmark: string | null; area: string | null; details: string | null; locationShared: boolean };
+  locationToken: string | null;
+  parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
+  vehicle: VehicleType;
+  notes: string | null;
+  paymentMethod: 'cash' | 'transfer' | 'prepaid';
+  feePayer: 'recipient' | 'seller';
+  goodsAmount: number;
+  quote: Quote | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  cancellationFee: number;
+}
+
+/** Where recipients open their pin and tracking links. */
+export const TRACK_URL = (process.env.EXPO_PUBLIC_TRACK_URL ?? 'https://track-test.wasl.com.ly').replace(/\/$/, '');
+export const pinLink = (token: string) => `${TRACK_URL}/p/${token}`;
+
+export function useSellerApi() {
+  const { request } = useAuth();
+  return {
+    profile: () => request<SellerProfile>('/seller/profile'),
+    updateProfile: (body: SellerProfileInput) => request<SellerProfile>('/seller/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+    addresses: () => request<PickupAddress[]>('/seller/addresses'),
+    addAddress: (body: AddressInput) => request<PickupAddress>('/seller/addresses', { method: 'POST', body: JSON.stringify(body) }),
+    deleteAddress: (id: string) => request<void>(`/seller/addresses/${id}`, { method: 'DELETE' }),
+    zones: () => request<(ZoneRef & { color: string })[]>('/seller/zones'),
+    quote: (body: QuoteRequest) => request<QuoteResponse>('/seller/quote', { method: 'POST', body: JSON.stringify(body) }),
+    createOrder: (body: CreateOrderInput) => request<SellerOrder>('/seller/orders', { method: 'POST', body: JSON.stringify(body) }),
+    orders: (params = '') => request<{ orders: SellerOrder[]; next: string | null }>(`/seller/orders${params}`),
+    order: (id: string) => request<SellerOrder>(`/seller/orders/${id}`),
+    cancel: (id: string, reason?: string) => request<SellerOrder>(`/seller/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  };
+}
+
+/** Loads data when the screen opens and each time it comes back into view. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      setData(await loadRef.current());
+      setError(null);
+    } catch (err) {
+      setError((err as { code?: string }).code ?? 'network');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reload, ...deps]),
+  );
+  return { data, error, loading, reload, setData };
+}
+
+/** Runs a value through a delay so typing does not send a request per key. */
+export function useDebounced<T>(value: T, ms = 400): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}

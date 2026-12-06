@@ -63,3 +63,9 @@ export function useI18n(): I18nValue {
   if (!value) throw new Error('useI18n must be used inside I18nProvider');
   return value;
 }
+
+/** Screen copy written in place, Arabic first: L('عربي', 'English'). */
+export function useL() {
+  const { lang } = useI18n();
+  return { lang, L: (ar: string, en: string) => (lang === 'ar' ? ar : en) };
+}

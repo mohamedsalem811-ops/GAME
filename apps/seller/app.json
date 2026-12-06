@@ -54,6 +54,12 @@
             ]
           }
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "وصّلي يستخدم موقعك لتحديد عنوان استلام الطلبات. Wasly uses your location to set where drivers pick up your orders."
+        }
       ]
     ],
     "experiments": {

@@ -1,6 +1,6 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
-import { api } from './api';
+import { api, ApiRequestError, call } from './api';
 import { storage } from './storage';
 
 const REFRESH_KEY = 'wasly.refresh';
@@ -15,6 +15,8 @@ interface AuthValue {
   verifyCode: (code: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPhone: () => void;
+  /** Calls the API as the logged-in user, refreshing the session once if it expired. */
+  request: <T>(path: string, init?: RequestInit) => Promise<T>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -24,10 +26,49 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
   const [ready, setReady] = useState(false);
   const [pendingPhone, setPendingPhone] = useState<string | null>(null);
 
+  const access = useRef<string | null>(null);
+  const refreshing = useRef<Promise<void> | null>(null);
+
   const save = useCallback(async (tokens: AuthTokens) => {
+    access.current = tokens.accessToken;
     await storage.set(REFRESH_KEY, tokens.refreshToken);
     setUser(tokens.user);
   }, []);
+
+  /** One refresh at a time, however many requests found the token expired. */
+  const refresh = useCallback(() => {
+    refreshing.current ??= (async () => {
+      const refreshToken = await storage.get(REFRESH_KEY);
+      if (!refreshToken) throw new ApiRequestError('unauthorized', 401);
+      try {
+        await save(await api.refresh(refreshToken));
+      } catch (err) {
+        if ((err as ApiRequestError).status === 401) {
+          await storage.remove(REFRESH_KEY);
+          access.current = null;
+          setUser(null);
+        }
+        throw err;
+      }
+    })().finally(() => {
+      refreshing.current = null;
+    });
+    return refreshing.current;
+  }, [save]);
+
+  const request = useCallback(
+    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+      if (!access.current) await refresh();
+      try {
+        return await call<T>(path, { ...init, token: access.current ?? undefined });
+      } catch (err) {
+        if ((err as ApiRequestError).status !== 401) throw err;
+        await refresh();
+        return call<T>(path, { ...init, token: access.current ?? undefined });
+      }
+    },
+    [refresh],
+  );
 
   // Restore the session when the app opens.
   useEffect(() => {
@@ -63,11 +104,13 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
         const refreshToken = await storage.get(REFRESH_KEY);
         if (refreshToken) await api.logout(refreshToken).catch(() => undefined);
         await storage.remove(REFRESH_KEY);
+        access.current = null;
         setUser(null);
       },
       resetPhone: () => setPendingPhone(null),
+      request,
     }),
-    [app, user, ready, pendingPhone, save],
+    [app, user, ready, pendingPhone, save, request],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
