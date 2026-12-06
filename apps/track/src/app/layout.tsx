@@ -1,13 +1,16 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { IBM_Plex_Sans_Arabic } from 'next/font/google';
+import './globals.css';
+
+const plex = IBM_Plex_Sans_Arabic({ subsets: ['arabic', 'latin'], weight: ['400', '600', '700'], variable: '--font-plex' });
 
 export const metadata: Metadata = { title: 'وصّلي | Wasly' };
+export const viewport: Viewport = { themeColor: '#115E59', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ar" dir="rtl">
-      <body style={{ margin: 0, fontFamily: "'Segoe UI', 'Noto Sans Arabic', Tahoma, Arial, sans-serif", background: '#f6f7f8', color: '#1f2937' }}>
-        {children}
-      </body>
+    <html lang="ar" dir="rtl" className={plex.variable}>
+      <body>{children}</body>
     </html>
   );
 }

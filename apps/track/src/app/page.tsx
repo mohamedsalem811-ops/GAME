@@ -1,15 +1,23 @@
-import { translate } from '@wasly/shared';
+import { GrowthFooter, Mark } from '@/components/brand';
 
-/** The recipient tracking page (live map, amount to pay, chat) is built in step 4. */
+/** Start page of the recipient prototypes (step 2, sample data). */
 export default function TrackHome() {
   return (
-    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 16, textAlign: 'center' }}>
-      <div>
-        <h1 style={{ color: '#0f766e', fontSize: 40, margin: 0 }}>{translate('ar', 'app.seller')}</h1>
-        <p>{translate('ar', 'app.tagline')}</p>
-        <p style={{ color: '#6b7280' }}>صفحة تتبع الطلبيات قادمة قريبًا.</p>
-        <p style={{ color: '#6b7280' }} dir="ltr">Order tracking is coming soon.</p>
+    <main>
+      <div className="row" style={{ justifyContent: 'center', paddingTop: 24 }}>
+        <Mark size={72} />
       </div>
+      <h1 style={{ textAlign: 'center' }}>وصّلي: صفحات الزبون</h1>
+      <p className="muted" style={{ textAlign: 'center' }}>نماذج الخطوة 2 ببيانات تجريبية.</p>
+      <a className="card" href="/p/WS-4830" style={{ color: 'inherit', textDecoration: 'none' }}>
+        <strong>حدّد موقعك</strong>
+        <span className="small muted">الرابط الذي يصل الزبون في رسالة SMS ليضع الدبوس.</span>
+      </a>
+      <a className="card" href="/t/WS-4830" style={{ color: 'inherit', textDecoration: 'none' }}>
+        <strong>تتبّع طلبك</strong>
+        <span className="small muted">أين السائق، ومتى يصل، وكم تجهّز نقدًا.</span>
+      </a>
+      <GrowthFooter />
     </main>
   );
 }

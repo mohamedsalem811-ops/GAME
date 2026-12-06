@@ -1,15 +1,24 @@
 :root {
   --brand: #0f766e;
   --brand-dark: #115e59;
+  --brand-soft: #eaf5f3;
+  --night: #0b2f2c;
   --accent: #f59e0b;
-  --bg: #f6f7f8;
+  --accent-soft: #fef3c7;
+  --bg: #f5f6f4;
   --card: #ffffff;
-  --text: #1f2937;
-  --muted: #6b7280;
-  --border: #e5e7eb;
+  --surface-muted: #edf1f0;
+  --text: #14211f;
+  --muted: #4a5a57;
+  --border: #dce3e1;
   --danger: #b91c1c;
-  --radius: 10px;
-  font-family: 'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif;
+  --danger-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --success: #15803d;
+  --success-soft: #dcfce7;
+  --radius: 12px;
+  font-family: var(--font-plex), Tahoma, Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
 }
@@ -37,7 +46,7 @@ label { display: block; font-weight: 600; margin-block-end: 6px; }
 .auth-card { width: 100%; max-width: 400px; }
 .brand { color: var(--brand); font-size: 28px; font-weight: 800; margin: 0; }
 .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
-.sidebar { background: #0b3b37; color: #e6f2f1; padding: 20px; display: flex; flex-direction: column; gap: 6px; }
+.sidebar { background: var(--night); color: #e6f2f1; padding: 20px; display: flex; flex-direction: column; gap: 6px; }
 .sidebar a { color: #e6f2f1; padding: 8px 10px; border-radius: 8px; }
 .sidebar a:hover { background: rgba(255,255,255,.08); }
 .sidebar .brand { color: #fff; font-size: 22px; margin-block-end: 16px; }
