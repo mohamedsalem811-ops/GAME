@@ -10,14 +10,17 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api-test.wasl.com.ly"
-      }
+        "EXPO_PUBLIC_API_URL": "https://api-test.wasl.com.ly",
+        "EXPO_PUBLIC_SHOW_PROTOTYPES": "1"
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.wasl.com.ly"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

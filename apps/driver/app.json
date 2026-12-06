@@ -60,6 +60,17 @@
       "typedRoutes": true,
       "reactCompiler": true
     },
-    "extra": {}
+    "extra": {
+      "eas": {
+        "projectId": "9c997751-67fd-41bd-89aa-4a006117e1df"
+      }
+    },
+    "owner": "mohamesalem811",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9c997751-67fd-41bd-89aa-4a006117e1df"
+    }
   }
 }

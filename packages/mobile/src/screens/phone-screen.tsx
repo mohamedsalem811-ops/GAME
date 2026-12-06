@@ -3,6 +3,9 @@ import { router } from 'expo-router';
 import { errorMessage, normalizeLibyanPhone } from '@wasly/shared';
 import { useAuth } from '../auth';
 import { useI18n } from '../i18n';
+
+/** Test builds show a way into the step 2 prototypes. */
+const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
 import { Brand, Button, ErrorText, Field, Screen, Title } from '../components/ui';
 
 export function PhoneScreen() {
@@ -42,6 +45,9 @@ export function PhoneScreen() {
       />
       <ErrorText>{error}</ErrorText>
       <Button title={t('auth.phone.submit')} onPress={submit} busy={busy} />
+      {SHOW_PROTOTYPES ? (
+        <Button variant="link" title={lang === 'ar' ? 'النماذج التجريبية (الخطوة 2)' : 'Step 2 prototypes'} onPress={() => router.push('/proto' as never)} />
+      ) : null}
       <Button variant="link" title={t('lang.switch')} onPress={() => setLanguage(lang === 'ar' ? 'en' : 'ar')} />
     </Screen>
   );
