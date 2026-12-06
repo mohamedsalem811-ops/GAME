@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: wasly
+          POSTGRES_PASSWORD: wasly
+          POSTGRES_DB: wasly_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wasly"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://wasly:wasly@localhost:5432/wasly_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint mobile apps
+        run: pnpm lint
+      - name: Tests (shared + API, API end-to-end against PostGIS)
+        run: pnpm test
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -f services/api/Dockerfile -t wasly-api .
+      - name: Build admin image
+        run: docker build -f apps/admin/Dockerfile -t wasly-admin .

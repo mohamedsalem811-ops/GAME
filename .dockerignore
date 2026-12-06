@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.next
+**/.expo
+**/.env
+**/.turbo
+apps/seller
+apps/driver
+.git

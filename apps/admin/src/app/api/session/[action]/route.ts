@@ -14,7 +14,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ...body, app: 'admin' }),
       cache: 'no-store',
-    });
+    }).catch(() => null);
+    if (!res) return NextResponse.json({ error: 'network' }, { status: 502 });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return NextResponse.json(data, { status: res.status });
     if (action === 'verify') {

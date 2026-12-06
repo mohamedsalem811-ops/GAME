@@ -55,6 +55,13 @@ export async function backendFetch(path: string, init: RequestInit = {}): Promis
 }
 
 export async function currentUser(): Promise<PublicUser | null> {
-  const res = await backendFetch('/me');
-  return res.ok ? ((await res.json()) as PublicUser) : null;
+  const jar = await cookies();
+  if (!jar.get(ACCESS_COOKIE) && !jar.get(REFRESH_COOKIE)) return null;
+  try {
+    const res = await backendFetch('/me');
+    return res.ok ? ((await res.json()) as PublicUser) : null;
+  } catch {
+    // API unreachable: treat as logged out so the login page still renders.
+    return null;
+  }
 }
