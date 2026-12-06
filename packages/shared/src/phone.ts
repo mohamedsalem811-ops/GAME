@@ -26,3 +26,8 @@ export function formatLibyanPhone(e164: string): string {
   const national = e164.replace(/^\+218/, '0');
   return `${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
 }
+
+/** Wraps left-to-right text (phone numbers, codes) so it reads correctly inside Arabic sentences. */
+export function ltrIsolate(text: string): string {
+  return `⁦${text}⁩`;
+}

@@ -1,0 +1,51 @@
+:root {
+  --brand: #0f766e;
+  --brand-dark: #115e59;
+  --accent: #f59e0b;
+  --bg: #f6f7f8;
+  --card: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --danger: #b91c1c;
+  --radius: 10px;
+  font-family: 'Segoe UI', 'Noto Sans Arabic', 'Noto Sans', Tahoma, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+a { color: var(--brand); text-decoration: none; }
+button {
+  font: inherit; cursor: pointer; border: 0; border-radius: var(--radius);
+  padding: 10px 16px; background: var(--brand); color: #fff; font-weight: 600;
+}
+button:hover { background: var(--brand-dark); }
+button:disabled { opacity: .6; cursor: default; }
+button.link { background: none; color: var(--brand); padding: 4px 0; font-weight: 500; }
+input, select {
+  font: inherit; width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: var(--radius); background: #fff;
+}
+input[inputmode="numeric"], input[type="tel"] { direction: ltr; text-align: start; }
+label { display: block; font-weight: 600; margin-block-end: 6px; }
+.field { margin-block-end: 16px; }
+.error { color: var(--danger); margin-block: 8px; }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+.auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.auth-card { width: 100%; max-width: 400px; }
+.brand { color: var(--brand); font-size: 28px; font-weight: 800; margin: 0; }
+.shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+.sidebar { background: #0b3b37; color: #e6f2f1; padding: 20px; display: flex; flex-direction: column; gap: 6px; }
+.sidebar a { color: #e6f2f1; padding: 8px 10px; border-radius: 8px; }
+.sidebar a:hover { background: rgba(255,255,255,.08); }
+.sidebar .brand { color: #fff; font-size: 22px; margin-block-end: 16px; }
+.sidebar .spacer { flex: 1; }
+.sidebar button.link { color: #cde7e4; text-align: start; }
+.main { padding: 28px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: start; padding: 10px; border-block-end: 1px solid var(--border); }
+td.ltr { direction: ltr; text-align: end; }
+.grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+@media (max-width: 760px) { .shell { grid-template-columns: 1fr; } }
