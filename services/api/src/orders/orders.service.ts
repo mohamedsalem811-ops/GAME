@@ -1,0 +1,378 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { and, desc, eq, inArray, lt, SQL } from 'drizzle-orm';
+import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
+import {
+  AddressInput,
+  allowedVehicles,
+  createOrderSchema,
+  FREE_CANCEL_STATUSES,
+  LatLng,
+  orderCode,
+  OrderStatus,
+  PAID_CANCEL_STATUSES,
+  quoteRequestSchema,
+  QuoteResponse,
+  SellerProfileInput,
+} from '@wasly/shared';
+import { ApiError } from '../common/api-error';
+import { DB, Db } from '../db/database';
+import { auditLog, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
+import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
+
+type QuoteRequest = z.output<typeof quoteRequestSchema>;
+type CreateOrder = z.output<typeof createOrderSchema>;
+
+export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>) {
+  const zone = (id: string | null) => (id ? zoneSummary(zoneNames?.get(id) ?? null) : null);
+  return {
+    id: o.id,
+    code: orderCode(o.number),
+    sellerId: o.sellerId,
+    status: o.status,
+    createdAt: o.createdAt,
+    pickup: { lat: o.pickupLat, lng: o.pickupLng, zone: zone(o.pickupZoneId), details: o.pickupDetails },
+    recipient: { name: o.recipientName, phone: o.recipientPhone },
+    drop: {
+      lat: o.dropLat,
+      lng: o.dropLng,
+      zone: zone(o.dropZoneId),
+      landmark: o.dropLandmark,
+      area: o.dropArea,
+      details: o.dropDetails,
+      locationShared: !!o.locationSharedAt,
+    },
+    locationToken: o.status === 'awaiting_location' || !o.locationSharedAt ? o.locationToken : null,
+    parcel: { size: o.parcelSize, pieces: o.pieces, weightKg: o.weightKg, description: o.description },
+    vehicle: o.vehicle,
+    notes: o.notes,
+    paymentMethod: o.paymentMethod,
+    feePayer: o.feePayer,
+    goodsAmount: o.goodsAmount,
+    quote: o.quote,
+    cancelledAt: o.cancelledAt,
+    cancelReason: o.cancelReason,
+    cancellationFee: o.cancellationFee,
+  };
+}
+export type OrderView = ReturnType<typeof toOrderView>;
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly pricing: PricingService,
+  ) {}
+
+  /* ---- Seller profile and pickup addresses ---- */
+
+  async profile(sellerId: string) {
+    const user = await this.db.query.users.findFirst({ where: eq(users.id, sellerId) });
+    const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) });
+    if (!user) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    return {
+      name: user.name,
+      phone: user.phone,
+      shopName: profile?.shopName ?? null,
+      sellerType: profile?.sellerType ?? null,
+      pageUrl: profile?.pageUrl ?? null,
+      deal: profile?.deal ?? null,
+      complete: !!(user.name && profile?.shopName),
+    };
+  }
+
+  async updateProfile(sellerId: string, input: SellerProfileInput) {
+    await this.db.transaction(async (tx) => {
+      if (input.name !== undefined) await tx.update(users).set({ name: input.name, updatedAt: new Date() }).where(eq(users.id, sellerId));
+      const values = { shopName: input.shopName, sellerType: input.sellerType, pageUrl: input.pageUrl || null };
+      await tx
+        .insert(sellerProfiles)
+        .values({ userId: sellerId, ...values })
+        .onConflictDoUpdate({ target: sellerProfiles.userId, set: { ...values, updatedAt: new Date() } });
+    });
+    return this.profile(sellerId);
+  }
+
+  async addresses(sellerId: string) {
+    const ctx = await this.pricing.context();
+    const rows = await this.db.query.pickupAddresses.findMany({
+      where: eq(pickupAddresses.sellerId, sellerId),
+      orderBy: (a, { desc: d, asc }) => [d(a.isDefault), asc(a.createdAt)],
+    });
+    return rows.map((a) => ({ ...a, zone: zoneSummary(this.pricing.zoneAt(ctx, a)) }));
+  }
+
+  async saveAddress(sellerId: string, input: AddressInput, id?: string) {
+    const ctx = await this.pricing.context();
+    if (!this.pricing.zoneAt(ctx, input)) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
+    return this.db.transaction(async (tx) => {
+      const count = await tx.$count(pickupAddresses, eq(pickupAddresses.sellerId, sellerId));
+      const isDefault = input.isDefault ?? count === 0;
+      if (isDefault) await tx.update(pickupAddresses).set({ isDefault: false }).where(eq(pickupAddresses.sellerId, sellerId));
+      const values = { label: input.label, lat: input.lat, lng: input.lng, details: input.details ?? null, isDefault };
+      if (id) {
+        const [row] = await tx
+          .update(pickupAddresses)
+          .set({ ...values, updatedAt: new Date() })
+          .where(and(eq(pickupAddresses.id, id), eq(pickupAddresses.sellerId, sellerId)))
+          .returning();
+        if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+        return row;
+      }
+      const [row] = await tx.insert(pickupAddresses).values({ sellerId, ...values }).returning();
+      return row;
+    });
+  }
+
+  async deleteAddress(sellerId: string, id: string) {
+    const [row] = await this.db
+      .delete(pickupAddresses)
+      .where(and(eq(pickupAddresses.id, id), eq(pickupAddresses.sellerId, sellerId)))
+      .returning();
+    if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (row.isDefault) {
+      const next = await this.db.query.pickupAddresses.findFirst({ where: eq(pickupAddresses.sellerId, sellerId) });
+      if (next) await this.db.update(pickupAddresses).set({ isDefault: true }).where(eq(pickupAddresses.id, next.id));
+    }
+  }
+
+  /* ---- Quotes and orders ---- */
+
+  private async resolvePickup(sellerId: string, pickup: QuoteRequest['pickup']): Promise<LatLng & { details?: string | null }> {
+    if (pickup.addressId) {
+      const a = await this.db.query.pickupAddresses.findFirst({
+        where: and(eq(pickupAddresses.id, pickup.addressId), eq(pickupAddresses.sellerId, sellerId)),
+      });
+      if (!a) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+      return { lat: a.lat, lng: a.lng, details: pickup.details ?? a.details };
+    }
+    return { ...pickup.point!, details: pickup.details };
+  }
+
+  private async resolve(sellerId: string, req: QuoteRequest, ctx: PriceContext) {
+    const settings = ctx.settings;
+    if (req.parcel.pieces > settings.maxPiecesPerOrder) throw new ApiError('too_many_pieces', HttpStatus.UNPROCESSABLE_ENTITY);
+    if (req.paymentMethod === 'cash' && req.goodsAmount > settings.maxCodPerOrder)
+      throw new ApiError('cod_too_high', HttpStatus.UNPROCESSABLE_ENTITY, { max: settings.maxCodPerOrder });
+
+    const pickup = await this.resolvePickup(sellerId, req.pickup);
+    const pickupZone = this.pricing.zoneAt(ctx, pickup);
+    if (!pickupZone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY, { at: 'pickup' });
+
+    let dropZone: ZoneRow | null = null;
+    if (req.drop.point) {
+      dropZone = this.pricing.zoneAt(ctx, req.drop.point);
+      if (!dropZone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY, { at: 'drop' });
+    } else if (req.drop.zoneId) {
+      dropZone = ctx.zones.find((z) => z.id === req.drop.zoneId && z.active) ?? null;
+      if (!dropZone) throw new ApiError('not_found', HttpStatus.NOT_FOUND, { at: 'drop' });
+    }
+    const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) });
+    return { pickup, pickupZone, dropZone, deal: profile?.deal ?? null };
+  }
+
+  async quote(sellerId: string, req: QuoteRequest): Promise<QuoteResponse> {
+    const ctx = await this.pricing.context();
+    const { pickupZone, dropZone, deal } = await this.resolve(sellerId, req, ctx);
+    const params = {
+      pickupZoneId: pickupZone.id,
+      size: req.parcel.size,
+      weightKg: req.parcel.weightKg,
+      pieces: req.parcel.pieces,
+      paymentMethod: req.paymentMethod,
+      feePayer: req.feePayer,
+      goodsAmount: req.goodsAmount,
+      deal,
+    };
+    // Without a drop-off zone yet (recipient's link only), the price is estimated for the same zone.
+    const { suggested, vehicles } = this.pricing.quoteAll(ctx, { ...params, dropZoneId: dropZone?.id ?? pickupZone.id });
+    return { pickupZone: zoneSummary(pickupZone), dropZone: zoneSummary(dropZone), suggested, vehicles };
+  }
+
+  async create(sellerId: string, req: CreateOrder) {
+    const ctx = await this.pricing.context();
+    const { pickup, pickupZone, dropZone, deal } = await this.resolve(sellerId, req, ctx);
+
+    let quote = null;
+    if (dropZone) {
+      const { vehicles } = this.pricing.quoteAll(ctx, {
+        pickupZoneId: pickupZone.id,
+        dropZoneId: dropZone.id,
+        size: req.parcel.size,
+        weightKg: req.parcel.weightKg,
+        pieces: req.parcel.pieces,
+        paymentMethod: req.paymentMethod,
+        feePayer: req.feePayer,
+        goodsAmount: req.goodsAmount,
+        deal,
+      });
+      const chosen = vehicles.find((v) => v.vehicle === req.vehicle)!;
+      if (!chosen.available) {
+        const fits = allowedVehicles(req.parcel.size, req.parcel.weightKg, req.parcel.pieces).includes(req.vehicle);
+        throw new ApiError(fits ? 'no_price' : 'vehicle_too_small', HttpStatus.UNPROCESSABLE_ENTITY);
+      }
+      quote = chosen.quote;
+    }
+
+    const needsPin = req.drop.askRecipient && !req.drop.point;
+    const status: OrderStatus = needsPin ? 'awaiting_location' : 'pending';
+    const goods = req.paymentMethod === 'prepaid' ? 0 : req.goodsAmount;
+
+    const [row] = await this.db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(orders)
+        .values({
+          sellerId,
+          status,
+          pickupLat: pickup.lat,
+          pickupLng: pickup.lng,
+          pickupZoneId: pickupZone.id,
+          pickupDetails: pickup.details ?? null,
+          recipientName: req.recipient.name,
+          recipientPhone: req.recipient.phone,
+          dropLat: req.drop.point?.lat ?? null,
+          dropLng: req.drop.point?.lng ?? null,
+          dropZoneId: dropZone?.id ?? null,
+          dropLandmark: req.drop.landmark ?? null,
+          dropArea: req.drop.area ?? null,
+          locationToken: req.drop.askRecipient ? randomBytes(12).toString('base64url') : null,
+          parcelSize: req.parcel.size,
+          pieces: req.parcel.pieces,
+          weightKg: req.parcel.weightKg,
+          description: req.parcel.description ?? null,
+          notes: req.notes ?? null,
+          vehicle: req.vehicle,
+          paymentMethod: req.paymentMethod,
+          feePayer: req.feePayer,
+          goodsAmount: goods,
+          quote,
+        })
+        .returning();
+      await tx.insert(auditLog).values({ actorId: sellerId, action: 'order.create', targetId: inserted[0].id });
+      return inserted;
+    });
+    return this.view(row, ctx);
+  }
+
+  async list(where: SQL | undefined, opts: { limit: number; before?: string }) {
+    const ctx = await this.pricing.context();
+    const conds = [where, opts.before ? lt(orders.createdAt, new Date(opts.before)) : undefined].filter(Boolean) as SQL[];
+    const rows = await this.db
+      .select()
+      .from(orders)
+      .where(conds.length ? and(...conds) : undefined)
+      .orderBy(desc(orders.createdAt))
+      .limit(opts.limit + 1);
+    const page = rows.slice(0, opts.limit);
+    return {
+      orders: page.map((o) => this.view(o, ctx)),
+      next: rows.length > opts.limit ? page[page.length - 1].createdAt.toISOString() : null,
+    };
+  }
+
+  listForSeller(sellerId: string, opts: { limit: number; before?: string; statuses?: OrderStatus[] }) {
+    return this.list(and(eq(orders.sellerId, sellerId), opts.statuses?.length ? inArray(orders.status, opts.statuses) : undefined), opts);
+  }
+
+  async get(id: string, sellerId?: string) {
+    const row = await this.db.query.orders.findFirst({
+      where: sellerId ? and(eq(orders.id, id), eq(orders.sellerId, sellerId)) : eq(orders.id, id),
+    });
+    if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    return this.view(row, await this.pricing.context());
+  }
+
+  /** Free until a driver accepts; after that the cancellation fee applies; after pickup it is too late. */
+  async cancel(sellerId: string, id: string, reason?: string) {
+    const settings = await this.pricing.settings();
+    const row = await this.db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.sellerId, sellerId)) });
+    if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    const free = FREE_CANCEL_STATUSES.includes(row.status);
+    if (!free && !PAID_CANCEL_STATUSES.includes(row.status)) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
+    const [updated] = await this.db
+      .update(orders)
+      .set({
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelReason: reason ?? null,
+        cancellationFee: free ? 0 : settings.cancellationFee,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(orders.id, id), eq(orders.status, row.status)))
+      .returning();
+    if (!updated) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
+    await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.cancel', targetId: id, data: { fee: updated.cancellationFee } });
+    return this.view(updated, await this.pricing.context());
+  }
+
+  /* ---- Recipient's pin link (no login) ---- */
+
+  async byLocationToken(token: string) {
+    const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
+    if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, row.sellerId) });
+    return {
+      code: orderCode(row.number),
+      shopName: profile?.shopName ?? null,
+      recipientName: row.recipientName,
+      landmark: row.dropLandmark,
+      area: row.dropArea,
+      shared: !!row.locationSharedAt,
+      /** The amount to prepare, once the price is known. */
+      toPay: row.quote ? row.quote.recipientPays : null,
+      paymentMethod: row.paymentMethod,
+    };
+  }
+
+  /**
+   * The recipient drops their pin. The drop-off zone and price are set (or
+   * updated) from it, and an order waiting for the pin moves on to dispatch.
+   */
+  async setRecipientLocation(token: string, point: LatLng & { details?: string }) {
+    const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
+    if (!row || !['awaiting_location', 'pending', 'assigned'].includes(row.status)) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    const ctx = await this.pricing.context();
+    const zone = this.pricing.zoneAt(ctx, point);
+    if (!zone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
+    const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, row.sellerId) });
+    const { vehicles } = this.pricing.quoteAll(ctx, { ...chosenParams(row, row.pickupZoneId, zone.id), deal: profile?.deal ?? null });
+    const chosen = vehicles.find((v) => v.vehicle === row.vehicle);
+    if (!chosen?.available) throw new ApiError('no_price', HttpStatus.UNPROCESSABLE_ENTITY);
+    const [updated] = await this.db
+      .update(orders)
+      .set({
+        dropLat: point.lat,
+        dropLng: point.lng,
+        dropZoneId: zone.id,
+        dropDetails: point.details ?? row.dropDetails,
+        locationSharedAt: new Date(),
+        quote: chosen.quote,
+        status: row.status === 'awaiting_location' ? 'pending' : row.status,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, row.id))
+      .returning();
+    return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays };
+  }
+
+  private view(o: OrderRow, ctx: PriceContext) {
+    return toOrderView(o, new Map(ctx.zones.map((z) => [z.id, z])));
+  }
+}
+
+function chosenParams(
+  src: { parcel?: { size: OrderRow['parcelSize']; weightKg: number; pieces: number }; parcelSize?: OrderRow['parcelSize']; weightKg?: number; pieces?: number; paymentMethod: OrderRow['paymentMethod']; feePayer: OrderRow['feePayer']; goodsAmount: number },
+  pickupZoneId: string,
+  dropZoneId: string,
+) {
+  return {
+    pickupZoneId,
+    dropZoneId,
+    size: src.parcel?.size ?? src.parcelSize!,
+    weightKg: src.parcel?.weightKg ?? src.weightKg!,
+    pieces: src.parcel?.pieces ?? src.pieces!,
+    paymentMethod: src.paymentMethod,
+    feePayer: src.feePayer,
+    goodsAmount: src.goodsAmount,
+  };
+}

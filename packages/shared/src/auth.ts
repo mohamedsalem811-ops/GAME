@@ -56,5 +56,14 @@ export const API_ERRORS = [
   'not_allowed_in_app',
   'account_suspended',
   'unauthorized',
+  'invalid_input',
+  'not_found',
+  'outside_service_area',
+  'no_price',
+  'cod_too_high',
+  'too_many_pieces',
+  'vehicle_too_small',
+  'cannot_cancel',
+  'zones_exist',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

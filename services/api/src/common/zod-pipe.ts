@@ -9,7 +9,7 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
     const result = this.schema.safeParse(value);
     if (result.success) return result.data;
     const first = result.error.issues[0]?.message;
-    const code = first === 'invalid_phone' || first === 'invalid_code' ? first : 'invalid_phone';
+    const code = first === 'invalid_phone' || first === 'invalid_code' ? first : 'invalid_input';
     throw new ApiError(code, HttpStatus.BAD_REQUEST, { issues: result.error.issues.map((i) => i.path.join('.')) });
   }
 }

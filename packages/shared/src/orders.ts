@@ -1,0 +1,148 @@
+import { z } from 'zod';
+import { latLngSchema, polygonSchema } from './geo';
+import { phoneSchema } from './auth';
+import {
+  FEE_PAYERS,
+  PARCEL_SIZES,
+  PAYMENT_METHODS,
+  pricingSettingsSchema,
+  Quote,
+  sellerDealSchema,
+  VEHICLE_TYPES,
+  VehicleType,
+} from './pricing';
+
+export const ORDER_STATUSES = [
+  /** Waiting for the recipient to drop a pin through their link. */
+  'awaiting_location',
+  /** Priced and waiting for a driver (dispatch arrives in step 4). */
+  'pending',
+  'assigned',
+  'picked_up',
+  'delivered',
+  'failed',
+  'returned',
+  'cancelled',
+] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Statuses where the seller may still cancel for free. */
+export const FREE_CANCEL_STATUSES: OrderStatus[] = ['awaiting_location', 'pending'];
+/** Statuses where cancelling costs the cancellation fee. */
+export const PAID_CANCEL_STATUSES: OrderStatus[] = ['assigned'];
+
+export const SELLER_TYPES = ['shop', 'individual', 'social'] as const;
+
+export const sellerProfileSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  shopName: z.string().trim().min(1).max(80).optional(),
+  sellerType: z.enum(SELLER_TYPES).optional(),
+  pageUrl: z.string().trim().max(300).optional().or(z.literal('')),
+});
+export type SellerProfileInput = z.infer<typeof sellerProfileSchema>;
+
+export const addressSchema = latLngSchema.extend({
+  label: z.string().trim().min(1).max(60),
+  details: z.string().trim().max(200).optional(),
+  isDefault: z.boolean().optional(),
+});
+export type AddressInput = z.infer<typeof addressSchema>;
+
+const lydAmount = z.number().int().min(0).max(100_000_000);
+
+/**
+ * Where the parcel goes: a pin the seller drops, a zone the seller picks
+ * while the recipient's link gives the exact pin, or the link alone.
+ */
+export const dropSchema = z
+  .object({
+    point: latLngSchema.optional(),
+    zoneId: z.string().uuid().optional(),
+    askRecipient: z.boolean().default(false),
+    landmark: z.string().trim().max(200).optional(),
+    area: z.string().trim().max(80).optional(),
+  })
+  .refine((d) => d.point || d.zoneId || d.askRecipient, { message: 'drop_location_required' });
+
+export const pickupSchema = z
+  .object({ addressId: z.string().uuid().optional(), point: latLngSchema.optional(), details: z.string().trim().max(200).optional() })
+  .refine((p) => p.addressId || p.point, { message: 'pickup_required' });
+
+export const parcelSchema = z.object({
+  size: z.enum(PARCEL_SIZES),
+  pieces: z.number().int().min(1).max(500).default(1),
+  weightKg: z.number().min(0).max(5000).default(0),
+  description: z.string().trim().max(200).optional(),
+});
+
+export const quoteRequestSchema = z.object({
+  pickup: pickupSchema,
+  drop: dropSchema,
+  parcel: parcelSchema,
+  paymentMethod: z.enum(PAYMENT_METHODS),
+  feePayer: z.enum(FEE_PAYERS),
+  goodsAmount: lydAmount.default(0),
+});
+export type QuoteRequest = z.input<typeof quoteRequestSchema>;
+
+export const createOrderSchema = quoteRequestSchema.extend({
+  recipient: z.object({ name: z.string().trim().min(1).max(80), phone: phoneSchema }),
+  vehicle: z.enum(VEHICLE_TYPES),
+  notes: z.string().trim().max(300).optional(),
+});
+export type CreateOrderInput = z.input<typeof createOrderSchema>;
+
+export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });
+
+export const recipientLocationSchema = latLngSchema.extend({ details: z.string().trim().max(200).optional() });
+
+export interface VehicleQuote {
+  vehicle: VehicleType;
+  available: boolean;
+  quote: Quote | null;
+}
+
+export interface QuoteResponse {
+  pickupZone: { id: string; nameAr: string; nameEn: string } | null;
+  dropZone: { id: string; nameAr: string; nameEn: string } | null;
+  suggested: VehicleType;
+  vehicles: VehicleQuote[];
+}
+
+/* ---- Dashboard ---- */
+
+export const zoneSchema = z.object({
+  nameAr: z.string().trim().min(1).max(60),
+  nameEn: z.string().trim().min(1).max(60),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#14B8A6'),
+  polygon: polygonSchema,
+  active: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(10_000).default(100),
+});
+export type ZoneInput = z.input<typeof zoneSchema>;
+
+export const priceUpdatesSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        fromZoneId: z.string().uuid(),
+        toZoneId: z.string().uuid(),
+        vehicle: z.enum(VEHICLE_TYPES),
+        /** null removes the price. */
+        price: lydAmount.nullable(),
+        /** Also set the other direction to the same price. */
+        bothWays: z.boolean().default(true),
+      }),
+    )
+    .min(1)
+    .max(5000),
+});
+
+export const pricingSettingsUpdateSchema = pricingSettingsSchema;
+
+export const simulateSchema = z.object({ pickup: latLngSchema, drop: latLngSchema });
+
+export const sellerDealUpdateSchema = z.object({ deal: sellerDealSchema.nullable() });
+
+/** Short code shown to people: WS-1042. */
+export const orderCode = (number: number) => `WS-${number}`;

@@ -7,3 +7,4 @@ export * from './money';
 export * from './geo';
 export * from './pricing';
 export * from './chat-parse';
+export * from './orders';

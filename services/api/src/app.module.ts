@@ -15,6 +15,11 @@ import { AuthController } from './auth/auth.controller';
 import { UsersService } from './users/users.service';
 import { AdminController } from './admin/admin.controller';
 import { HealthController } from './health/health.controller';
+import { PricingService } from './pricing/pricing.service';
+import { AdminPricingController } from './pricing/admin-pricing.controller';
+import { OrdersService } from './orders/orders.service';
+import { SellerController } from './orders/seller.controller';
+import { PublicController } from './orders/public.controller';
 
 @Global()
 @Module({})
@@ -60,8 +65,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController],
-      providers: [UsersService, OtpService, TokensService, AuthService, AuthGuard],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController],
+      providers: [UsersService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService],
     };
   }
 

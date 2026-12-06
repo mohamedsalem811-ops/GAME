@@ -1,0 +1,108 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import {
+  addressSchema,
+  cancelOrderSchema,
+  createOrderSchema,
+  ORDER_STATUSES,
+  quoteRequestSchema,
+  sellerProfileSchema,
+} from '@wasly/shared';
+import { ZodPipe } from '../common/zod-pipe';
+import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
+import type { AccessPayload } from '../auth/tokens.service';
+import { PricingService } from '../pricing/pricing.service';
+import { OrdersService } from './orders.service';
+
+export const listQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  before: z.string().datetime().optional(),
+  status: z
+    .string()
+    .optional()
+    .transform((s) => (s ? s.split(',') : undefined))
+    .pipe(z.array(z.enum(ORDER_STATUSES)).optional()),
+});
+
+@Controller('seller')
+@UseGuards(AuthGuard)
+@Roles('seller')
+export class SellerController {
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly pricing: PricingService,
+  ) {}
+
+  @Get('profile')
+  profile(@CurrentUser() me: AccessPayload) {
+    return this.orders.profile(me.sub);
+  }
+
+  @Patch('profile')
+  updateProfile(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(sellerProfileSchema)) body: z.output<typeof sellerProfileSchema>) {
+    return this.orders.updateProfile(me.sub, body);
+  }
+
+  @Get('addresses')
+  addresses(@CurrentUser() me: AccessPayload) {
+    return this.orders.addresses(me.sub);
+  }
+
+  @Post('addresses')
+  addAddress(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(addressSchema)) body: z.output<typeof addressSchema>) {
+    return this.orders.saveAddress(me.sub, body);
+  }
+
+  @Patch('addresses/:id')
+  updateAddress(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(addressSchema)) body: z.output<typeof addressSchema>,
+  ) {
+    return this.orders.saveAddress(me.sub, body, id);
+  }
+
+  @Delete('addresses/:id')
+  @HttpCode(204)
+  async deleteAddress(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    await this.orders.deleteAddress(me.sub, id);
+  }
+
+  /** Zones for the area picker, with outlines so the app can show them. */
+  @Get('zones')
+  async zones() {
+    const ctx = await this.pricing.context();
+    return ctx.zones.filter((z) => z.active).map((z) => ({ id: z.id, nameAr: z.nameAr, nameEn: z.nameEn, color: z.color, polygon: z.polygon }));
+  }
+
+  @Post('quote')
+  @HttpCode(200)
+  quote(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(quoteRequestSchema)) body: z.output<typeof quoteRequestSchema>) {
+    return this.orders.quote(me.sub, body);
+  }
+
+  @Post('orders')
+  create(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(createOrderSchema)) body: z.output<typeof createOrderSchema>) {
+    return this.orders.create(me.sub, body);
+  }
+
+  @Get('orders')
+  list(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(listQuerySchema)) q: z.output<typeof listQuerySchema>) {
+    return this.orders.listForSeller(me.sub, { limit: q.limit, before: q.before, statuses: q.status });
+  }
+
+  @Get('orders/:id')
+  get(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.get(id, me.sub);
+  }
+
+  @Post('orders/:id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(cancelOrderSchema)) body: z.output<typeof cancelOrderSchema>,
+  ) {
+    return this.orders.cancel(me.sub, id, body.reason);
+  }
+}

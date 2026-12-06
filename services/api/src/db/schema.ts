@@ -1,11 +1,39 @@
 import { sql } from 'drizzle-orm';
-import { index, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { ROLES } from '@wasly/shared';
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  real,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  FEE_PAYERS,
+  GeoPolygon,
+  ORDER_STATUSES,
+  PARCEL_SIZES,
+  PAYMENT_METHODS,
+  Quote,
+  ROLES,
+  SellerDeal,
+  VEHICLE_TYPES,
+} from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
 export const userStatusEnum = pgEnum('user_status', ['active', 'pending', 'suspended']);
 export const sellerTypeEnum = pgEnum('seller_type', ['shop', 'individual', 'social']);
-export const vehicleTypeEnum = pgEnum('vehicle_type', ['motorbike', 'car', 'van', 'truck']);
+export const vehicleTypeEnum = pgEnum('vehicle_type', VEHICLE_TYPES);
+export const orderStatusEnum = pgEnum('order_status', ORDER_STATUSES);
+export const parcelSizeEnum = pgEnum('parcel_size', PARCEL_SIZES);
+export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
+export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -26,6 +54,8 @@ export const sellerProfiles = pgTable('seller_profiles', {
   shopName: text('shop_name'),
   sellerType: sellerTypeEnum('seller_type'),
   pageUrl: text('page_url'),
+  /** A special delivery price for this seller, such as a launch discount. */
+  deal: jsonb('deal').$type<SellerDeal>(),
   ...timestamps,
 });
 
@@ -63,4 +93,103 @@ export const auditLog = pgTable(
   (t) => [index('audit_log_created_idx').on(t.createdAt)],
 );
 
+/** Delivery zones drawn in the dashboard. Boundaries are GeoJSON polygons. */
+export const zones = pgTable('zones', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  nameAr: text('name_ar').notNull(),
+  nameEn: text('name_en').notNull(),
+  color: text('color').notNull().default('#14B8A6'),
+  polygon: jsonb('polygon').$type<GeoPolygon>().notNull(),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(100),
+  ...timestamps,
+});
+
+/** Delivery price per pickup zone, drop-off zone and vehicle, in dirhams. */
+export const zonePrices = pgTable(
+  'zone_prices',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    fromZoneId: uuid('from_zone_id').notNull().references(() => zones.id, { onDelete: 'cascade' }),
+    toZoneId: uuid('to_zone_id').notNull().references(() => zones.id, { onDelete: 'cascade' }),
+    vehicle: vehicleTypeEnum('vehicle').notNull(),
+    price: integer('price').notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('zone_prices_pair_idx').on(t.fromZoneId, t.toZoneId, t.vehicle)],
+);
+
+/** Settings the super admin changes, one JSON value per key. */
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pickupAddresses = pgTable(
+  'pickup_addresses',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    sellerId: uuid('seller_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    lat: doublePrecision('lat').notNull(),
+    lng: doublePrecision('lng').notNull(),
+    details: text('details'),
+    isDefault: boolean('is_default').notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [index('pickup_addresses_seller_idx').on(t.sellerId)],
+);
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    number: serial('number').notNull().unique(),
+    sellerId: uuid('seller_id').notNull().references(() => users.id),
+    status: orderStatusEnum('status').notNull(),
+
+    pickupLat: doublePrecision('pickup_lat').notNull(),
+    pickupLng: doublePrecision('pickup_lng').notNull(),
+    pickupZoneId: uuid('pickup_zone_id').notNull().references(() => zones.id),
+    pickupDetails: text('pickup_details'),
+
+    recipientName: text('recipient_name').notNull(),
+    recipientPhone: text('recipient_phone').notNull(),
+    dropLat: doublePrecision('drop_lat'),
+    dropLng: doublePrecision('drop_lng'),
+    dropZoneId: uuid('drop_zone_id').references(() => zones.id),
+    dropLandmark: text('drop_landmark'),
+    dropArea: text('drop_area'),
+    dropDetails: text('drop_details'),
+    /** Secret part of the recipient's link to drop their pin. */
+    locationToken: text('location_token').unique(),
+    locationSharedAt: timestamp('location_shared_at', { withTimezone: true }),
+
+    parcelSize: parcelSizeEnum('parcel_size').notNull(),
+    pieces: integer('pieces').notNull().default(1),
+    weightKg: real('weight_kg').notNull().default(0),
+    description: text('description'),
+    notes: text('notes'),
+    vehicle: vehicleTypeEnum('vehicle').notNull(),
+
+    paymentMethod: paymentMethodEnum('payment_method').notNull(),
+    feePayer: feePayerEnum('fee_payer').notNull(),
+    goodsAmount: integer('goods_amount').notNull().default(0),
+    /** The price and money split at the time of ordering; null until the drop-off zone is known. */
+    quote: jsonb('quote').$type<Quote>(),
+
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    cancellationFee: integer('cancellation_fee').notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [index('orders_seller_idx').on(t.sellerId, t.createdAt), index('orders_status_idx').on(t.status)],
+);
+
 export type UserRow = typeof users.$inferSelect;
+export type ZoneRow = typeof zones.$inferSelect;
+export type OrderRow = typeof orders.$inferSelect;
+export type AddressRow = typeof pickupAddresses.$inferSelect;
