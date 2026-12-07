@@ -2,17 +2,24 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   allowedVehicles,
+  applyPriceChange,
+  countPriceChanges,
+  DEFAULT_PRICE_RULE,
   DEFAULT_PRICING_SETTINGS as S,
   findZone,
   lookupPrice,
   PricedZone,
+  PriceEntry,
+  priceRuleSchema,
   quote,
+  rulePrice,
   returnFee,
   suggestVehicle,
   waitingFee,
 } from './pricing';
 import { formatLyd, lyd } from './money';
 import { parseChat } from './chat-parse';
+import { polygonCentroid } from './geo';
 
 const L = lyd;
 
@@ -127,4 +134,66 @@ test('reads a recipient out of a chat message', () => {
   assert.equal(q.recipientName, 'منى');
   assert.equal(q.goodsLyd, undefined);
   assert.equal(parseChat('عندي طلب بـ 120').goodsLyd, 120);
+});
+
+/* ---- Changing many prices at once ---- */
+
+const centred = [
+  { id: 'a', centre: { lat: 32.89, lng: 13.18 } },
+  { id: 'b', centre: { lat: 32.89, lng: 13.24 } },
+];
+
+test('the default rule: 15 LYD within a zone, more with distance, bigger vehicles cost more', () => {
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 0, 'motorbike'), L(15));
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 0, 'car'), L(22.5));
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 0, 'van'), L(38));
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 0, 'truck'), L(75));
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 9, 'motorbike'), L(19.5));
+  assert.equal(rulePrice(DEFAULT_PRICE_RULE, 500, 'motorbike'), L(40), 'capped at the highest price');
+});
+
+test('a rule refills every price between the zones, one direction per pair', () => {
+  const table: PriceEntry[] = [
+    { fromZoneId: 'b', toZoneId: 'a', vehicle: 'car', price: L(99) },
+    { fromZoneId: 'a', toZoneId: 'z', vehicle: 'car', price: L(7) },
+  ];
+  const after = applyPriceChange(table, centred, { kind: 'rule', rule: DEFAULT_PRICE_RULE, mode: 'all' });
+  assert.equal(after.length, 1 + 3 * 4, 'zone z is not in the change, so its price stays');
+  assert.equal(lookupPrice(after, 'b', 'a', 'car'), lookupPrice(after, 'a', 'b', 'car'));
+  assert.equal(lookupPrice(after, 'a', 'a', 'motorbike'), L(15));
+  assert.equal(lookupPrice(after, 'a', 'z', 'car'), L(7));
+});
+
+test('filling only empty cells keeps the prices already set', () => {
+  const table: PriceEntry[] = [{ fromZoneId: 'b', toZoneId: 'a', vehicle: 'car', price: L(99) }];
+  const after = applyPriceChange(table, centred, { kind: 'rule', rule: DEFAULT_PRICE_RULE, mode: 'missing' });
+  assert.equal(lookupPrice(after, 'b', 'a', 'car'), L(99));
+  assert.equal(lookupPrice(after, 'a', 'b', 'car'), L(99), 'the other way still follows it');
+  assert.equal(lookupPrice(after, 'a', 'b', 'motorbike'), rulePrice(DEFAULT_PRICE_RULE, 5.6, 'motorbike'));
+  assert.equal(countPriceChanges(table, after, ['a', 'b']), 4 * 4 - 2);
+});
+
+test('a percent change rounds to half a dinar and touches only the chosen vehicles', () => {
+  const table: PriceEntry[] = [
+    { fromZoneId: 'a', toZoneId: 'b', vehicle: 'motorbike', price: L(15) },
+    { fromZoneId: 'a', toZoneId: 'b', vehicle: 'truck', price: L(75) },
+  ];
+  const after = applyPriceChange(table, centred, { kind: 'percent', percent: 10, vehicles: ['motorbike'] });
+  assert.equal(lookupPrice(after, 'a', 'b', 'motorbike'), L(16.5));
+  assert.equal(lookupPrice(after, 'a', 'b', 'truck'), L(75));
+  const down = applyPriceChange(table, centred, { kind: 'percent', percent: -7, vehicles: ['motorbike', 'truck'] });
+  assert.deepEqual(down.map((e) => e.price), [L(14), L(70)]);
+  assert.equal(countPriceChanges(table, after, ['a', 'b']), 2, 'a to b and b to a');
+});
+
+test('the rule form rejects a highest price below the base price', () => {
+  assert.equal(priceRuleSchema.safeParse({ ...DEFAULT_PRICE_RULE, maxPrice: L(10) }).success, false);
+  assert.equal(priceRuleSchema.safeParse(DEFAULT_PRICE_RULE).success, true);
+});
+
+test('the centre of a zone is the centre of its area', () => {
+  // An L shape: the corner average sits away from where most of the area is.
+  const c = polygonCentroid({ type: 'Polygon', coordinates: [[[0, 0], [4, 0], [4, 1], [1, 1], [1, 4], [0, 4], [0, 0]]] });
+  // A 4x1 bar centred at (2, 0.5) and a 1x3 bar centred at (0.5, 2.5): (4·2 + 3·0.5) / 7 each way.
+  assert.ok(Math.abs(c.lng - 9.5 / 7) < 1e-9 && Math.abs(c.lat - 9.5 / 7) < 1e-9);
 });

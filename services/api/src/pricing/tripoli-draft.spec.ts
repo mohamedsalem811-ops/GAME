@@ -9,7 +9,7 @@ describe('Tripoli draft', () => {
   });
 
   it('prices every pair and vehicle, bigger vehicles cost more', () => {
-    const prices = draftPrices(zones.map((z) => z.id));
+    const prices = draftPrices(zones);
     const n = TRIPOLI_SITES.length;
     expect(prices).toHaveLength(((n * (n + 1)) / 2) * VEHICLE_TYPES.length);
     for (let i = 0; i < prices.length; i += VEHICLE_TYPES.length) {
@@ -26,7 +26,7 @@ describe('Tripoli draft', () => {
 
   it('never prices below 15 LYD, and a motorbike within one zone costs exactly that', () => {
     const ids = zones.map((z) => z.id);
-    const prices = draftPrices(ids);
+    const prices = draftPrices(zones);
     expect(Math.min(...prices.map((p) => p.price))).toBe(lyd(DRAFT_MIN_PRICE_LYD));
     for (const id of ids) {
       expect(prices.find((p) => p.fromZoneId === id && p.toZoneId === id && p.vehicle === 'motorbike')?.price).toBe(lyd(15));

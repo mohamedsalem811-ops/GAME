@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GeoPolygon, LatLng, pointInPolygon } from './geo';
+import { distanceMeters, GeoPolygon, LatLng, pointInPolygon } from './geo';
 import { Dirhams, lyd, percentOf } from './money';
 
 export const VEHICLE_TYPES = ['motorbike', 'car', 'van', 'truck'] as const;
@@ -101,6 +101,104 @@ export function lookupPrice(table: PriceEntry[], from: string, to: string, vehic
   if (direct) return direct.price;
   const reverse = table.find((e) => e.fromZoneId === to && e.toZoneId === from && e.vehicle === vehicle);
   return reverse ? reverse.price : null;
+}
+
+/* ---- Changing many prices at once ---- */
+
+const perVehicle = <T extends z.ZodType>(t: T) => z.object({ motorbike: t, car: t, van: t, truck: t });
+
+/**
+ * The rule that fills the price table: a motorbike pays the base price, plus
+ * the per-km price for the distance between the two zones' centres, up to the
+ * highest price. Other vehicles pay the motorbike price times their factor.
+ * Amounts in dirhams; each vehicle's price is rounded to its step.
+ */
+export const priceRuleSchema = z
+  .object({
+    basePrice: z.number().int().min(0).max(100_000_000),
+    perKm: z.number().int().min(0).max(100_000_000),
+    maxPrice: z.number().int().min(0).max(100_000_000),
+    factors: perVehicle(z.number().min(0.1).max(100)),
+    steps: perVehicle(z.number().int().min(10).max(lyd(1000))),
+  })
+  .refine((r) => r.maxPrice >= r.basePrice, { path: ['maxPrice'] });
+export type PriceRule = z.infer<typeof priceRuleSchema>;
+
+/** The rule behind the Tripoli draft: 15 LYD, plus 0.5 LYD a km, at most 40 LYD by motorbike. */
+export const DEFAULT_PRICE_RULE: PriceRule = {
+  basePrice: lyd(15),
+  perKm: lyd(0.5),
+  maxPrice: lyd(40),
+  factors: { motorbike: 1, car: 1.5, van: 2.5, truck: 5 },
+  steps: { motorbike: lyd(0.5), car: lyd(0.5), van: lyd(1), truck: lyd(5) },
+};
+
+const roundTo = (amount: number, step: number) => Math.round(amount / step) * step;
+
+/** The rule's price for a distance in km and a vehicle. */
+export function rulePrice(rule: PriceRule, km: number, vehicle: VehicleType): Dirhams {
+  const motorbike = Math.min(rule.maxPrice, roundTo(rule.basePrice + rule.perKm * km, rule.steps.motorbike));
+  return roundTo(motorbike * rule.factors[vehicle], rule.steps[vehicle]);
+}
+
+/** Percent changes round to the nearest half dinar. */
+export const PERCENT_CHANGE_STEP = lyd(0.5);
+
+export const priceChangeSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('rule'),
+    rule: priceRuleSchema,
+    /** all: every price between active zones follows the rule. missing: only empty cells are filled. */
+    mode: z.enum(['all', 'missing']),
+  }),
+  z.object({
+    kind: z.literal('percent'),
+    /** +10 raises every price by a tenth, -10 lowers it. */
+    percent: z.number().min(-90).max(500),
+    vehicles: z.array(z.enum(VEHICLE_TYPES)).min(1),
+  }),
+]);
+export type PriceChange = z.infer<typeof priceChangeSchema>;
+
+export interface CentredZone {
+  id: string;
+  centre: LatLng;
+}
+
+/**
+ * The whole price table after a change. Rules write one direction per pair,
+ * so the other direction follows it; zones are the active ones, in order.
+ */
+export function applyPriceChange(table: PriceEntry[], zones: CentredZone[], change: PriceChange): PriceEntry[] {
+  if (change.kind === 'percent') {
+    const factor = 1 + change.percent / 100;
+    return table.map((e) =>
+      change.vehicles.includes(e.vehicle) ? { ...e, price: Math.max(0, roundTo(e.price * factor, PERCENT_CHANGE_STEP)) } : e,
+    );
+  }
+  const ids = new Set(zones.map((z) => z.id));
+  const kept = change.mode === 'all' ? table.filter((e) => !(ids.has(e.fromZoneId) && ids.has(e.toZoneId))) : [...table];
+  const added: PriceEntry[] = [];
+  zones.forEach((a, i) =>
+    zones.forEach((b, j) => {
+      if (j < i) return;
+      const km = distanceMeters(a.centre, b.centre) / 1000;
+      for (const vehicle of VEHICLE_TYPES) {
+        if (change.mode === 'missing' && lookupPrice(table, a.id, b.id, vehicle) !== null) continue;
+        added.push({ fromZoneId: a.id, toZoneId: b.id, vehicle, price: rulePrice(change.rule, km, vehicle) });
+      }
+    }),
+  );
+  return [...kept, ...added];
+}
+
+/** How many cells of the price table (each direction, each vehicle) show a different price. */
+export function countPriceChanges(before: PriceEntry[], after: PriceEntry[], zoneIds: string[]): number {
+  let n = 0;
+  for (const a of zoneIds)
+    for (const b of zoneIds)
+      for (const v of VEHICLE_TYPES) if (lookupPrice(before, a, b, v) !== lookupPrice(after, a, b, v)) n++;
+  return n;
 }
 
 /** A special price for one seller, such as a launch discount, on the delivery price only. */

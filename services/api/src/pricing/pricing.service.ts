@@ -1,7 +1,10 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import {
   allowedVehicles,
+  applyPriceChange,
+  countPriceChanges,
+  DEFAULT_PRICE_RULE,
   DEFAULT_PRICING_SETTINGS,
   FeePayer,
   findZone,
@@ -9,7 +12,11 @@ import {
   lookupPrice,
   ParcelSize,
   PaymentMethod,
+  polygonCentroid,
+  PriceChange,
   PriceEntry,
+  PriceRule,
+  priceRuleSchema,
   PricingSettings,
   pricingSettingsSchema,
   quote,
@@ -26,6 +33,7 @@ import { appSettings, auditLog, orders, zonePrices, ZoneRow, zones } from '../db
 import { draftPrices, draftZones } from './tripoli-draft';
 
 const PRICING_KEY = 'pricing';
+const PRICE_RULE_KEY = 'price_rule';
 
 export interface PriceContext {
   zones: ZoneRow[];
@@ -135,7 +143,6 @@ export class PricingService {
     return { deleted: true, deactivated: false };
   }
 
-  /** Loads the Tripoli draft. Only when no zones exist, so it never overwrites real work. */
   /**
    * Draws the Tripoli draft. With `replace`, the zones and prices already
    * there are swapped for a fresh draft, but only while no order uses a zone.
@@ -151,8 +158,7 @@ export class PricingService {
         await tx.delete(zones);
       }
       const rows = await tx.insert(zones).values(draftZones()).returning();
-      const ids = rows.sort((a, b) => a.sortOrder - b.sortOrder).map((r) => r.id);
-      await tx.insert(zonePrices).values(draftPrices(ids).map((e) => ({ ...e, updatedBy: actorId })));
+      await tx.insert(zonePrices).values(draftPrices(rows.sort((a, b) => a.sortOrder - b.sortOrder)).map((e) => ({ ...e, updatedBy: actorId })));
       await tx.insert(auditLog).values({ actorId, action: 'zones.load_draft', data: { zones: rows.length, replaced: !!existing.length } });
       return rows.length;
     });
@@ -184,6 +190,54 @@ export class PricingService {
         }
       }
       await tx.insert(auditLog).values({ actorId, action: 'prices.update', data: { count: entries.length, entries: entries.slice(0, 50) } });
+    });
+  }
+
+  /* ---- Changing many prices at once ---- */
+
+  /** The rule last applied, or the draft's rule; the dashboard starts its form from it. */
+  async priceRule(): Promise<PriceRule> {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, PRICE_RULE_KEY) });
+    const parsed = priceRuleSchema.safeParse(row?.value);
+    return parsed.success ? parsed.data : DEFAULT_PRICE_RULE;
+  }
+
+  /**
+   * Applies a rule or a percent to the price table, between active zones.
+   * The dashboard previews the same change with the same shared function.
+   */
+  async changePrices(actorId: string, change: PriceChange): Promise<{ changed: number }> {
+    return this.db.transaction(async (tx) => {
+      const zoneRows = await tx.select().from(zones).where(eq(zones.active, true)).orderBy(asc(zones.sortOrder));
+      const before = await tx.select().from(zonePrices);
+      const centred = zoneRows.map((z) => ({ id: z.id, centre: polygonCentroid(z.polygon) }));
+      const after = applyPriceChange(before, centred, change);
+
+      const k = (e: PriceEntry) => `${e.fromZoneId}|${e.toZoneId}|${e.vehicle}`;
+      const next = new Map(after.map((e) => [k(e), e]));
+      const gone = before.filter((e) => !next.has(k(e))).map((e) => e.id);
+      const old = new Map(before.map((e) => [k(e), e.price]));
+      const upserts = after.filter((e) => old.get(k(e)) !== e.price);
+
+      for (let i = 0; i < gone.length; i += 500) await tx.delete(zonePrices).where(inArray(zonePrices.id, gone.slice(i, i + 500)));
+      for (let i = 0; i < upserts.length; i += 500) {
+        await tx
+          .insert(zonePrices)
+          .values(upserts.slice(i, i + 500).map((e) => ({ fromZoneId: e.fromZoneId, toZoneId: e.toZoneId, vehicle: e.vehicle, price: e.price, updatedBy: actorId })))
+          .onConflictDoUpdate({
+            target: [zonePrices.fromZoneId, zonePrices.toZoneId, zonePrices.vehicle],
+            set: { price: sql`excluded.price`, updatedBy: actorId, updatedAt: new Date() },
+          });
+      }
+      if (change.kind === 'rule') {
+        await tx
+          .insert(appSettings)
+          .values({ key: PRICE_RULE_KEY, value: change.rule, updatedBy: actorId })
+          .onConflictDoUpdate({ target: appSettings.key, set: { value: change.rule, updatedBy: actorId, updatedAt: new Date() } });
+      }
+      const changed = countPriceChanges(before, after, centred.map((z) => z.id));
+      await tx.insert(auditLog).values({ actorId, action: 'prices.change', data: { ...change, changed } });
+      return { changed };
     });
   }
 

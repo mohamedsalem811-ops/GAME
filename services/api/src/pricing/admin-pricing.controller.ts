@@ -7,6 +7,8 @@ import {
   PAYMENT_METHODS,
   FEE_PAYERS,
   loadDraftSchema,
+  PriceChange,
+  priceChangeSchema,
   pricingSettingsUpdateSchema,
   priceUpdatesSchema,
   sellerDealUpdateSchema,
@@ -90,6 +92,21 @@ export class AdminPricingController {
   async updatePrices(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(priceUpdatesSchema)) body: z.output<typeof priceUpdatesSchema>) {
     await this.pricing.updatePrices(me.sub, body.entries);
     return { updated: body.entries.length };
+  }
+
+  /** The rule last used to fill the table, for the dashboard's form. */
+  @Get('prices/rule')
+  @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
+  priceRule() {
+    return this.pricing.priceRule();
+  }
+
+  /** Change many prices at once: refill from a rule, or raise or lower by a percent. */
+  @Post('prices/change')
+  @HttpCode(200)
+  @Roles('super_admin', 'admin')
+  changePrices(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(priceChangeSchema)) body: PriceChange) {
+    return this.pricing.changePrices(me.sub, body);
   }
 
   /** Drop two pins and see the price for each vehicle. */

@@ -3,7 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { Pool } from 'pg';
-import { lyd } from '@wasly/shared';
+import { DEFAULT_PRICE_RULE, lyd } from '@wasly/shared';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
@@ -81,6 +81,47 @@ describeDb('orders and prices (e2e)', () => {
     expect(sim.body.dropZone.nameEn).toBe('Janzour');
     expect(sim.body.vehicles.find((v: { vehicle: string }) => v.vehicle === 'motorbike').available).toBe(true);
     expect(zones.body).toHaveLength(TRIPOLI_SITES.length);
+  });
+
+  it('changes many prices at once, by a percent or from the rule', async () => {
+    const zones = (await http().get('/api/admin/zones').set('Authorization', admin)).body as { id: string; nameEn: string }[];
+    const id = (n: string) => zones.find((z) => z.nameEn === n)!.id;
+    const motorbike = async (from: string, to: string) => {
+      const sim = await http().post('/api/admin/simulate').set('Authorization', admin).send({ pickup: site(from), drop: site(to) }).expect(200);
+      return sim.body.vehicles.find((v: { vehicle: string }) => v.vehicle === 'motorbike').quote?.basePrice ?? null;
+    };
+    const rule = (await http().get('/api/admin/prices/rule').set('Authorization', admin).expect(200)).body;
+    expect(rule).toEqual(DEFAULT_PRICE_RULE);
+    // The draft was drawn with the same rule, so applying it changes nothing.
+    const same = await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'rule', rule, mode: 'all' }).expect(200);
+    expect(same.body.changed).toBe(0);
+
+    await http().post('/api/admin/prices/change').set('Authorization', seller).send({ kind: 'percent', percent: 10, vehicles: ['motorbike'] }).expect(403);
+    const up = await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'percent', percent: 10, vehicles: ['motorbike'] }).expect(200);
+    expect(up.body.changed).toBe(zones.length * zones.length);
+    expect(await motorbike('Dahra', 'Dahra')).toBe(lyd(16.5));
+
+    // A new rule refills the table and is remembered for the form.
+    const cheaper = { ...rule, basePrice: lyd(12) };
+    await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'rule', rule: { ...rule, maxPrice: lyd(5) }, mode: 'all' }).expect(400);
+    await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'rule', rule: cheaper, mode: 'all' }).expect(200);
+    expect(await motorbike('Dahra', 'Dahra')).toBe(lyd(12));
+    expect((await http().get('/api/admin/prices/rule').set('Authorization', admin)).body.basePrice).toBe(lyd(12));
+
+    // Filling only empty cells leaves the rest alone.
+    await http()
+      .put('/api/admin/prices')
+      .set('Authorization', admin)
+      .send({ entries: [{ fromZoneId: id('Dahra'), toZoneId: id('Janzour'), vehicle: 'motorbike', price: null }] })
+      .expect(200);
+    expect(await motorbike('Dahra', 'Janzour')).toBeNull();
+    const fill = await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'rule', rule, mode: 'missing' }).expect(200);
+    expect(fill.body.changed).toBe(2);
+    expect(await motorbike('Dahra', 'Dahra')).toBe(lyd(12));
+
+    // Back to the draft for the tests that follow.
+    await http().post('/api/admin/prices/change').set('Authorization', admin).send({ kind: 'rule', rule, mode: 'all' }).expect(200);
+    expect(await motorbike('Dahra', 'Dahra')).toBe(lyd(15));
   });
 
   it('sets prices both ways and changes fees through settings', async () => {

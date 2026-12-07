@@ -1,4 +1,4 @@
-import { distanceMeters, GeoPolygon, lyd, VEHICLE_TYPES, VehicleType } from '@wasly/shared';
+import { applyPriceChange, DEFAULT_PRICE_RULE, GeoPolygon, polygonCentroid, PriceEntry } from '@wasly/shared';
 
 /**
  * A first draft of Tripoli's delivery zones, for the super admin to correct
@@ -80,27 +80,14 @@ export function draftZones() {
   });
 }
 
-const VEHICLE_FACTOR: Record<VehicleType, number> = { motorbike: 1, car: 1.5, van: 2.5, truck: 5 };
-const roundTo = (amount: number, step: number) => Math.round(amount / step) * step;
-
 /** The lowest delivery price anywhere: a motorbike within one zone. */
-export const DRAFT_MIN_PRICE_LYD = 15;
+export const DRAFT_MIN_PRICE_LYD = DEFAULT_PRICE_RULE.basePrice / 1000;
 
-/** Draft motorbike price: 15 LYD in the same zone, plus 0.5 LYD per km between zone centres, at most 40 LYD. */
-export function draftPrice(a: { lat: number; lng: number }, b: { lat: number; lng: number }, vehicle: VehicleType) {
-  const km = distanceMeters(a, b) / 1000;
-  const motorbike = Math.min(40, roundTo(DRAFT_MIN_PRICE_LYD + 0.5 * km, 0.5));
-  const step = vehicle === 'truck' ? 5 : vehicle === 'van' ? 1 : 0.5;
-  return lyd(roundTo(motorbike * VEHICLE_FACTOR[vehicle], step));
-}
-
-export function draftPrices(zoneIds: string[]) {
-  const entries: { fromZoneId: string; toZoneId: string; vehicle: VehicleType; price: number }[] = [];
-  TRIPOLI_SITES.forEach((a, i) =>
-    TRIPOLI_SITES.forEach((b, j) => {
-      if (j < i) return;
-      for (const vehicle of VEHICLE_TYPES) entries.push({ fromZoneId: zoneIds[i], toZoneId: zoneIds[j], vehicle, price: draftPrice(a, b, vehicle) });
-    }),
-  );
-  return entries;
+/**
+ * Starting prices for the drawn zones: the default rule, from each zone's
+ * centre, so the rule panel in the price studio reproduces them exactly.
+ */
+export function draftPrices(rows: { id: string; polygon: GeoPolygon }[]): PriceEntry[] {
+  const zones = rows.map((r) => ({ id: r.id, centre: polygonCentroid(r.polygon) }));
+  return applyPriceChange([], zones, { kind: 'rule', rule: DEFAULT_PRICE_RULE, mode: 'all' });
 }

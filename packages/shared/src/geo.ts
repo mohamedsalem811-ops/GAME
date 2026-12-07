@@ -44,9 +44,23 @@ export function distanceMeters(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/** The centre of a zone's area (its outer ring), not just the average of its corners. */
 export function polygonCentroid(polygon: GeoPolygon): LatLng {
   const ring = polygon.coordinates[0];
   const pts = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring;
-  const sum = pts.reduce((acc, [lng, lat]) => ({ lng: acc.lng + lng, lat: acc.lat + lat }), { lng: 0, lat: 0 });
-  return { lng: sum.lng / pts.length, lat: sum.lat / pts.length };
+  let area = 0;
+  let cx = 0;
+  let cy = 0;
+  pts.forEach(([x0, y0], i) => {
+    const [x1, y1] = pts[(i + 1) % pts.length];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  });
+  if (Math.abs(area) < 1e-12) {
+    const sum = pts.reduce((acc, [lng, lat]) => ({ lng: acc.lng + lng, lat: acc.lat + lat }), { lng: 0, lat: 0 });
+    return { lng: sum.lng / pts.length, lat: sum.lat / pts.length };
+  }
+  return { lng: cx / (3 * area), lat: cy / (3 * area) };
 }

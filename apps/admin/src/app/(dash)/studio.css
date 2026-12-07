@@ -43,6 +43,16 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .price-grid td.edited { box-shadow: inset 0 0 0 2px var(--accent); }
 .grid-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-block-start: 12px; }
 .grid-foot .spacer { flex: 1; }
+.grid-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bulk { border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-block-end: 12px; background: var(--surface-muted); }
+.bulk-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-block-end: 14px; }
+.bulk-head h3 { margin: 0; font-size: 16px; }
+.bulk .seg { background: var(--card); }
+.bulk .seg button.on { background: var(--brand-soft); }
+.bulk-vehicles { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.bulk-vehicles legend { font-weight: 600; margin-block-end: 6px; padding: 0; }
+.bulk-modes { display: grid; gap: 8px; margin-block-start: 14px; }
+.bad-text { color: var(--danger); }
 .sim .route { font-size: 16px; margin: 12px 0 8px; }
 .sim-table { font-size: 13px; width: 100%; }
 .sim-table th, .sim-table td { padding: 6px 4px; }

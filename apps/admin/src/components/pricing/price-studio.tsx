@@ -21,6 +21,7 @@ import {
 } from '@wasly/shared';
 import { api, makeL, VEHICLE_LABEL } from '@/lib/text';
 import type { MapZone } from './zone-map';
+import { BulkChange } from './bulk-change';
 
 const ZoneMap = dynamic(() => import('./zone-map').then((m) => m.ZoneMap), { ssr: false, loading: () => <div className="zone-map" /> });
 
@@ -60,6 +61,9 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
   const [bothWays, setBothWays] = useState(true);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  /** The table after the change being set up in the bulk panel, shown in place of the saved one. */
+  const [preview, setPreview] = useState<PriceEntry[] | null>(null);
 
   const say = (ok: boolean, text: string) => {
     setToast({ ok, text });
@@ -162,6 +166,7 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
   /* ---- Prices ---- */
 
   const priceOf = (from: string, to: string) => {
+    if (preview) return lookupPrice(preview, from, to, vehicle);
     const k = key(from, to, vehicle);
     if (edits.has(k)) return edits.get(k)!;
     if (bothWays && edits.has(key(to, from, vehicle))) return edits.get(key(to, from, vehicle))!;
@@ -307,14 +312,40 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
         <section className="card grid-card">
           <div className="grid-head">
             <h2>{L('جدول الأسعار', 'Price table')} <span className="muted small">{L('بالدينار، من (الصف) إلى (العمود)', 'LYD, from (row) to (column)')}</span></h2>
-            <div className="seg" role="tablist" aria-label={L('المركبة', 'Vehicle')}>
-              {VEHICLE_TYPES.map((v) => (
-                <button key={v} role="tab" aria-selected={vehicle === v} className={vehicle === v ? 'on' : ''} onClick={() => setVehicle(v)}>
-                  {L(...VEHICLE_LABEL[v])}
+            <div className="grid-tools">
+              {canEdit && !bulkOpen && (
+                <button
+                  className="ghost"
+                  onClick={() => setBulkOpen(true)}
+                  disabled={edits.size > 0}
+                  title={edits.size > 0 ? L('احفظ تغييراتك أو تجاهلها أولًا.', 'Save or discard your changes first.') : undefined}
+                >
+                  {L('تغيير الأسعار دفعة واحدة', 'Change prices at once')}
                 </button>
-              ))}
+              )}
+              <div className="seg" role="tablist" aria-label={L('المركبة', 'Vehicle')}>
+                {VEHICLE_TYPES.map((v) => (
+                  <button key={v} role="tab" aria-selected={vehicle === v} className={vehicle === v ? 'on' : ''} onClick={() => setVehicle(v)}>
+                    {L(...VEHICLE_LABEL[v])}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
+          {bulkOpen && (
+            <BulkChange
+              lang={lang}
+              zones={active}
+              prices={prices}
+              onPreview={setPreview}
+              onClose={() => setBulkOpen(false)}
+              onApplied={async (n) => {
+                setBulkOpen(false);
+                say(true, L(`تغيّر ${n} سعر.`, `${n} prices changed.`));
+                await load();
+              }}
+            />
+          )}
           <div className="grid-scroll">
             <table className="price-grid">
               <thead>
@@ -329,11 +360,11 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
                     <th scope="row"><span className="dot" style={{ background: a.color }} />{name(a)}</th>
                     {active.map((b) => {
                       const v = priceOf(a.id, b.id);
-                      const edited = edits.has(key(a.id, b.id, vehicle));
+                      const edited = preview ? v !== lookupPrice(prices, a.id, b.id, vehicle) : edits.has(key(a.id, b.id, vehicle));
                       const t = v === null || hi === lo ? 0 : (v - lo) / (hi - lo);
                       return (
                         <td key={b.id} style={{ background: v === null ? 'var(--danger-soft)' : heat(t) }} className={edited ? 'edited' : ''}>
-                          {canEdit ? (
+                          {canEdit && !preview ? (
                             <input
                               aria-label={`${name(a)} → ${name(b)}`}
                               inputMode="decimal"
@@ -355,7 +386,7 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
               </tbody>
             </table>
           </div>
-          {canEdit && (
+          {canEdit && !bulkOpen && (
             <div className="grid-foot">
               <label className="check"><input type="checkbox" checked={bothWays} onChange={(e) => setBothWays(e.target.checked)} />{L('نفس السعر في الاتجاهين', 'Same price both ways')}</label>
               <span className="muted small">{L('الخانة الفارغة تعني: لا نوصّل بين المنطقتين بهذه المركبة.', 'An empty cell means no delivery between those zones with this vehicle.')}</span>
