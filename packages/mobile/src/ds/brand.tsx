@@ -1,4 +1,4 @@
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Text, View } from 'react-native';
 import { BRAND_COLORS as C, MARK_PATHS as M } from '@wasly/shared';
 import { useTheme } from './theme';
@@ -49,9 +49,10 @@ export function MarkTile({ size = 64, variant = 'seller' }: { size?: number; var
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" {...svgA11y()}>
       <Rect width="120" height="120" rx="28" fill={seller ? C.ink : C.volt} />
-      <Svg x="13" y="13" width="94" height="94" viewBox={M.viewBox}>
+      {/* A group, not a nested Svg: iOS ignores a nested Svg's x and y. */}
+      <G transform="translate(13 13) scale(0.7833)">
         <MarkShapes wheel={fg} hub={C.white} speed={fg} />
-      </Svg>
+      </G>
     </Svg>
   );
 }
