@@ -16,6 +16,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
         <Link href="/">{t('nav.overview')}</Link>
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
+        <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>
         <Link href="/settings">{lang === 'ar' ? 'الإعدادات' : 'Settings'}</Link>
         <Link href="/staff">{t('nav.staff')}</Link>

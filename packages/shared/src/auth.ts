@@ -67,5 +67,8 @@ export const API_ERRORS = [
   'zones_exist',
   'zones_in_use',
   'invalid_photo',
+  'driver_incomplete',
+  'already_registered',
+  'driver_not_active',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

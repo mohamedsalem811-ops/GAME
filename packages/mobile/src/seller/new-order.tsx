@@ -22,7 +22,7 @@ import { space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { useDebounced, useLoad, useSellerApi } from './data';
 import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
-import { PhotoPicker, usePhotoUploads } from './photos';
+import { PhotoPicker, usePhotoUploads } from '../photos';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 

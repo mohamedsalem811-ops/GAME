@@ -33,7 +33,7 @@ export class AuthService {
     const userId = await this.tokens.consumeRefresh(refreshToken);
     const user = await this.users.findById(userId);
     if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
-    if (user.status === 'suspended') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
+    if (isLockedOut(user)) throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     const tokens = await this.tokens.issue(user);
     return { ...tokens, user: toPublicUser(user) };
   }
@@ -44,8 +44,16 @@ export class AuthService {
 
   private async issueFor(user: UserRow, app: ClientApp): Promise<AuthTokens> {
     if (!roleAllowedInApp(user.role, app)) throw new ApiError('not_allowed_in_app', HttpStatus.FORBIDDEN);
-    if (user.status === 'suspended') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
+    if (isLockedOut(user)) throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     const tokens = await this.tokens.issue(user);
     return { ...tokens, user: toPublicUser(user) };
   }
+}
+
+/**
+ * Suspended accounts cannot sign in, except drivers: their app shows them why and how to reach the office.
+ * Everything a driver does at work checks that they are active.
+ */
+function isLockedOut(user: UserRow): boolean {
+  return user.status === 'suspended' && user.role !== 'driver';
 }

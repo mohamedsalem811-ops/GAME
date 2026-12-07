@@ -12,7 +12,9 @@ export const VEHICLE_LABEL: Record<string, [string, string]> = {
 };
 
 export async function api<T>(path: string, init?: RequestInit): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  const res = await fetch(`/api/backend${path}`, { headers: { 'content-type': 'application/json' }, ...init }).catch(() => null);
+  // A FormData body sets its own multipart content type.
+  const headers = init?.body instanceof FormData ? undefined : { 'content-type': 'application/json' };
+  const res = await fetch(`/api/backend${path}`, { headers, ...init }).catch(() => null);
   if (!res) return { ok: false, error: 'network' };
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   return res.ok ? { ok: true, data: body as T } : { ok: false, error: body?.error ?? 'network' };

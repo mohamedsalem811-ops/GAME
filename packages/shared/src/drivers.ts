@@ -1,0 +1,77 @@
+import { z } from 'zod';
+import { VEHICLE_TYPES } from './pricing';
+import type { PhotoKind, PhotoView } from './orders';
+
+/** Documents staff photograph at the office before a driver can work. */
+export const DRIVER_DOCUMENTS = ['driver_face', 'id_card', 'licence', 'vehicle', 'vehicle_papers'] as const satisfies readonly PhotoKind[];
+export type DriverDocument = (typeof DRIVER_DOCUMENTS)[number];
+
+/** The driver's request to join, from the app. */
+export const driverJoinSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  vehicleType: z.enum(VEHICLE_TYPES),
+});
+export type DriverJoinInput = z.input<typeof driverJoinSchema>;
+
+/** What staff fill in at the office. */
+export const driverDetailsSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  vehicleType: z.enum(VEHICLE_TYPES).optional(),
+  plate: z.string().trim().max(20).optional(),
+  vehicleModel: z.string().trim().max(60).optional(),
+  nationalId: z.string().trim().max(20).optional(),
+  licenceNumber: z.string().trim().max(30).optional(),
+  notes: z.string().trim().max(500).optional(),
+});
+export type DriverDetailsInput = z.input<typeof driverDetailsSchema>;
+
+export const driverSuspendSchema = z.object({ reason: z.string().trim().min(2).max(200) });
+
+/** Where drivers go to register; set by the super admin. */
+export const officeSettingsSchema = z.object({
+  address: z.string().trim().max(200),
+  hours: z.string().trim().max(120),
+  phone: z.string().trim().max(20).optional().or(z.literal('')),
+  /** A map link, e.g. from Google Maps. */
+  mapUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+});
+export type OfficeSettings = z.infer<typeof officeSettingsSchema>;
+export const DEFAULT_OFFICE: OfficeSettings = { address: '', hours: '', phone: '', mapUrl: '' };
+
+/** Everything staff must have before activating a driver. */
+export function missingForActivation(d: {
+  name: string | null;
+  vehicleType: string | null;
+  plate: string | null;
+  nationalId: string | null;
+  licenceNumber: string | null;
+  documents: { kind: PhotoKind }[];
+}): string[] {
+  const missing: string[] = [];
+  if (!d.name) missing.push('name');
+  if (!d.vehicleType) missing.push('vehicleType');
+  if (!d.plate) missing.push('plate');
+  if (!d.nationalId) missing.push('nationalId');
+  if (!d.licenceNumber) missing.push('licenceNumber');
+  for (const doc of DRIVER_DOCUMENTS) if (!d.documents.some((x) => x.kind === doc)) missing.push(doc);
+  return missing;
+}
+
+export interface DriverView {
+  id: string;
+  phone: string;
+  name: string | null;
+  status: 'pending' | 'active' | 'suspended';
+  vehicleType: string | null;
+  plate: string | null;
+  vehicleModel: string | null;
+  nationalId: string | null;
+  licenceNumber: string | null;
+  notes: string | null;
+  joinRequestedAt: string | null;
+  registeredAt: string | null;
+  suspendedReason: string | null;
+  createdAt: string;
+  documents: PhotoView[];
+  missing: string[];
+}

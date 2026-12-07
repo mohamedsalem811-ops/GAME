@@ -64,8 +64,16 @@ export const sellerProfiles = pgTable('seller_profiles', {
 export const driverProfiles = pgTable('driver_profiles', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
   vehicleType: vehicleTypeEnum('vehicle_type'),
+  plate: text('plate'),
+  vehicleModel: text('vehicle_model'),
+  nationalId: text('national_id'),
+  licenceNumber: text('licence_number'),
+  notes: text('notes'),
+  /** When the driver asked to join from the app. */
+  joinRequestedAt: timestamp('join_requested_at', { withTimezone: true }),
   registeredAt: timestamp('registered_at', { withTimezone: true }),
   registeredBy: uuid('registered_by').references(() => users.id),
+  suspendedReason: text('suspended_reason'),
   ...timestamps,
 });
 
@@ -202,13 +210,19 @@ export const photos = pgTable(
     kind: photoKindEnum('kind').notNull(),
     uploadedBy: uuid('uploaded_by').notNull().references(() => users.id),
     orderId: uuid('order_id').references(() => orders.id),
+    /** A driver's document photo, taken by staff at the office. */
+    driverId: uuid('driver_id').references(() => users.id),
     storageKey: text('storage_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('photos_order_idx').on(t.orderId), index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null`)],
+  (t) => [
+    index('photos_order_idx').on(t.orderId),
+    index('photos_driver_idx').on(t.driverId),
+    index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null and ${t.driverId} is null`),
+  ],
 );
 
 export type UserRow = typeof users.$inferSelect;

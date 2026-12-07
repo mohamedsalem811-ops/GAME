@@ -4,10 +4,10 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { errorMessage, MAX_PARCEL_PHOTOS, PhotoKind, PhotoView } from '@wasly/shared';
-import { Button, Icon, Row, Txt, useTheme } from '../ds';
-import { radii, space } from '../ds/tokens';
-import { useL } from '../i18n';
-import { useAuth } from '../auth';
+import { Button, Icon, Row, Txt, useTheme } from './ds';
+import { radii, space } from './ds/tokens';
+import { useL } from './i18n';
+import { useAuth } from './auth';
 
 /** Longest side sent from the phone: about 300 KB, quick on a weak network. */
 const UPLOAD_MAX_SIDE = 1600;
@@ -85,8 +85,12 @@ export type PhotoUploads = ReturnType<typeof usePhotoUploads>;
 
 const THUMB = 88;
 
-/** Up to three parcel photos: take one with the camera or pick from the gallery. */
-export function PhotoPicker({ uploads, hint }: { uploads: PhotoUploads; hint?: string }) {
+/**
+ * Up to three photos: from the camera, or also from the gallery.
+ * cameraOnly is for drivers' proof photos (pickup, delivery, failed attempt):
+ * they must be taken there and then, never picked from the gallery.
+ */
+export function PhotoPicker({ uploads, hint, cameraOnly }: { uploads: PhotoUploads; hint?: string; cameraOnly?: boolean }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   const [denied, setDenied] = useState(false);
@@ -95,7 +99,7 @@ export function PhotoPicker({ uploads, hint }: { uploads: PhotoUploads; hint?: s
     setDenied(false);
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, exif: false };
     let result: ImagePicker.ImagePickerResult;
-    if (source === 'camera' && Platform.OS !== 'web') {
+    if (source === 'camera' && (Platform.OS !== 'web' || cameraOnly)) {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         setDenied(true);
@@ -153,11 +157,13 @@ export function PhotoPicker({ uploads, hint }: { uploads: PhotoUploads; hint?: s
       {uploads.room > 0 ? (
         <Row gap={space.sm}>
           <View style={{ flex: 1 }}>
-            <Button variant="secondary" icon="camera" title={L('صوّر الطرد', 'Take a photo')} onPress={() => pick('camera')} />
+            <Button variant={cameraOnly ? 'accent' : 'secondary'} icon="camera" title={L('صوّر الطرد', 'Take a photo')} onPress={() => pick('camera')} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Button variant="secondary" icon="image" title={L('من المعرض', 'From gallery')} onPress={() => pick('library')} />
-          </View>
+          {cameraOnly ? null : (
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" icon="image" title={L('من المعرض', 'From gallery')} onPress={() => pick('library')} />
+            </View>
+          )}
         </Row>
       ) : null}
       {hint ? <Txt variant="small" tone="muted">{hint}</Txt> : null}
@@ -168,7 +174,9 @@ export function PhotoPicker({ uploads, hint }: { uploads: PhotoUploads; hint?: s
       ) : null}
       {denied ? (
         <Txt variant="small" tone="danger" accessibilityLiveRegion="polite" onPress={() => Linking.openSettings()}>
-          {L('وصّلي لا يستطيع فتح الكاميرا. اسمح بها من الإعدادات (اضغط هنا)، أو اختر من المعرض.', 'Wasly cannot open the camera. Allow it in Settings (tap here), or pick from the gallery.')}
+          {cameraOnly
+            ? L('وصّلي يحتاج الكاميرا لتصوير الطرد. اسمح بها من الإعدادات (اضغط هنا).', 'Wasly needs the camera to photograph the parcel. Allow it in Settings (tap here).')
+            : L('وصّلي لا يستطيع فتح الكاميرا. اسمح بها من الإعدادات (اضغط هنا)، أو اختر من المعرض.', 'Wasly cannot open the camera. Allow it in Settings (tap here), or pick from the gallery.')}
         </Txt>
       ) : null}
     </View>

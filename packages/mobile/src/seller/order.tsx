@@ -8,7 +8,7 @@ import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, useLoad, useSellerApi } from './data';
 import { sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
-import { PhotoStrip, PhotoViewer } from './photos';
+import { PhotoStrip, PhotoViewer } from '../photos';
 import type { PhotoView } from '@wasly/shared';
 
 export function SellerOrderScreen({ id }: { id: string }) {

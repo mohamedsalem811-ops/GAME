@@ -6,7 +6,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./seller": "./src/seller/index.ts"
+    "./seller": "./src/seller/index.ts",
+    "./driver": "./src/driver/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

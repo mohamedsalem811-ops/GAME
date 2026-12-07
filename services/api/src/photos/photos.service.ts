@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { and, asc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { OutputInfo } from 'sharp';
 import type { PhotoKind, PhotoView } from '@wasly/shared';
@@ -7,8 +7,11 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { PhotoRow, photos } from '../db/schema';
+import { PhotoRow, photos, users } from '../db/schema';
 import { FILE_STORE, FileStore } from './file-store';
+
+/** Photos a driver takes on a delivery: only an active driver takes them. */
+const DRIVER_WORK_KINDS: readonly PhotoKind[] = ['pickup', 'delivery', 'attempt'];
 
 /** Longest side after resizing: sharp enough to read a label, small enough for slow networks. */
 export const PHOTO_MAX_SIDE = 1600;
@@ -48,7 +51,11 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
    * Re-encodes every upload: turns it upright, shrinks it, and drops all
    * metadata, including the GPS location phones write into photos.
    */
-  async upload(userId: string, kind: PhotoKind, data: Buffer): Promise<PhotoView> {
+  async upload(userId: string, kind: PhotoKind, data: Buffer, driverId?: string): Promise<PhotoView> {
+    if (DRIVER_WORK_KINDS.includes(kind)) {
+      const [u] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, userId));
+      if (u?.status !== 'active') throw new ApiError('driver_not_active', HttpStatus.FORBIDDEN);
+    }
     const count = await this.kv.incr(`photos:hourly:${userId}`, 60 * 60);
     if (count > PHOTO_UPLOADS_PER_HOUR) throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
 
@@ -71,7 +78,7 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     await this.files.put(key, out.data);
     const [row] = await this.db
       .insert(photos)
-      .values({ id, kind, uploadedBy: userId, storageKey: key, bytes: out.info.size, width: out.info.width, height: out.info.height })
+      .values({ id, kind, uploadedBy: userId, driverId: driverId ?? null, storageKey: key, bytes: out.info.size, width: out.info.width, height: out.info.height })
       .returning();
     return this.view(row);
   }
@@ -101,6 +108,12 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     return byOrder;
   }
 
+  /** A driver's document photos, newest first. */
+  async forDriver(driverId: string): Promise<PhotoView[]> {
+    const rows = await this.db.select().from(photos).where(eq(photos.driverId, driverId)).orderBy(desc(photos.createdAt));
+    return rows.map((r) => this.view(r));
+  }
+
   /** The file behind a signed link; anything wrong reads as not found. */
   async file(id: string, expires: number, signature: string): Promise<Buffer> {
     const expected = Buffer.from(this.sign(id, expires));
@@ -118,11 +131,11 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.db
       .select()
       .from(photos)
-      .where(and(isNull(photos.orderId), lt(photos.createdAt, cutoff)))
+      .where(and(isNull(photos.orderId), isNull(photos.driverId), lt(photos.createdAt, cutoff)))
       .limit(500);
     for (const row of stale) {
       await this.files.remove(row.storageKey);
-      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId)));
+      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId), isNull(photos.driverId)));
     }
     return stale.length;
   }

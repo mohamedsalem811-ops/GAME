@@ -24,6 +24,8 @@ import { PublicController } from './orders/public.controller';
 import { DiskFileStore, FILE_STORE } from './photos/file-store';
 import { PhotosService } from './photos/photos.service';
 import { PhotosController } from './photos/photos.controller';
+import { DriversService } from './drivers/drivers.service';
+import { AdminDriversController, DriverController } from './drivers/drivers.controller';
 
 @Global()
 @Module({})
@@ -70,8 +72,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService],
     };
   }
 

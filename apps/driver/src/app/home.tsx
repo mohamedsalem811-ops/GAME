@@ -1,5 +1,5 @@
-import { HomeScreen } from '@wasly/mobile';
+import { DriverHomeScreen } from '@wasly/mobile/driver';
 
 export default function HomeRoute() {
-  return <HomeScreen />;
+  return <DriverHomeScreen />;
 }
