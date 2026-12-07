@@ -67,3 +67,7 @@ td.ltr { direction: ltr; text-align: end; }
 
 .order-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-block-start: 12px; }
 .order-photos img { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-muted, #f3f4ef); }
+.sidebar a.has-badge { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.setup-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff7e0; border: 1px solid #f1d58a; color: #5a4300; border-radius: var(--radius); padding: 12px 16px; margin-block-end: 16px; }
+.setup-banner a { font-weight: 700; color: inherit; }

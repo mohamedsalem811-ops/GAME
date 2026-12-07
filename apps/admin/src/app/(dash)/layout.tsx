@@ -5,16 +5,25 @@ import { LanguageToggle, LogoutButton } from '@/components/session-buttons';
 import { getT } from '@/lib/i18n';
 import { currentUser } from '@/lib/session';
 import { Mark } from '@/components/mark';
+import { setupStatus } from '@/lib/setup';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   if (!user) redirect('/login');
   const { lang, t } = await getT();
+  const setupLeft = user.role === 'super_admin' ? ((await setupStatus())?.filter((i) => !i.done).length ?? 0) : 0;
+  const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
   return (
     <div className="shell">
       <aside className="sidebar">
         <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
         <Link href="/">{t('nav.overview')}</Link>
+        {user.role === 'super_admin' && (
+          <Link href="/setup" className="has-badge">
+            {L('قائمة التجهيز', 'Setup list')}
+            {setupLeft > 0 && <span className="badge" aria-label={L(`${setupLeft} باقية`, `${setupLeft} left`)}>{setupLeft}</span>}
+          </Link>
+        )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
         <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>
@@ -27,7 +36,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <LanguageToggle to={lang === 'ar' ? 'en' : 'ar'} label={t('lang.switch')} />
         <LogoutButton label={t('auth.logout')} />
       </aside>
-      <main className="main">{children}</main>
+      <main className="main">
+        {setupLeft > 0 && (
+          <div className="setup-banner" role="status">
+            <span>{L(`${setupLeft} إعدادات تنتظرك قبل التجربة.`, `${setupLeft} settings are waiting for you before the pilot.`)}</span>
+            <Link href="/setup">{L('افتح قائمة التجهيز', 'Open the setup list')}</Link>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

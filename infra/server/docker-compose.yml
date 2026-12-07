@@ -32,6 +32,7 @@ services:
       CORS_ORIGINS: https://${ADMIN_DOMAIN}
       FILES_DIR: /data/files
       PUBLIC_API_URL: https://${API_DOMAIN}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
     volumes:
       - files:/data/files
     depends_on:

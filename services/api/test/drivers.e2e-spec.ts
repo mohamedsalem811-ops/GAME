@@ -137,4 +137,25 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     const back = await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(200);
     expect(back.body).toMatchObject({ status: 'active', suspendedReason: null });
   });
+  it("keeps the super admin's setup list: automatic checks and items marked by hand", async () => {
+    await http().get('/api/admin/setup').set('Authorization', support).expect(403);
+    const list = await http().get('/api/admin/setup').set('Authorization', admin).expect(200);
+    const byKey = Object.fromEntries(list.body.map((i: { key: string }) => [i.key, i]));
+    expect(byKey.office).toMatchObject({ done: true, auto: true }); // set in the first test
+    expect(byKey.google_maps).toMatchObject({ done: false, auto: true });
+    expect(byKey.zones_prices).toMatchObject({ done: false, auto: false });
+
+    await http().put('/api/admin/setup/login_sms').set('Authorization', admin).send({ done: false }).expect(200);
+    await http().put('/api/admin/settings/login-sms').set('Authorization', admin).send({ enabled: false }).expect(200);
+    const off = await http().get('/api/admin/setup').set('Authorization', admin).expect(200);
+    expect(off.body.find((i: { key: string }) => i.key === 'login_sms').done).toBe(false);
+
+    const marked = await http().put('/api/admin/setup/zones_prices').set('Authorization', admin).send({ done: true }).expect(200);
+    const zp = marked.body.find((i: { key: string }) => i.key === 'zones_prices');
+    expect(zp.done).toBe(true);
+    expect(zp.doneAt).toBeTruthy();
+    const undone = await http().put('/api/admin/setup/zones_prices').set('Authorization', admin).send({ done: false }).expect(200);
+    expect(undone.body.find((i: { key: string }) => i.key === 'zones_prices').done).toBe(false);
+    await http().put('/api/admin/setup/nope').set('Authorization', admin).send({ done: true }).expect(400);
+  });
 });
