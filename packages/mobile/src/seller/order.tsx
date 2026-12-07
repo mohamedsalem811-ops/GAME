@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -16,6 +16,14 @@ export function SellerOrderScreen({ id }: { id: string }) {
   const { colors } = useTheme();
   const sellerApi = useSellerApi();
   const order = useLoad(() => sellerApi.order(id), [id]);
+  // While the order is moving, check for news every few seconds (push notifications come later).
+  const live = order.data && ['pending', 'assigned', 'picked_up'].includes(order.data.status);
+  const reload = order.reload;
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => reload(true), 8000);
+    return () => clearInterval(t);
+  }, [live, reload]);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +77,23 @@ export function SellerOrderScreen({ id }: { id: string }) {
           <Txt tone="onHeroMuted">{L('نبحث عن سائق قريب. سنخبرك حين يقبل.', 'We’re finding a driver near you and will tell you when one accepts.')}</Txt>
         ) : null}
       </View>
+
+      {o.driver && (o.status === 'assigned' || o.status === 'picked_up') ? (
+        <Card>
+          <Txt variant="label" tone="muted">
+            {L('السائق', 'Your driver')}
+          </Txt>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">{o.driver.name ?? L('سائق وصّلي', 'Wasly driver')}</Txt>
+              <Txt variant="small" tone="muted">
+                {[o.driver.vehicleType ? vehicleLabel(o.driver.vehicleType, L) : null, o.driver.vehicleModel, o.driver.plate].filter(Boolean).join(' · ')}
+              </Txt>
+            </View>
+            <Button variant="secondary" icon="phone" title={L('اتصل', 'Call')} onPress={() => Linking.openURL(`tel:${o.driver!.phone}`).catch(() => undefined)} />
+          </Row>
+        </Card>
+      ) : null}
 
       {link ? (
         <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>

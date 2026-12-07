@@ -10,3 +10,4 @@ export * from './chat-parse';
 export * from './orders';
 export * from './drivers';
 export * from './setup';
+export * from './dispatch';

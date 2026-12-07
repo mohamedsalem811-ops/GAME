@@ -92,7 +92,7 @@ export function SellerHomeScreen() {
       {orders.error && !orders.data ? (
         <Card>
           <Txt>{L('تعذّر تحميل طلباتك. تحقق من الاتصال.', 'Couldn’t load your orders. Check your connection.')}</Txt>
-          <Button variant="secondary" icon="repeat" title={L('حاول مجددًا', 'Try again')} onPress={orders.reload} />
+          <Button variant="secondary" icon="repeat" title={L('حاول مجددًا', 'Try again')} onPress={() => orders.reload()} />
         </Card>
       ) : null}
 

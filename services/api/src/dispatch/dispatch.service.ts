@@ -1,0 +1,356 @@
+import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import {
+  DEFAULT_DISPATCH_SETTINGS,
+  DispatchSettings,
+  dispatchSettingsSchema,
+  distanceMeters,
+  DriverJobView,
+  DriverLocationInput,
+  LOCATION_FRESH_SECONDS,
+  orderCode,
+  OfferView,
+} from '@wasly/shared';
+import { APP_CONFIG, AppConfig } from '../config';
+import { ApiError } from '../common/api-error';
+import { KV_STORE, KvStore } from '../common/kv-store';
+import { DB, Db } from '../db/database';
+import { appSettings, auditLog, driverProfiles, orderOffers, orders, OrderRow, sellerProfiles, users, zones } from '../db/schema';
+import { PhotosService } from '../photos/photos.service';
+
+export const DISPATCH_KEY = 'dispatch';
+const TICK_MS = 3000;
+/** A tap that lands just as the timer ends still counts. */
+const ACCEPT_GRACE_MS = 2000;
+const ACTIVE_JOB = ['assigned', 'picked_up'] as const;
+
+/**
+ * Finds drivers for orders. Every few seconds, each order still looking for a driver
+ * is offered to the nearest free drivers who are online with the right vehicle.
+ * The search radius grows with time; the first driver to accept gets the order.
+ */
+@Injectable()
+export class DispatchService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(DispatchService.name);
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(KV_STORE) private readonly kv: KvStore,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly photos: PhotosService,
+  ) {}
+
+  onModuleInit() {
+    // Tests run the rounds by hand.
+    if (this.config.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => {
+      this.tickLocked().catch((e) => this.log.error(`dispatch round failed: ${e}`));
+    }, TICK_MS);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /* ---- Settings, changed by the super admin ---- */
+
+  async settings(): Promise<DispatchSettings> {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, DISPATCH_KEY) });
+    const parsed = dispatchSettingsSchema.safeParse({ ...DEFAULT_DISPATCH_SETTINGS, ...((row?.value as object) ?? {}) });
+    return parsed.success ? parsed.data : DEFAULT_DISPATCH_SETTINGS;
+  }
+
+  async updateSettings(actorId: string, value: DispatchSettings): Promise<DispatchSettings> {
+    if (value.maxRadiusKm < value.startRadiusKm) value = { ...value, maxRadiusKm: value.startRadiusKm };
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(appSettings)
+        .values({ key: DISPATCH_KEY, value, updatedBy: actorId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
+      await tx.insert(auditLog).values({ actorId, action: 'settings.dispatch', data: value });
+    });
+    return value;
+  }
+
+  /* ---- The driver's side ---- */
+
+  async setOnline(driverId: string, online: boolean) {
+    await this.activeDriver(driverId);
+    await this.db
+      .update(driverProfiles)
+      .set({ online, onlineSince: online ? new Date() : null, updatedAt: new Date() })
+      .where(eq(driverProfiles.userId, driverId));
+    if (!online) {
+      // Offers waiting for this driver go to the next one straight away.
+      await this.db
+        .update(orderOffers)
+        .set({ status: 'withdrawn', respondedAt: new Date() })
+        .where(and(eq(orderOffers.driverId, driverId), eq(orderOffers.status, 'open')));
+    }
+    return { online };
+  }
+
+  async updateLocation(driverId: string, loc: DriverLocationInput) {
+    await this.activeDriver(driverId);
+    await this.db
+      .update(driverProfiles)
+      .set({ lastLat: loc.lat, lastLng: loc.lng, lastAccuracy: loc.accuracy ?? null, lastLocationAt: new Date() })
+      .where(eq(driverProfiles.userId, driverId));
+  }
+
+  /** The offer waiting for this driver, if any. */
+  async currentOffer(driverId: string): Promise<OfferView | null> {
+    const [row] = await this.db
+      .select({ offer: orderOffers, order: orders })
+      .from(orderOffers)
+      .innerJoin(orders, eq(orders.id, orderOffers.orderId))
+      .where(
+        and(
+          eq(orderOffers.driverId, driverId),
+          eq(orderOffers.status, 'open'),
+          sql`${orderOffers.expiresAt} > now()`,
+          eq(orders.status, 'pending'),
+          isNull(orders.driverId),
+        ),
+      )
+      .limit(1);
+    if (!row) return null;
+    const { offer, order } = row;
+    const settings = await this.settings();
+    const names = await this.zoneNames([order.pickupZoneId, order.dropZoneId]);
+    const photo = (await this.photos.forOrders([order.id])).get(order.id)?.[0] ?? null;
+    return {
+      id: offer.id,
+      orderId: order.id,
+      code: orderCode(order.number),
+      expiresAt: offer.expiresAt.toISOString(),
+      secondsLeft: Math.max(0, Math.round((offer.expiresAt.getTime() - Date.now()) / 1000)),
+      totalSeconds: settings.offerSeconds,
+      earnings: order.quote?.driverShare ?? 0,
+      cashToCollect: order.quote?.driverCollects ?? 0,
+      toPickupMeters: offer.distanceMeters,
+      tripMeters:
+        order.dropLat != null && order.dropLng != null
+          ? Math.round(distanceMeters({ lat: order.pickupLat, lng: order.pickupLng }, { lat: order.dropLat, lng: order.dropLng }))
+          : null,
+      pickupZone: names.get(order.pickupZoneId) ?? null,
+      dropZone: order.dropZoneId ? (names.get(order.dropZoneId) ?? null) : null,
+      vehicle: order.vehicle,
+      parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg },
+      photoUrl: photo?.url ?? null,
+    };
+  }
+
+  /**
+   * The first driver to accept gets the order. The order only moves if it is still
+   * waiting and has no driver, so when two drivers accept at once exactly one wins.
+   */
+  async accept(driverId: string, offerId: string): Promise<DriverJobView> {
+    await this.activeDriver(driverId);
+    if (await this.jobRow(driverId)) throw new ApiError('driver_busy', HttpStatus.CONFLICT);
+    let won: OrderRow | undefined;
+    try {
+      won = await this.db.transaction(async (tx) => {
+        const mine = and(eq(orderOffers.id, offerId), eq(orderOffers.driverId, driverId));
+        const [found] = await tx.select({ orderId: orderOffers.orderId }).from(orderOffers).where(mine);
+        if (!found) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+        // Lock the order first: drivers accepting it at once queue here, one after another.
+        await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, found.orderId)).for('update');
+        const [offer] = await tx.select().from(orderOffers).where(mine).for('update');
+        if (offer.status !== 'open' || offer.expiresAt.getTime() + ACCEPT_GRACE_MS < Date.now()) {
+          throw new ApiError('offer_gone', HttpStatus.CONFLICT);
+        }
+        const now = new Date();
+        const [order] = await tx
+          .update(orders)
+          .set({ driverId, status: 'assigned', assignedAt: now, noDriverAt: null, updatedAt: now })
+          .where(and(eq(orders.id, offer.orderId), eq(orders.status, 'pending'), isNull(orders.driverId)))
+          .returning();
+        if (!order) return undefined;
+        await tx.update(orderOffers).set({ status: 'accepted', respondedAt: now }).where(eq(orderOffers.id, offer.id));
+        await tx
+          .update(orderOffers)
+          .set({ status: 'taken', respondedAt: now })
+          .where(and(eq(orderOffers.orderId, offer.orderId), eq(orderOffers.status, 'open')));
+        await tx.insert(auditLog).values({ actorId: driverId, action: 'order.accept', targetId: order.id });
+        return order;
+      });
+    } catch (e) {
+      // The one-order-per-driver index caught a race between two of this driver's taps.
+      const code = (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
+      if (code === '23505') throw new ApiError('driver_busy', HttpStatus.CONFLICT);
+      throw e;
+    }
+    if (!won) {
+      await this.db
+        .update(orderOffers)
+        .set({ status: 'taken', respondedAt: new Date() })
+        .where(and(eq(orderOffers.id, offerId), eq(orderOffers.status, 'open')));
+      throw new ApiError('offer_gone', HttpStatus.CONFLICT);
+    }
+    return (await this.currentJob(driverId))!;
+  }
+
+  async reject(driverId: string, offerId: string) {
+    await this.db
+      .update(orderOffers)
+      .set({ status: 'rejected', respondedAt: new Date() })
+      .where(and(eq(orderOffers.id, offerId), eq(orderOffers.driverId, driverId), eq(orderOffers.status, 'open')));
+  }
+
+  /** The order this driver is working on, with full addresses and phone numbers. */
+  async currentJob(driverId: string): Promise<DriverJobView | null> {
+    const order = await this.jobRow(driverId);
+    if (!order) return null;
+    const [seller] = await this.db
+      .select({ name: users.name, phone: users.phone, shopName: sellerProfiles.shopName })
+      .from(users)
+      .leftJoin(sellerProfiles, eq(sellerProfiles.userId, users.id))
+      .where(eq(users.id, order.sellerId));
+    const names = await this.zoneNames([order.pickupZoneId, order.dropZoneId]);
+    const photos = (await this.photos.forOrders([order.id])).get(order.id) ?? [];
+    return {
+      orderId: order.id,
+      code: orderCode(order.number),
+      status: order.status as DriverJobView['status'],
+      assignedAt: order.assignedAt!.toISOString(),
+      pickup: { lat: order.pickupLat, lng: order.pickupLng, details: order.pickupDetails, zone: names.get(order.pickupZoneId) ?? null },
+      seller: { name: seller?.name ?? null, shopName: seller?.shopName ?? null, phone: seller?.phone ?? '' },
+      drop: {
+        lat: order.dropLat,
+        lng: order.dropLng,
+        details: order.dropDetails,
+        landmark: order.dropLandmark,
+        area: order.dropArea,
+        zone: order.dropZoneId ? (names.get(order.dropZoneId) ?? null) : null,
+      },
+      recipient: { name: order.recipientName, phone: order.recipientPhone },
+      earnings: order.quote?.driverShare ?? 0,
+      cashToCollect: order.quote?.driverCollects ?? 0,
+      parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg, description: order.description },
+      notes: order.notes,
+      photos: photos.map((p) => ({ id: p.id, url: p.url })),
+    };
+  }
+
+  /** Online state for the driver's home screen. */
+  async state(driverId: string) {
+    const p = await this.db.query.driverProfiles.findFirst({ where: eq(driverProfiles.userId, driverId) });
+    return { online: p?.online ?? false };
+  }
+
+  /* ---- Rounds ---- */
+
+  /** One round at a time across all API servers. */
+  private async tickLocked() {
+    if ((await this.kv.incr('dispatch:lock', Math.ceil(TICK_MS / 1000))) > 1) return;
+    try {
+      await this.tick();
+    } finally {
+      await this.kv.del('dispatch:lock');
+    }
+  }
+
+  /** Closes finished offers, then offers each waiting order to the next drivers. Returns offers sent. */
+  async tick(now = new Date()): Promise<number> {
+    await this.db
+      .update(orderOffers)
+      .set({ status: 'expired', respondedAt: now })
+      .where(and(eq(orderOffers.status, 'open'), lt(orderOffers.expiresAt, now)));
+    // Orders cancelled or taken while their offers were open.
+    await this.db.execute(sql`
+      update order_offers f set status = 'withdrawn', responded_at = ${now}
+      from orders o
+      where f.order_id = o.id and f.status = 'open' and (o.status <> 'pending' or o.driver_id is not null)`);
+
+    const settings = await this.settings();
+    const waiting = await this.db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.status, 'pending'),
+          isNull(orders.driverId),
+          sql`not exists (select 1 from order_offers f where f.order_id = ${orders.id} and f.status = 'open')`,
+        ),
+      )
+      .orderBy(orders.createdAt)
+      .limit(200);
+
+    let sent = 0;
+    for (const order of waiting) sent += await this.offerRound(order, settings, now);
+    return sent;
+  }
+
+  private async offerRound(order: OrderRow, s: DispatchSettings, now: Date): Promise<number> {
+    const started = order.dispatchStartedAt ?? now;
+    const elapsed = Math.max(0, now.getTime() - started.getTime());
+    const steps = Math.floor(elapsed / (s.offerSeconds * 1000));
+    const radiusM = Math.min(s.startRadiusKm + s.radiusStepKm * steps, s.maxRadiusKm) * 1000;
+
+    const candidates = await this.db.execute<{ driver_id: string; dist: number }>(sql`
+      select driver_id, dist from (
+        select u.id as driver_id,
+          round(2 * 6371000 * asin(sqrt(
+            power(sin(radians(dp.last_lat - ${order.pickupLat}) / 2), 2) +
+            cos(radians(${order.pickupLat})) * cos(radians(dp.last_lat)) *
+            power(sin(radians(dp.last_lng - ${order.pickupLng}) / 2), 2)
+          )))::int as dist
+        from users u
+        join driver_profiles dp on dp.user_id = u.id
+        where u.role = 'driver' and u.status = 'active' and dp.online
+          and dp.vehicle_type = ${order.vehicle}
+          and dp.last_location_at > ${new Date(now.getTime() - LOCATION_FRESH_SECONDS * 1000)}
+          and not exists (select 1 from orders j where j.driver_id = u.id and j.status in ('assigned', 'picked_up'))
+          and not exists (select 1 from order_offers f where f.driver_id = u.id and (f.status = 'open' or f.order_id = ${order.id}))
+      ) c
+      where dist <= ${radiusM}
+      order by dist
+      limit ${s.driversPerRound}`);
+
+    const expiresAt = new Date(now.getTime() + s.offerSeconds * 1000);
+    let sent = 0;
+    for (const c of candidates.rows) {
+      const inserted = await this.db
+        .insert(orderOffers)
+        .values({ orderId: order.id, driverId: c.driver_id, round: order.dispatchRound + 1, distanceMeters: c.dist, sentAt: now, expiresAt })
+        .onConflictDoNothing()
+        .returning({ id: orderOffers.id });
+      sent += inserted.length;
+    }
+
+    const alert = !order.noDriverAt && elapsed >= s.alertAfterMinutes * 60_000;
+    if (sent || !order.dispatchStartedAt || alert) {
+      await this.db
+        .update(orders)
+        .set({
+          dispatchStartedAt: started,
+          dispatchRound: order.dispatchRound + (sent ? 1 : 0),
+          ...(alert ? { noDriverAt: now } : {}),
+        })
+        .where(eq(orders.id, order.id));
+    }
+    return sent;
+  }
+
+  /* ---- Helpers ---- */
+
+  private async activeDriver(driverId: string) {
+    const [u] = await this.db.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, driverId));
+    if (u?.role !== 'driver' || u.status !== 'active') throw new ApiError('driver_not_active', HttpStatus.FORBIDDEN);
+  }
+
+  private async jobRow(driverId: string) {
+    return this.db.query.orders.findFirst({
+      where: and(eq(orders.driverId, driverId), inArray(orders.status, [...ACTIVE_JOB])),
+    });
+  }
+
+  private async zoneNames(ids: (string | null)[]) {
+    const wanted = ids.filter((i): i is string => !!i);
+    if (!wanted.length) return new Map<string, { nameAr: string; nameEn: string }>();
+    const rows = await this.db.select({ id: zones.id, nameAr: zones.nameAr, nameEn: zones.nameEn }).from(zones).where(inArray(zones.id, wanted));
+    return new Map(rows.map((r) => [r.id, { nameAr: r.nameAr, nameEn: r.nameEn }]));
+  }
+}

@@ -17,6 +17,7 @@ import {
 import {
   FEE_PAYERS,
   GeoPolygon,
+  OFFER_STATUSES,
   ORDER_STATUSES,
   PARCEL_SIZES,
   PAYMENT_METHODS,
@@ -36,6 +37,7 @@ export const parcelSizeEnum = pgEnum('parcel_size', PARCEL_SIZES);
 export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
 export const photoKindEnum = pgEnum('photo_kind', PHOTO_KINDS);
+export const offerStatusEnum = pgEnum('offer_status', OFFER_STATUSES);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -74,6 +76,14 @@ export const driverProfiles = pgTable('driver_profiles', {
   registeredAt: timestamp('registered_at', { withTimezone: true }),
   registeredBy: uuid('registered_by').references(() => users.id),
   suspendedReason: text('suspended_reason'),
+  /** Receiving offers now. */
+  online: boolean('online').notNull().default(false),
+  onlineSince: timestamp('online_since', { withTimezone: true }),
+  /** The phone's last reported position. */
+  lastLat: doublePrecision('last_lat'),
+  lastLng: doublePrecision('last_lng'),
+  lastAccuracy: real('last_accuracy'),
+  lastLocationAt: timestamp('last_location_at', { withTimezone: true }),
   ...timestamps,
 });
 
@@ -194,10 +204,49 @@ export const orders = pgTable(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     cancelReason: text('cancel_reason'),
     cancellationFee: integer('cancellation_fee').notNull().default(0),
+
+    driverId: uuid('driver_id').references(() => users.id),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
+    /** When the search for a driver began, and which round of offers it is on. */
+    dispatchStartedAt: timestamp('dispatch_started_at', { withTimezone: true }),
+    dispatchRound: integer('dispatch_round').notNull().default(0),
+    /** Set when no driver accepted in time; shown as an alert in the dashboard. */
+    noDriverAt: timestamp('no_driver_at', { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index('orders_seller_idx').on(t.sellerId, t.createdAt), index('orders_status_idx').on(t.status)],
+  (t) => [
+    index('orders_seller_idx').on(t.sellerId, t.createdAt),
+    index('orders_status_idx').on(t.status),
+    index('orders_driver_idx').on(t.driverId, t.status),
+    /** A driver works one order at a time, even if two accepts race. */
+    uniqueIndex('orders_one_job_per_driver').on(t.driverId).where(sql`status in ('assigned', 'picked_up')`),
+  ],
 );
+
+/** Each time an order is offered to a driver; the first to accept gets the order. */
+export const orderOffers = pgTable(
+  'order_offers',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    driverId: uuid('driver_id').notNull().references(() => users.id),
+    round: integer('round').notNull(),
+    /** From the driver to the pickup when offered. */
+    distanceMeters: integer('distance_meters').notNull(),
+    status: offerStatusEnum('status').notNull().default('open'),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('order_offers_order_driver_idx').on(t.orderId, t.driverId),
+    index('order_offers_driver_status_idx').on(t.driverId, t.status),
+    index('order_offers_open_idx').on(t.status, t.expiresAt),
+    /** One open offer per driver at a time. */
+    uniqueIndex('order_offers_one_open_per_driver').on(t.driverId).where(sql`status = 'open'`),
+  ],
+);
+export type OrderOfferRow = typeof orderOffers.$inferSelect;
 
 /**
  * Photos, stored as files outside the database (see files/file-store.ts).

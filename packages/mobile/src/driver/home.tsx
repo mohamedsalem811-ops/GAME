@@ -9,6 +9,8 @@ import { useAuth } from '../auth';
 import { useI18n, useL } from '../i18n';
 import { useLoad } from '../seller/data';
 import { vehicleIcon, vehicleLabel } from '../seller/labels';
+import { stopTracking } from './location';
+import { WorkPanel } from './work';
 
 const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
 
@@ -30,6 +32,13 @@ export function DriverHomeScreen() {
   const { request, logout } = useAuth();
   const me = useLoad(() => request<DriverMe>('/driver/me'));
   const [editing, setEditing] = useState(false);
+
+  /** Signing out also stops offers and location sharing. */
+  async function signOut() {
+    await stopTracking();
+    await request('/driver/online', { method: 'PUT', body: JSON.stringify({ online: false }) }).catch(() => undefined);
+    await logout();
+  }
 
   const d = me.data;
   return (
@@ -74,7 +83,7 @@ export function DriverHomeScreen() {
         </>
       ) : (
         <>
-          <Hero tone="done" badge={L('مسجّل', 'Registered')} title={L(`أهلًا ${d.name}`, `Hi ${d.name}`)} />
+          <WorkPanel />
           <Card>
             <Row>
               <Icon name={vehicleIcon(d.vehicleType ?? 'motorbike')} color={colors.brand} size={28} />
@@ -84,19 +93,13 @@ export function DriverHomeScreen() {
               </View>
             </Row>
           </Card>
-          <Card style={{ backgroundColor: colors.surfaceMuted }}>
-            <Txt variant="bodyStrong">{L('استلام الطلبات قريبًا', 'Taking orders: coming next')}</Txt>
-            <Txt variant="small" tone="muted">
-              {L('حسابك جاهز. زر "متصل" لاستلام العروض يصل في التحديث القادم.', 'Your account is ready. The "online" switch for receiving offers arrives in the next update.')}
-            </Txt>
-          </Card>
         </>
       )}
 
       {SHOW_PROTOTYPES ? (
         <Button variant="ghost" title={L('النماذج التجريبية (الخطوة 2)', 'Step 2 prototypes')} onPress={() => router.push('/proto' as never)} />
       ) : null}
-      <Button variant="ghost" icon="door" title={L('تسجيل الخروج', 'Log out')} onPress={logout} />
+      <Button variant="ghost" icon="door" title={L('تسجيل الخروج', 'Log out')} onPress={signOut} />
     </Screen>
   );
 }

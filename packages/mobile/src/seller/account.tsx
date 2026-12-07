@@ -130,7 +130,7 @@ export function SellerAccountScreen() {
             </Row>
           </Card>
         ))}
-        <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={addresses.reload} />
+        <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={() => addresses.reload()} />
       </Section>
     </Screen>
   );

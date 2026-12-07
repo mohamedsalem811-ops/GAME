@@ -36,7 +36,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <h1 className="ltr" style={{ direction: 'ltr' }}>{o.code}</h1>
         <span className={`status ${STATUS[o.status].tone}`}>{L(STATUS[o.status].ar, STATUS[o.status].en)}</span>
       </header>
+      {o.noDriverAt && o.status === 'pending' && (
+        <p className="setup-banner" role="alert">{L('لم يقبل أي سائق هذا الطلب بعد. اتصل بالسائقين القريبين أو بالتاجر.', 'No driver has accepted this order yet. Call nearby drivers or the seller.')}</p>
+      )}
       <div className="settings-grid">
+        {o.driver && (
+          <section className="card">
+            <h2>{L('السائق', 'Driver')}</h2>
+            <p><b><Link href={`/drivers/${o.driver.id}`}>{o.driver.name ?? '—'}</Link></b> · <bdi dir="ltr">{formatLibyanPhone(o.driver.phone)}</bdi></p>
+            <p className="muted">{o.driver.vehicleType ? L(...VEHICLE_LABEL[o.driver.vehicleType]) : ''}{o.driver.plate ? <> · <bdi dir="ltr">{o.driver.plate}</bdi></> : null}{o.driver.vehicleModel ? ` · ${o.driver.vehicleModel}` : ''}</p>
+          </section>
+        )}
         <section className="card">
           <h2>{L('الاستلام', 'Pickup')}</h2>
           <p><b>{zone(o.pickup.zone)}</b></p>

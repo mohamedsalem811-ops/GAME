@@ -15,17 +15,18 @@ import {
   QuoteResponse,
   SellerProfileInput,
   PhotoView,
+  AssignedDriver,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { auditLog, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
+import { auditLog, driverProfiles, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
 
-export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photos: PhotoView[] = []) {
+export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photos: PhotoView[] = [], driver: AssignedDriver | null = null) {
   const zone = (id: string | null) => (id ? zoneSummary(zoneNames?.get(id) ?? null) : null);
   return {
     id: o.id,
@@ -56,6 +57,10 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     cancelledAt: o.cancelledAt,
     cancelReason: o.cancelReason,
     cancellationFee: o.cancellationFee,
+    driver,
+    assignedAt: o.assignedAt,
+    /** No driver accepted in time: shown as an alert to staff. */
+    noDriverAt: o.noDriverAt,
   };
 }
 export type OrderView = ReturnType<typeof toOrderView>;
@@ -367,7 +372,25 @@ export class OrdersService {
   private async views(rows: OrderRow[], ctx: PriceContext) {
     const zones = new Map(ctx.zones.map((z) => [z.id, z]));
     const photos = await this.photos.forOrders(rows.map((o) => o.id));
-    return rows.map((o) => toOrderView(o, zones, photos.get(o.id)));
+    const drivers = await this.drivers(rows.map((o) => o.driverId).filter((id): id is string => !!id));
+    return rows.map((o) => toOrderView(o, zones, photos.get(o.id), o.driverId ? (drivers.get(o.driverId) ?? null) : null));
+  }
+
+  private async drivers(ids: string[]): Promise<Map<string, AssignedDriver>> {
+    if (!ids.length) return new Map();
+    const rows = await this.db
+      .select({
+        id: users.id,
+        name: users.name,
+        phone: users.phone,
+        vehicleType: driverProfiles.vehicleType,
+        plate: driverProfiles.plate,
+        vehicleModel: driverProfiles.vehicleModel,
+      })
+      .from(users)
+      .leftJoin(driverProfiles, eq(driverProfiles.userId, users.id))
+      .where(inArray(users.id, [...new Set(ids)]));
+    return new Map(rows.map((r) => [r.id, r]));
   }
 }
 

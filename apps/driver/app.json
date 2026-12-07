@@ -62,6 +62,16 @@
           "photosPermission": "وصّلي يفتح صورك لتختار صورة الطرد. Wasly opens your photos so you can pick a parcel photo.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "وصّلي يستخدم موقعك أثناء اتصالك فقط، ليرسل لك أقرب الطلبات ويرى التاجر والزبون أين وصلت. Wasly uses your location only while you are online, to send you the nearest orders and show the seller and recipient where you are.",
+          "locationWhenInUsePermission": "وصّلي يستخدم موقعك أثناء اتصالك فقط، ليرسل لك أقرب الطلبات. Wasly uses your location only while you are online, to send you the nearest orders.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "isIosBackgroundLocationEnabled": true
+        }
       ]
     ],
     "experiments": {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import type {
   AddressInput,
+  AssignedDriver,
   CreateOrderInput,
   OrderStatus,
   ParcelSize,
@@ -61,6 +62,8 @@ export interface SellerOrder {
   cancelledAt: string | null;
   cancelReason: string | null;
   cancellationFee: number;
+  driver: AssignedDriver | null;
+  assignedAt: string | null;
 }
 
 /** Where recipients open their pin and tracking links. */
@@ -92,8 +95,9 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const loadRef = useRef(load);
   loadRef.current = load;
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  /** Silent reloads (timed refreshes) do not show the pull-to-refresh spinner. */
+  const reload = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       setData(await loadRef.current());
       setError(null);

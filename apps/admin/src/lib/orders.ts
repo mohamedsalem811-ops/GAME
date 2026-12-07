@@ -22,6 +22,9 @@ export interface AdminOrder {
   cancelledAt: string | null;
   cancelReason: string | null;
   cancellationFee: number;
+  driver: { id: string; name: string | null; phone: string; vehicleType: string | null; plate: string | null; vehicleModel: string | null } | null;
+  assignedAt: string | null;
+  noDriverAt: string | null;
 }
 
 export const STATUS: Record<OrderStatus, { tone: string; ar: string; en: string }> = {

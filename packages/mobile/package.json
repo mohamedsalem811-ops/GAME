@@ -31,7 +31,8 @@
     "react-native-reanimated": "*",
     "react-native-safe-area-context": "*",
     "react-native-svg": "*",
-    "react-native-worklets": "*"
+    "react-native-worklets": "*",
+    "expo-task-manager": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

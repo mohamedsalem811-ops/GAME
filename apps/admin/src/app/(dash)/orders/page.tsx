@@ -63,7 +63,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <td>{L(...VEHICLE_LABEL[o.vehicle])}</td>
                   <td className="ltr">{o.quote ? formatLyd(o.quote.delivery) : '—'}</td>
                   <td className="ltr">{o.quote ? formatLyd(o.quote.recipientPays) : '—'}</td>
-                  <td><span className={`status ${STATUS[o.status].tone}`}>{L(STATUS[o.status].ar, STATUS[o.status].en)}</span></td>
+                  <td>
+                    <span className={`status ${STATUS[o.status].tone}`}>{L(STATUS[o.status].ar, STATUS[o.status].en)}</span>
+                    {o.status === 'pending' && o.noDriverAt && <div><span className="badge" title={L('لا سائق بعد', 'No driver yet')}>!</span> <span className="small bad-text">{L('لا سائق بعد', 'No driver yet')}</span></div>}
+                    {o.driver && <div className="muted small">{o.driver.name}</div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

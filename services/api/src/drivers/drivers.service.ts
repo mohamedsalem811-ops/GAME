@@ -90,6 +90,8 @@ export class DriversService {
         plate: driverProfiles.plate,
         joinRequestedAt: driverProfiles.joinRequestedAt,
         registeredAt: driverProfiles.registeredAt,
+        online: driverProfiles.online,
+        lastLocationAt: driverProfiles.lastLocationAt,
         createdAt: users.createdAt,
       })
       .from(users)

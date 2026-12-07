@@ -70,5 +70,8 @@ export const API_ERRORS = [
   'driver_incomplete',
   'already_registered',
   'driver_not_active',
+  'offer_gone',
+  'driver_busy',
+  'not_online',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

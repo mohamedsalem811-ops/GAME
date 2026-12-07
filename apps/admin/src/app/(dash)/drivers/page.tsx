@@ -14,6 +14,8 @@ type Row = {
   plate: string | null;
   joinRequestedAt: string | null;
   registeredAt: string | null;
+  online: boolean;
+  lastLocationAt: string | null;
   createdAt: string;
 };
 
@@ -62,6 +64,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                 <th>{L('المركبة', 'Vehicle')}</th>
                 <th>{L('اللوحة', 'Plate')}</th>
                 <th>{status === 'pending' ? L('أرسل الطلب', 'Requested') : L('سُجّل', 'Registered')}</th>
+                {status === 'active' && <th>{L('الآن', 'Now')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -75,6 +78,12 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                     <td>{v ? L(v[0], v[1]) : '—'}</td>
                     <td className="ltr">{d.plate ?? '—'}</td>
                     <td className="muted">{when ? date.format(new Date(when)) : status === 'pending' ? L('لم يرسل بعد', 'Not sent yet') : '—'}</td>
+                    {status === 'active' && (
+                      <td>
+                        {d.online ? <span className="status done">{L('متصل', 'Online')}</span> : <span className="muted">{L('غير متصل', 'Offline')}</span>}
+                        {d.online && d.lastLocationAt && <div className="muted small">{L('آخر موقع', 'Last location')} {date.format(new Date(d.lastLocationAt))}</div>}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
