@@ -14,7 +14,8 @@ export async function call<T>(path: string, init: RequestInit & { token?: string
     res = await fetch(`${API_URL}/api${path}`, {
       ...init,
       headers: {
-        'content-type': 'application/json',
+        // Uploads set their own multipart type.
+        ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
       },
     });

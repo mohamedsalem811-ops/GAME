@@ -66,5 +66,6 @@ export const API_ERRORS = [
   'cannot_cancel',
   'zones_exist',
   'zones_in_use',
+  'invalid_photo',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

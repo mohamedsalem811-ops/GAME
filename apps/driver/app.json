@@ -54,6 +54,14 @@
             ]
           }
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "وصّلي يستخدم الكاميرا لتصوير الطرود. Wasly uses the camera to photograph parcels.",
+          "photosPermission": "وصّلي يفتح صورك لتختار صورة الطرد. Wasly opens your photos so you can pick a parcel photo.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

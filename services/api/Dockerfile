@@ -19,6 +19,8 @@ COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/package.json ./
 COPY --from=build /repo/services/api/dist ./dist
 COPY --from=build /repo/services/api/drizzle ./drizzle
+# The photo folder belongs to the app user, so a new volume mounted here does too.
+RUN mkdir -p /data/files && chown node:node /data/files
 USER node
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

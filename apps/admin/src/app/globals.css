@@ -64,3 +64,6 @@ td.ltr { direction: ltr; text-align: end; }
 .sms-switch h2 { margin: 0 0 6px; font-size: 18px; }
 .sms-switch p { margin: 0; }
 .sms-switch.off { border-color: var(--warning, #b45309); background: var(--warning-soft); }
+
+.order-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-block-start: 12px; }
+.order-photos img { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-muted, #f3f4ef); }

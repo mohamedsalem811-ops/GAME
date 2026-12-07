@@ -14,16 +14,18 @@ import {
   quoteRequestSchema,
   QuoteResponse,
   SellerProfileInput,
+  PhotoView,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { auditLog, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
+import { PhotosService } from '../photos/photos.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
 
-export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>) {
+export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photos: PhotoView[] = []) {
   const zone = (id: string | null) => (id ? zoneSummary(zoneNames?.get(id) ?? null) : null);
   return {
     id: o.id,
@@ -44,6 +46,7 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>) {
     },
     locationToken: o.status === 'awaiting_location' || !o.locationSharedAt ? o.locationToken : null,
     parcel: { size: o.parcelSize, pieces: o.pieces, weightKg: o.weightKg, description: o.description },
+    photos,
     vehicle: o.vehicle,
     notes: o.notes,
     paymentMethod: o.paymentMethod,
@@ -62,6 +65,7 @@ export class OrdersService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly pricing: PricingService,
+    private readonly photos: PhotosService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -248,6 +252,7 @@ export class OrdersService {
           quote,
         })
         .returning();
+      await this.photos.attach(tx, inserted[0].id, sellerId, 'parcel', req.photoIds);
       await tx.insert(auditLog).values({ actorId: sellerId, action: 'order.create', targetId: inserted[0].id });
       return inserted;
     });
@@ -265,7 +270,7 @@ export class OrdersService {
       .limit(opts.limit + 1);
     const page = rows.slice(0, opts.limit);
     return {
-      orders: page.map((o) => this.view(o, ctx)),
+      orders: await this.views(page, ctx),
       next: rows.length > opts.limit ? page[page.length - 1].createdAt.toISOString() : null,
     };
   }
@@ -355,8 +360,14 @@ export class OrdersService {
     return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays };
   }
 
-  private view(o: OrderRow, ctx: PriceContext) {
-    return toOrderView(o, new Map(ctx.zones.map((z) => [z.id, z])));
+  private async view(o: OrderRow, ctx: PriceContext) {
+    return (await this.views([o], ctx))[0];
+  }
+
+  private async views(rows: OrderRow[], ctx: PriceContext) {
+    const zones = new Map(ctx.zones.map((z) => [z.id, z]));
+    const photos = await this.photos.forOrders(rows.map((o) => o.id));
+    return rows.map((o) => toOrderView(o, zones, photos.get(o.id)));
   }
 }
 

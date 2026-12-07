@@ -57,6 +57,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <p>{L(...VEHICLE_LABEL[o.vehicle])}</p>
           {o.parcel.description && <p className="muted">{o.parcel.description}</p>}
           {o.notes && <p className="muted">{o.notes}</p>}
+          {o.photos.length > 0 && (
+            <div className="order-photos">
+              {o.photos.map((p, n) => (
+                // Signed links from the API; they work for about an hour, so reload the page for fresh ones.
+                <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.url} alt={L(`صورة الطرد ${n + 1}`, `Parcel photo ${n + 1}`)} width={120} height={Math.round((120 * p.height) / p.width)} loading="lazy" />
+                </a>
+              ))}
+            </div>
+          )}
         </section>
         <section className="card">
           <h2>{L('المال', 'Money')}</h2>

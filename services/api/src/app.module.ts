@@ -21,6 +21,9 @@ import { AdminPricingController } from './pricing/admin-pricing.controller';
 import { OrdersService } from './orders/orders.service';
 import { SellerController } from './orders/seller.controller';
 import { PublicController } from './orders/public.controller';
+import { DiskFileStore, FILE_STORE } from './photos/file-store';
+import { PhotosService } from './photos/photos.service';
+import { PhotosController } from './photos/photos.controller';
 
 @Global()
 @Module({})
@@ -33,6 +36,7 @@ class CoreModule {
         kv
           ? { provide: KV_STORE, useValue: kv }
           : { provide: KV_STORE, useFactory: () => new RedisKvStore(new Redis(config.REDIS_URL)) },
+        { provide: FILE_STORE, useValue: new DiskFileStore(config.FILES_DIR) },
         {
           provide: SMS_SENDER,
           inject: [KV_STORE],
@@ -46,7 +50,7 @@ class CoreModule {
               : new ConsoleSmsSender(store),
         },
       ],
-      exports: [APP_CONFIG, KV_STORE, SMS_SENDER],
+      exports: [APP_CONFIG, KV_STORE, SMS_SENDER, FILE_STORE],
     };
   }
 }
@@ -66,8 +70,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService],
     };
   }
 

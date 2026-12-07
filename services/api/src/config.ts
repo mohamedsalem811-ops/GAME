@@ -18,6 +18,10 @@ const configSchema = z.object({
   CORS_ORIGINS: z.string().default(''),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(30),
+  /** Private folder for photo files. */
+  FILES_DIR: z.string().default('./.data/files'),
+  /** How phones and browsers reach the API, for photo links. */
+  PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

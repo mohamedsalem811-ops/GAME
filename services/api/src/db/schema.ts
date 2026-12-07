@@ -20,6 +20,7 @@ import {
   ORDER_STATUSES,
   PARCEL_SIZES,
   PAYMENT_METHODS,
+  PHOTO_KINDS,
   Quote,
   ROLES,
   SellerDeal,
@@ -34,6 +35,7 @@ export const orderStatusEnum = pgEnum('order_status', ORDER_STATUSES);
 export const parcelSizeEnum = pgEnum('parcel_size', PARCEL_SIZES);
 export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
+export const photoKindEnum = pgEnum('photo_kind', PHOTO_KINDS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -189,7 +191,28 @@ export const orders = pgTable(
   (t) => [index('orders_seller_idx').on(t.sellerId, t.createdAt), index('orders_status_idx').on(t.status)],
 );
 
+/**
+ * Photos, stored as files outside the database (see files/file-store.ts).
+ * Uploaded before the order exists, then attached to it; unattached ones are deleted after a day.
+ */
+export const photos = pgTable(
+  'photos',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    kind: photoKindEnum('kind').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull().references(() => users.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    storageKey: text('storage_key').notNull().unique(),
+    bytes: integer('bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('photos_order_idx').on(t.orderId), index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null`)],
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type ZoneRow = typeof zones.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
 export type AddressRow = typeof pickupAddresses.$inferSelect;
+export type PhotoRow = typeof photos.$inferSelect;

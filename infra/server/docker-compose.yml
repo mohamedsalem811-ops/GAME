@@ -30,6 +30,10 @@ services:
       RESALA_SENDER: ${RESALA_SENDER:-}
       SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE}
       CORS_ORIGINS: https://${ADMIN_DOMAIN}
+      FILES_DIR: /data/files
+      PUBLIC_API_URL: https://${API_DOMAIN}
+    volumes:
+      - files:/data/files
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
@@ -72,5 +76,7 @@ services:
 
 volumes:
   caddy_data:
+  # Photos. Private: only the API reads it, and only behind signed links.
+  files:
   pgdata:
   redisdata:

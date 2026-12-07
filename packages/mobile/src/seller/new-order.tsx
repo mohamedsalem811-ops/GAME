@@ -22,6 +22,7 @@ import { space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { useDebounced, useLoad, useSellerApi } from './data';
 import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
+import { PhotoPicker, usePhotoUploads } from './photos';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 
@@ -53,6 +54,7 @@ export function SellerNewOrderScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const photos = usePhotoUploads('parcel');
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
@@ -145,6 +147,10 @@ export function SellerNewOrderScreen() {
     setTried(true);
     setError(null);
     if (!phoneOk || !placeOk || !pickupId || !picked) return;
+    if (photos.failed) {
+      setError('photos_failed');
+      return;
+    }
     setBusy(true);
     try {
       const order = await sellerApi.createOrder({
@@ -157,6 +163,7 @@ export function SellerNewOrderScreen() {
         recipient: { name: name.trim() || L('الزبون', 'Customer'), phone },
         vehicle: picked.vehicle,
         notes: notes.trim() || undefined,
+        photoIds: photos.ids,
       });
       router.replace(`/orders/${order.id}` as never);
     } catch (e) {
@@ -210,10 +217,20 @@ export function SellerNewOrderScreen() {
           ) : null}
           {error ? (
             <Txt tone="danger" accessibilityLiveRegion="polite">
-              {errorMessage(lang, error)}
+              {error === 'photos_failed'
+                ? L('صورة لم تُرفع. أعد رفعها أو احذفها.', 'A photo did not upload. Retry it or remove it.')
+                : errorMessage(lang, error)}
             </Txt>
           ) : null}
-          <Button variant="accent" large icon={vehicleIcon(picked?.vehicle ?? suggested)} title={L('اطلب سائق', 'Get a driver')} onPress={submit} busy={busy} disabled={!q} />
+          <Button
+            variant="accent"
+            large
+            icon={vehicleIcon(picked?.vehicle ?? suggested)}
+            title={photos.uploading ? L('ننتظر رفع الصور…', 'Waiting for the photos…') : L('اطلب سائق', 'Get a driver')}
+            onPress={submit}
+            busy={busy}
+            disabled={!q || photos.uploading}
+          />
         </>
       }
     >
@@ -292,6 +309,8 @@ export function SellerNewOrderScreen() {
           <Field grow label={L('عدد القطع', 'Pieces')} value={pieces} onChangeText={setPieces} keyboardType="number-pad" ltr />
           <Field grow label={L('الوزن (كغ، اختياري)', 'Weight (kg, optional)')} value={weight} onChangeText={setWeight} keyboardType="numeric" placeholder="0" ltr />
         </Row>
+        <Txt variant="label">{L('صور الطرد (اختياري، حتى 3)', 'Parcel photos (optional, up to 3)')}</Txt>
+        <PhotoPicker uploads={photos} hint={L('يراها السائق قبل أن يقبل، فيعرف ما سيحمل.', 'The driver sees them before accepting, so they know what they will carry.')} />
         <Txt variant="label">{L('المركبة', 'Vehicle')}</Txt>
         <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
           {(quote?.vehicles ?? []).map((v) => (

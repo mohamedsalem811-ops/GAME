@@ -5,6 +5,7 @@ import type {
   CreateOrderInput,
   OrderStatus,
   ParcelSize,
+  PhotoView,
   Quote,
   QuoteRequest,
   QuoteResponse,
@@ -50,6 +51,7 @@ export interface SellerOrder {
   drop: { lat: number | null; lng: number | null; zone: ZoneRef | null; landmark: string | null; area: string | null; details: string | null; locationShared: boolean };
   locationToken: string | null;
   parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
+  photos: PhotoView[];
   vehicle: VehicleType;
   notes: string | null;
   paymentMethod: 'cash' | 'transfer' | 'prepaid';

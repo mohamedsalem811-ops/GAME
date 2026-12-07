@@ -9,6 +9,11 @@ import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { PhotosService } from '../src/photos/photos.service';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -25,6 +30,7 @@ describeDb('orders and prices (e2e)', () => {
   let admin: string;
   let seller: string;
   let otherSeller: string;
+  const filesDir = mkdtempSync(join(tmpdir(), 'wasly-files-'));
 
   async function login(phone: string, appName: string): Promise<string> {
     const e164 = `+218${phone.slice(1)}`;
@@ -47,6 +53,8 @@ describeDb('orders and prices (e2e)', () => {
       JWT_ACCESS_SECRET: 'a'.repeat(32),
       JWT_REFRESH_SECRET: 'b'.repeat(32),
       SUPER_ADMIN_PHONE: '0910000000',
+      FILES_DIR: filesDir,
+      PUBLIC_API_URL: 'https://api.example.test',
     });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config, kv)] }).compile();
     app = moduleRef.createNestApplication();
@@ -59,6 +67,7 @@ describeDb('orders and prices (e2e)', () => {
 
   afterAll(async () => {
     await app?.close();
+    rmSync(filesDir, { recursive: true, force: true });
   });
 
   it('loads the Tripoli draft once, for the super admin only', async () => {
@@ -192,6 +201,69 @@ describeDb('orders and prices (e2e)', () => {
     await http().get(`/api/seller/orders/${created.body.id}`).set('Authorization', otherSeller).expect(404);
     const adminList = await http().get('/api/admin/orders?q=WS-1001').set('Authorization', admin).expect(200);
     expect(adminList.body.orders[0].seller.shopName).toBe('Huda Perfumes');
+  });
+
+  it('takes parcel photos: shrunk, location removed, attached to the order, behind signed links', async () => {
+    // A big photo from a phone, with its GPS location written in.
+    const phonePhoto = await sharp({ create: { width: 4000, height: 3000, channels: 3, background: '#c08040' } })
+      .withExif({ IFD0: { Make: 'Phone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '32/1 53/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '13/1 11/1 0/1' } })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(phonePhoto).metadata()).exif).toBeTruthy();
+
+    const upload = (auth: string, kind = 'parcel', data = phonePhoto) =>
+      http().post('/api/photos').set('Authorization', auth).field('kind', kind).attach('photo', data, { filename: 'p.jpg', contentType: 'image/jpeg' });
+
+    const up = await upload(seller).expect(201);
+    expect(up.body).toMatchObject({ kind: 'parcel', width: 1600, height: 1200 });
+    expect(up.body.url).toMatch(/^https:\/\/api\.example\.test\/api\/photos\/[0-9a-f-]+\/file\?e=\d+&s=/);
+    const path = up.body.url.replace('https://api.example.test', '');
+    const served = await http().get(path).buffer(true).parse((res, cb) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    }).expect(200);
+    expect(served.headers['content-type']).toBe('image/jpeg');
+    const meta = await sharp(served.body as Buffer).metadata();
+    expect(meta.exif).toBeUndefined();
+    expect(meta.width).toBe(1600);
+
+    // Tampered links and other people's photos get nothing.
+    await http().get(path.replace(/s=[^&]+/, 's=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')).expect(404);
+    await upload(seller, 'delivery').expect(403);
+    const notImage = await upload(seller, 'parcel', Buffer.from('not a photo')).expect(422);
+    expect(notImage.body.error).toBe('invalid_photo');
+    const theirs = await upload(otherSeller).expect(201);
+
+    const [address] = (await http().get('/api/seller/addresses').set('Authorization', seller)).body;
+    const order = {
+      pickup: { addressId: address.id },
+      drop: { point: site('Ben Ashour') },
+      parcel: { size: 'shoebox' },
+      paymentMethod: 'prepaid',
+      feePayer: 'seller',
+      vehicle: 'motorbike',
+      recipient: { name: 'Mona', phone: '0925550000' },
+    };
+    const stolen = await http().post('/api/seller/orders').set('Authorization', seller).send({ ...order, photoIds: [theirs.body.id] }).expect(422);
+    expect(stolen.body.error).toBe('invalid_photo');
+    await http().post('/api/seller/orders').set('Authorization', seller).send({ ...order, photoIds: Array(4).fill(up.body.id) }).expect(400);
+
+    const created = await http().post('/api/seller/orders').set('Authorization', seller).send({ ...order, photoIds: [up.body.id] }).expect(201);
+    expect(created.body.photos).toEqual([expect.objectContaining({ id: up.body.id, kind: 'parcel' })]);
+    // A photo goes on one order only.
+    await http().post('/api/seller/orders').set('Authorization', seller).send({ ...order, photoIds: [up.body.id] }).expect(422);
+    const detail = await http().get(`/api/admin/orders/${created.body.id}`).set('Authorization', admin).expect(200);
+    expect((detail.body.order ?? detail.body).photos).toHaveLength(1);
+
+    // The other seller's photo was never attached: after a day it is swept away, file and all.
+    const pool = new Pool({ connectionString: DATABASE_URL });
+    await pool.query("update photos set created_at = now() - interval '25 hours' where id = $1", [theirs.body.id]);
+    await pool.end();
+    const swept = await app.get(PhotosService).sweep();
+    expect(swept).toBe(1);
+    const files = readdirSync(filesDir, { recursive: true }).filter((f) => String(f).endsWith('.jpg'));
+    expect(files).toHaveLength(1);
   });
 
   it('refuses cash above the limit', async () => {

@@ -85,10 +85,28 @@ export const quoteRequestSchema = z.object({
 });
 export type QuoteRequest = z.input<typeof quoteRequestSchema>;
 
+/** Photos on an order: the seller's parcel photos now; the driver's at pickup, delivery and failed attempts in step 4. */
+export const PHOTO_KINDS = ['parcel', 'pickup', 'delivery', 'attempt'] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+export const MAX_PARCEL_PHOTOS = 3;
+/** Largest upload the API accepts; the apps shrink photos well below this first. */
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
+export interface PhotoView {
+  id: string;
+  kind: PhotoKind;
+  /** Private link that works for about an hour. */
+  url: string;
+  width: number;
+  height: number;
+}
+
 export const createOrderSchema = quoteRequestSchema.extend({
   recipient: z.object({ name: z.string().trim().min(1).max(80), phone: phoneSchema }),
   vehicle: z.enum(VEHICLE_TYPES),
   notes: z.string().trim().max(300).optional(),
+  /** Uploaded first with POST /photos. */
+  photoIds: z.array(z.string().uuid()).max(MAX_PARCEL_PHOTOS).default([]),
 });
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
 

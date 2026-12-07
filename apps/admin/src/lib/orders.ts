@@ -12,6 +12,7 @@ export interface AdminOrder {
   recipient: { name: string; phone: string };
   drop: { lat: number | null; lng: number | null; zone: { nameAr: string; nameEn: string } | null; landmark: string | null; area: string | null; details: string | null; locationShared: boolean };
   parcel: { size: string; pieces: number; weightKg: number; description: string | null };
+  photos: { id: string; kind: string; url: string; width: number; height: number }[];
   vehicle: string;
   notes: string | null;
   paymentMethod: string;
