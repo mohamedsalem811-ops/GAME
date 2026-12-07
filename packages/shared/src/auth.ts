@@ -65,5 +65,6 @@ export const API_ERRORS = [
   'vehicle_too_small',
   'cannot_cancel',
   'zones_exist',
+  'zones_in_use',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

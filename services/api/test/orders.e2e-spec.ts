@@ -67,6 +67,9 @@ describeDb('orders and prices (e2e)', () => {
     expect(res.body.zones).toBe(TRIPOLI_SITES.length);
     const again = await http().post('/api/admin/zones/load-draft').set('Authorization', admin).expect(409);
     expect(again.body.error).toBe('zones_exist');
+    // While no order uses a zone, the super admin may swap in a fresh draft.
+    const replaced = await http().post('/api/admin/zones/load-draft').set('Authorization', admin).send({ replace: true }).expect(201);
+    expect(replaced.body.zones).toBe(TRIPOLI_SITES.length);
     const zones = await http().get('/api/admin/zones').set('Authorization', admin).expect(200);
     // Every neighbourhood centre falls inside its own draft zone.
     const sim = await http()
@@ -206,5 +209,10 @@ describeDb('orders and prices (e2e)', () => {
       .send({ pickup: { point: site('Dahra') }, drop: { point: site('Ben Ashour') }, parcel: { size: 'envelope' }, paymentMethod: 'prepaid', feePayer: 'seller' })
       .expect(200);
     expect(quote.body.vehicles[0].quote).toMatchObject({ basePrice: lyd(10), discount: lyd(5), delivery: lyd(5), sellerReceives: -lyd(5) });
+  });
+
+  it('refuses to replace the draft once orders use its zones', async () => {
+    const res = await http().post('/api/admin/zones/load-draft').set('Authorization', admin).send({ replace: true }).expect(409);
+    expect(res.body.error).toBe('zones_in_use');
   });
 });

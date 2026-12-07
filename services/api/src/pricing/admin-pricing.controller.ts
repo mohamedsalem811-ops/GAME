@@ -6,6 +6,7 @@ import {
   PARCEL_SIZES,
   PAYMENT_METHODS,
   FEE_PAYERS,
+  loadDraftSchema,
   pricingSettingsUpdateSchema,
   priceUpdatesSchema,
   sellerDealUpdateSchema,
@@ -74,8 +75,8 @@ export class AdminPricingController {
 
   @Post('zones/load-draft')
   @Roles('super_admin')
-  async loadDraft(@CurrentUser() me: AccessPayload) {
-    return { zones: await this.pricing.loadDraft(me.sub) };
+  async loadDraft(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(loadDraftSchema)) body: z.output<typeof loadDraftSchema>) {
+    return { zones: await this.pricing.loadDraft(me.sub, body.replace) };
   }
 
   @Get('prices')

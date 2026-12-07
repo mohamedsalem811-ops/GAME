@@ -24,11 +24,16 @@ export const TRIPOLI_SITES: { nameAr: string; nameEn: string; lat: number; lng: 
   { nameAr: 'قرقارش', nameEn: 'Gargaresh', lat: 32.852, lng: 13.098 },
   { nameAr: 'السراج', nameEn: 'Siraj', lat: 32.83, lng: 13.075 },
   { nameAr: 'جنزور', nameEn: 'Janzour', lat: 32.82, lng: 13.02 },
+  // Southern and eastern suburbs, located from OpenStreetMap and Wikipedia.
+  { nameAr: 'السواني بن آدم', nameEn: 'Swani Ben Adem', lat: 32.7175, lng: 13.0764 },
+  { nameAr: 'قصر بن غشير', nameEn: 'Qasr Bin Ghashir', lat: 32.686, lng: 13.1765 },
+  { nameAr: 'وادي الربيع', nameEn: 'Wadi Rabie', lat: 32.7265, lng: 13.316 },
+  { nameAr: 'النشيع', nameEn: 'Al Nashi', lat: 32.7831, lng: 13.4882 },
 ];
 
-/** Rough outline of greater Tripoli: the coast to the north, open land to the south. [lng, lat]. */
+/** Rough outline of greater Tripoli: the coast to the north, the southern and eastern suburbs inland. [lng, lat]. */
 const OUTLINE: [number, number][] = [
-  [12.98, 32.76], [13.42, 32.76], [13.42, 32.885], [13.35, 32.893], [13.3, 32.9], [13.27, 32.906],
+  [12.98, 32.7], [13.06, 32.64], [13.24, 32.64], [13.4, 32.68], [13.54, 32.72], [13.54, 32.8], [13.46, 32.858], [13.42, 32.885], [13.35, 32.893], [13.3, 32.9], [13.27, 32.906],
   [13.22, 32.906], [13.18, 32.903], [13.15, 32.886], [13.12, 32.868], [13.06, 32.85], [13.0, 32.833], [12.98, 32.83],
 ];
 
@@ -78,10 +83,13 @@ export function draftZones() {
 const VEHICLE_FACTOR: Record<VehicleType, number> = { motorbike: 1, car: 1.5, van: 2.5, truck: 5 };
 const roundTo = (amount: number, step: number) => Math.round(amount / step) * step;
 
-/** Draft motorbike price: 7 LYD in the same zone, plus 0.75 LYD per km between zone centres, at most 25 LYD. */
+/** The lowest delivery price anywhere: a motorbike within one zone. */
+export const DRAFT_MIN_PRICE_LYD = 15;
+
+/** Draft motorbike price: 15 LYD in the same zone, plus 0.5 LYD per km between zone centres, at most 40 LYD. */
 export function draftPrice(a: { lat: number; lng: number }, b: { lat: number; lng: number }, vehicle: VehicleType) {
   const km = distanceMeters(a, b) / 1000;
-  const motorbike = Math.min(25, roundTo(7 + 0.75 * km, 0.5));
+  const motorbike = Math.min(40, roundTo(DRAFT_MIN_PRICE_LYD + 0.5 * km, 0.5));
   const step = vehicle === 'truck' ? 5 : vehicle === 'van' ? 1 : 0.5;
   return lyd(roundTo(motorbike * VEHICLE_FACTOR[vehicle], step));
 }

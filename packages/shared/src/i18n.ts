@@ -71,6 +71,7 @@ const ar = {
   'error.vehicle_too_small': 'المركبة المختارة لا تتسع لهذا الطرد.',
   'error.cannot_cancel': 'لا يمكن إلغاء الطلب في هذه المرحلة.',
   'error.zones_exist': 'توجد مناطق مرسومة بالفعل.',
+  'error.zones_in_use': 'توجد طلبات على هذه المناطق، فلا يمكن استبدالها بمسودة جديدة. عدّلها من الخريطة بدلًا من ذلك.',
   'error.network': 'تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول مجددًا.',
   'error.unknown': 'حدث خطأ غير متوقع.',
 } as const;
@@ -142,6 +143,7 @@ const en: Record<MessageKey, string> = {
   'error.vehicle_too_small': 'The chosen vehicle is too small for this parcel.',
   'error.cannot_cancel': 'This order can no longer be cancelled.',
   'error.zones_exist': 'Zones are already drawn.',
+  'error.zones_in_use': 'Orders use these zones, so they can’t be replaced with a new draft. Edit them on the map instead.',
   'error.network': 'Could not reach the server. Check your connection and try again.',
   'error.unknown': 'Something went wrong.',
 };

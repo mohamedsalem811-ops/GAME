@@ -120,9 +120,19 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
     await load();
   }
 
-  async function loadDraft() {
+  async function loadDraft(replace = false) {
+    if (
+      replace &&
+      !window.confirm(
+        L(
+          'استبدال كل المناطق والأسعار الحالية بمسودة طرابلس الجديدة؟ تضيع أي تعديلات قمت بها عليها.',
+          'Replace all current zones and prices with the new Tripoli draft? Any changes you made to them are lost.',
+        ),
+      )
+    )
+      return;
     setBusy(true);
-    const res = await api<{ zones: number }>('/admin/zones/load-draft', { method: 'POST' });
+    const res = await api<{ zones: number }>('/admin/zones/load-draft', { method: 'POST', body: JSON.stringify({ replace }) });
     setBusy(false);
     if (!res.ok) return say(false, errorMessage(lang, res.error));
     say(true, L(`رُسمت ${res.data.zones} منطقة بأسعار مبدئية.`, `${res.data.zones} zones drawn with starting prices.`));
@@ -211,12 +221,12 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
           <h2>{L('لا توجد مناطق بعد', 'No zones yet')}</h2>
           <p className="muted">
             {L(
-              'ابدأ بمسودة طرابلس: 17 منطقة حول الأحياء الرئيسية، وأسعار مبدئية تزيد مع المسافة (7 دنانير داخل المنطقة للدراجة). عدّلها بعد ذلك كما تريد.',
-              'Start from the Tripoli draft: 17 zones around the main neighbourhoods, and starting prices that grow with distance (7 LYD within a zone by motorbike). Adjust them afterwards.',
+              'ابدأ بمسودة طرابلس: 21 منطقة حول الأحياء الرئيسية والضواحي، وأسعار مبدئية تبدأ من 15 دينارًا داخل المنطقة للدراجة وتزيد مع المسافة. عدّلها بعد ذلك كما تريد.',
+              'Start from the Tripoli draft: 21 zones around the main neighbourhoods and suburbs, with starting prices from 15 LYD within a zone by motorbike, growing with distance. Adjust them afterwards.',
             )}
           </p>
           {role === 'super_admin' ? (
-            <button onClick={loadDraft} disabled={busy}>{L('ارسم مسودة طرابلس', 'Draw the Tripoli draft')}</button>
+            <button onClick={() => loadDraft()} disabled={busy}>{L('ارسم مسودة طرابلس', 'Draw the Tripoli draft')}</button>
           ) : (
             <p className="muted">{L('المدير العام وحده يحمّل المسودة.', 'Only the super admin loads the draft.')}</p>
           )}
@@ -283,6 +293,11 @@ export function PriceStudio({ lang, role }: { lang: Language; role: Role }) {
                 ))}
               </ul>
               {canEdit && <button onClick={startDraw}>{L('ارسم منطقة جديدة', 'Draw a new zone')}</button>}
+              {role === 'super_admin' && zones.length > 0 && (
+                <button className="ghost" onClick={() => loadDraft(true)} disabled={busy}>
+                  {L('استبدل بمسودة طرابلس الجديدة', 'Replace with the new Tripoli draft')}
+                </button>
+              )}
             </div>
           )}
         </aside>

@@ -140,6 +140,9 @@ export const priceUpdatesSchema = z.object({
 
 export const pricingSettingsUpdateSchema = pricingSettingsSchema;
 
+/** Body of the draft loader: `replace` swaps out zones already drawn. */
+export const loadDraftSchema = z.object({ replace: z.boolean().default(false) }).default({ replace: false });
+
 export const simulateSchema = z.object({ pickup: latLngSchema, drop: latLngSchema });
 
 export const sellerDealUpdateSchema = z.object({ deal: sellerDealSchema.nullable() });

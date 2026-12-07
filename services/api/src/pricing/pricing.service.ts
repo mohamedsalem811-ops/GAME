@@ -136,14 +136,24 @@ export class PricingService {
   }
 
   /** Loads the Tripoli draft. Only when no zones exist, so it never overwrites real work. */
-  async loadDraft(actorId: string) {
+  /**
+   * Draws the Tripoli draft. With `replace`, the zones and prices already
+   * there are swapped for a fresh draft, but only while no order uses a zone.
+   */
+  async loadDraft(actorId: string, replace = false) {
     return this.db.transaction(async (tx) => {
       const existing = await tx.select({ id: zones.id }).from(zones).limit(1);
-      if (existing.length) throw new ApiError('zones_exist', HttpStatus.CONFLICT);
+      if (existing.length && !replace) throw new ApiError('zones_exist', HttpStatus.CONFLICT);
+      if (existing.length) {
+        const used = await tx.select({ id: orders.id }).from(orders).limit(1);
+        if (used.length) throw new ApiError('zones_in_use', HttpStatus.CONFLICT);
+        // Prices go with their zones (on delete cascade).
+        await tx.delete(zones);
+      }
       const rows = await tx.insert(zones).values(draftZones()).returning();
       const ids = rows.sort((a, b) => a.sortOrder - b.sortOrder).map((r) => r.id);
       await tx.insert(zonePrices).values(draftPrices(ids).map((e) => ({ ...e, updatedBy: actorId })));
-      await tx.insert(auditLog).values({ actorId, action: 'zones.load_draft', data: { zones: rows.length } });
+      await tx.insert(auditLog).values({ actorId, action: 'zones.load_draft', data: { zones: rows.length, replaced: !!existing.length } });
       return rows.length;
     });
   }
