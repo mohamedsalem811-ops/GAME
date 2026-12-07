@@ -40,7 +40,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .vert { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13px; font-weight: 600; white-space: nowrap; display: inline-block; }
 .price-grid td input, .price-grid td span { width: 56px; height: 34px; border: 0; background: transparent; text-align: center; padding: 0; border-radius: 0; display: block; line-height: 34px; direction: ltr; }
 .price-grid td input:focus { outline: 2px solid var(--brand); background: #fff; }
-.price-grid td.edited { box-shadow: inset 0 0 0 2px var(--accent); }
+.price-grid td.edited { box-shadow: inset 0 0 0 2px var(--brand); }
 .grid-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-block-start: 12px; }
 .grid-foot .spacer { flex: 1; }
 .grid-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -59,12 +59,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .sim-table th { font-weight: 600; color: var(--muted); font-size: 12px; }
 .sim-table .num { direction: ltr; text-align: end; font-variant-numeric: tabular-nums; }
 .sim-table tr.suggested { background: var(--brand-soft); }
-.tag { margin-inline-start: 6px; background: var(--brand); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 999px; }
+.tag { margin-inline-start: 6px; background: var(--night); color: var(--accent); font-size: 11px; padding: 1px 6px; border-radius: 999px; }
 .toast { position: fixed; inset-block-end: 24px; inset-inline-start: 50%; transform: translateX(-50%); background: var(--night); color: #fff; padding: 12px 18px; border-radius: 999px; z-index: 1000; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
 [dir=rtl] .toast { transform: translateX(50%); }
 .toast.bad { background: var(--danger); }
-.zm-corner { background: #fff; border: 3px solid #F59E0B; border-radius: 50%; box-sizing: border-box; cursor: move; }
-.zm-mid { background: #F59E0B; border-radius: 50%; opacity: .7; cursor: copy; }
+.zm-corner { background: #fff; border: 3px solid #3E5C0A; border-radius: 50%; box-sizing: border-box; cursor: move; }
+.zm-mid { background: #3E5C0A; border-radius: 50%; opacity: .7; cursor: copy; }
 .zm-pin span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 3px solid #fff; box-sizing: border-box; color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .zm-pin.pickup span { background: var(--brand); }
 .zm-pin.drop span { background: var(--accent); color: var(--night); }

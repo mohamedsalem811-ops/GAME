@@ -18,8 +18,8 @@ const out = (p, data) => {
 
 // Vector files for print, the web and partners.
 const svgs = {
-  'design/brand/wasly-mark.svg': markSvg({ route: colors.teal, pin: colors.saffron, hole: colors.white }),
-  'design/brand/wasly-mark-white.svg': markSvg({ route: colors.white, pin: colors.saffron, hole: colors.teal }),
+  'design/brand/wasly-mark.svg': markSvg({ wheel: colors.ink, hub: colors.olive, speed: colors.olive }),
+  'design/brand/wasly-mark-white.svg': markSvg({ wheel: colors.volt, hub: colors.white, speed: colors.volt }),
   'design/brand/wasly-icon.svg': markSvg({ size: 1024, scale: 0.78, ...themes.seller }),
   'design/brand/wasly-driver-icon.svg': markSvg({ size: 1024, scale: 0.78, ...themes.driver }),
   'apps/admin/src/app/icon.svg': markSvg({ size: 64, scale: 0.86, ...themes.seller }),
@@ -42,7 +42,7 @@ for (const app of ['seller', 'driver']) {
   // Android adaptive icons: the launcher crops to the middle ~66%, so keep the mark small.
   await png(`${dir}/android-icon-foreground.png`, markSvg({ size: 512, scale: 0.5, ...paint }), 512);
   await png(`${dir}/android-icon-background.png`, markSvg({ size: 512, scale: 0, background, ...paint }).replace(/<g .*<\/g>/, ''), 512);
-  await png(`${dir}/android-icon-monochrome.png`, markSvg({ size: 432, scale: 0.5, route: '#000', pin: '#000', hole: 'cut' }), 432);
+  await png(`${dir}/android-icon-monochrome.png`, markSvg({ size: 432, scale: 0.5, wheel: '#000', hub: '#000', speed: '#000' }), 432);
   await png(`${dir}/splash-icon.png`, markSvg({ size: 400, scale: 1, ...paint }), 400);
   await png(`${dir}/favicon.png`, markSvg({ size: 48, scale: 0.9, ...t }), 48);
 }

@@ -439,16 +439,16 @@ function FakeQr() {
     }
   const finder = (fx: number, fy: number) => (
     <>
-      <Rect x={fx} y={fy} width={7} height={7} fill="#0B2F2C" />
+      <Rect x={fx} y={fy} width={7} height={7} fill="#12160F" />
       <Rect x={fx + 1} y={fy + 1} width={5} height={5} fill="#FFFFFF" />
-      <Rect x={fx + 2} y={fy + 2} width={3} height={3} fill="#0B2F2C" />
+      <Rect x={fx + 2} y={fy + 2} width={3} height={3} fill="#12160F" />
     </>
   );
   return (
     <View style={{ backgroundColor: '#FFFFFF', padding: 12, borderRadius: radii.md }} accessible accessibilityLabel="QR">
       <Svg width={200} height={200} viewBox={`0 0 ${n} ${n}`}>
         {cells.map((c) => (
-          <Rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width={1} height={1} fill="#0B2F2C" />
+          <Rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width={1} height={1} fill="#12160F" />
         ))}
         {finder(0, 0)}
         {finder(n - 7, 0)}

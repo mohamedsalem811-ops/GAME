@@ -4,23 +4,20 @@
  */
 
 export const palette = {
-  teal50: '#EAF5F3',
-  teal100: '#CDEBE7',
-  teal300: '#5FB9AE',
-  teal400: '#2FA597',
-  teal600: '#0F766E',
-  teal700: '#115E59',
-  night: '#0B2F2C',
-  night900: '#071F1D',
-  saffron300: '#FCD34D',
-  saffron400: '#FBBF24',
-  saffron500: '#F59E0B',
-  saffron700: '#B45309',
-  ink: '#14211F',
-  slate: '#4A5A57',
-  mist: '#DCE3E1',
-  paper: '#F5F6F4',
+  volt: '#CCF23D',
+  voltPressed: '#B9DE2C',
+  voltBright: '#DDF76B',
+  voltSoft: '#F1F8D2',
+  olive: '#3E5C0A',
+  olivePressed: '#2F4708',
+  ink: '#12160F',
+  ink900: '#0B0E09',
+  slate: '#596052',
+  mist: '#E4E6DE',
+  paper: '#F4F3EE',
   white: '#FFFFFF',
+  amber700: '#B45309',
+  amber300: '#FCD34D',
   green600: '#15803D',
   green300: '#4ADE80',
   red700: '#B91C1C',
@@ -30,7 +27,7 @@ export const palette = {
 } as const;
 
 export interface ThemeColors {
-  /** Screen background. */
+  /** Screen background: mostly white, the brand colour is only a touch. */
   background: string;
   /** Cards and sheets. */
   surface: string;
@@ -39,12 +36,13 @@ export interface ThemeColors {
   border: string;
   text: string;
   textMuted: string;
-  /** Wasly teal: brand, links, the road line. */
+  /** Brand as text and lines: links, icons, the road line. Olive by day, volt by night. */
   brand: string;
   brandPressed: string;
   onBrand: string;
+  /** Selected chips and tabs. */
   brandSoft: string;
-  /** Saffron: money and the one main action on a screen. */
+  /** Hi-vis volt: the main button on a screen, highlights, money. */
   accent: string;
   accentPressed: string;
   onAccent: string;
@@ -57,66 +55,66 @@ export interface ThemeColors {
   dangerSoft: string;
   info: string;
   infoSoft: string;
-  /** Hero blocks (today's money, the offer card). */
+  /** Hero blocks (today's money, the offer card): ink. */
   hero: string;
   onHero: string;
   onHeroMuted: string;
 }
 
 export const lightColors: ThemeColors = {
-  background: palette.paper,
+  background: palette.white,
   surface: palette.white,
-  surfaceMuted: '#EDF1F0',
+  surfaceMuted: '#F3F4EF',
   border: palette.mist,
   text: palette.ink,
   textMuted: palette.slate,
-  brand: palette.teal600,
-  brandPressed: palette.teal700,
+  brand: palette.olive,
+  brandPressed: palette.olivePressed,
   onBrand: palette.white,
-  brandSoft: palette.teal50,
-  accent: palette.saffron500,
-  accentPressed: '#D97706',
-  onAccent: palette.night,
-  accentSoft: '#FEF3C7',
+  brandSoft: palette.voltSoft,
+  accent: palette.volt,
+  accentPressed: palette.voltPressed,
+  onAccent: palette.ink,
+  accentSoft: palette.voltSoft,
   success: palette.green600,
   successSoft: '#DCFCE7',
-  warning: palette.saffron700,
+  warning: palette.amber700,
   warningSoft: '#FEF3C7',
   danger: palette.red700,
   dangerSoft: '#FEE2E2',
   info: palette.blue600,
   infoSoft: '#DBEAFE',
-  hero: palette.teal700,
+  hero: palette.ink,
   onHero: palette.white,
-  onHeroMuted: palette.teal100,
+  onHeroMuted: '#C8D0B8',
 };
 
 export const darkColors: ThemeColors = {
-  background: palette.night900,
-  surface: '#10302C',
-  surfaceMuted: '#173B37',
-  border: '#24504A',
-  text: '#EEF5F4',
-  textMuted: '#A9C2BE',
-  brand: palette.teal300,
-  brandPressed: palette.teal400,
-  onBrand: palette.night900,
-  brandSoft: '#123E39',
-  accent: palette.saffron400,
-  accentPressed: palette.saffron300,
-  onAccent: palette.night900,
-  accentSoft: '#3A2E10',
+  background: palette.ink900,
+  surface: '#161B12',
+  surfaceMuted: '#20261A',
+  border: '#2E3627',
+  text: '#F1F4EA',
+  textMuted: '#A9B09F',
+  brand: palette.volt,
+  brandPressed: palette.voltBright,
+  onBrand: palette.ink,
+  brandSoft: '#263016',
+  accent: palette.volt,
+  accentPressed: palette.voltBright,
+  onAccent: palette.ink,
+  accentSoft: '#263016',
   success: palette.green300,
   successSoft: '#123A24',
-  warning: palette.saffron300,
+  warning: palette.amber300,
   warningSoft: '#3A2E10',
   danger: palette.red300,
   dangerSoft: '#3D1616',
   info: palette.blue300,
   infoSoft: '#16264A',
-  hero: '#0E4A44',
+  hero: '#1A2014',
   onHero: palette.white,
-  onHeroMuted: palette.teal100,
+  onHeroMuted: '#C8D0B8',
 };
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;

@@ -132,7 +132,8 @@ export function Button({
   const { colors } = useTheme();
   const inactive = disabled || busy;
   const look: Record<ButtonVariant, { bg: string; pressed: string; fg: string; border?: string }> = {
-    primary: { bg: colors.brand, pressed: colors.brandPressed, fg: colors.onBrand },
+    // The main action wears hi-vis volt; brand olive is for text and lines.
+    primary: { bg: colors.accent, pressed: colors.accentPressed, fg: colors.onAccent },
     accent: { bg: colors.accent, pressed: colors.accentPressed, fg: colors.onAccent },
     secondary: { bg: colors.surface, pressed: colors.surfaceMuted, fg: colors.brand, border: colors.border },
     ghost: { bg: 'transparent', pressed: colors.surfaceMuted, fg: colors.brand },

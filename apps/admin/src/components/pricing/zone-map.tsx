@@ -107,7 +107,7 @@ export function ZoneMap(props: Props) {
     if (p.editRing) {
       const ring = open(p.editRing);
       const latlngs = ring.map(([lng, lat]) => [lat, lng] as [number, number]);
-      if (ring.length >= 2) lf.polygon(latlngs, { color: '#F59E0B', weight: 2.5, fillOpacity: 0.2, interactive: false }).addTo(editLayer.current);
+      if (ring.length >= 2) lf.polygon(latlngs, { color: '#3E5C0A', weight: 2.5, fillOpacity: 0.2, interactive: false }).addTo(editLayer.current);
       const corner = lf.divIcon({ className: 'zm-corner', iconSize: [14, 14] });
       const mid = lf.divIcon({ className: 'zm-mid', iconSize: [10, 10] });
       ring.forEach(([lng, lat], i) => {

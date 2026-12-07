@@ -1,16 +1,16 @@
 :root {
-  --brand: #0f766e;
-  --brand-deep: #115e59;
-  --brand-soft: #eaf5f3;
-  --night: #0b2f2c;
-  --accent: #f59e0b;
-  --accent-soft: #fef3c7;
-  --bg: #f5f6f4;
+  --brand: #3e5c0a;
+  --brand-deep: #12160f;
+  --brand-soft: #f1f8d2;
+  --night: #12160f;
+  --accent: #ccf23d;
+  --accent-soft: #f1f8d2;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --surface-muted: #edf1f0;
-  --border: #dce3e1;
-  --text: #14211f;
-  --muted: #4a5a57;
+  --surface-muted: #f3f4ef;
+  --border: #e4e6de;
+  --text: #12160f;
+  --muted: #596052;
   --success: #15803d;
   --success-soft: #dcfce7;
   --warning: #b45309;
@@ -20,9 +20,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --brand: #5fb9ae; --brand-deep: #0e4a44; --brand-soft: #123e39; --bg: #071f1d; --surface: #10302c;
-    --surface-muted: #173b37; --border: #24504a; --text: #eef5f4; --muted: #a9c2be; --accent: #fbbf24;
-    --accent-soft: #3a2e10; --success: #4ade80; --success-soft: #123a24; --warning: #fcd34d;
+    --brand: #ccf23d; --brand-deep: #1a2014; --brand-soft: #263016; --bg: #0b0e09; --surface: #161b12;
+    --surface-muted: #20261a; --border: #2e3627; --text: #f1f4ea; --muted: #a9b09f; --accent: #ccf23d;
+    --accent-soft: #263016; --success: #4ade80; --success-soft: #123a24; --warning: #fcd34d;
   }
 }
 * { box-sizing: border-box; }
@@ -38,11 +38,11 @@ h1 { font-size: 26px; line-height: 1.4; }
 .row { display: flex; align-items: center; gap: 10px; }
 .between { justify-content: space-between; }
 .btn { font: inherit; font-weight: 700; font-size: 17px; min-height: 52px; border-radius: 12px; border: 1px solid transparent; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; text-decoration: none; width: 100%; }
-.btn-primary { background: var(--brand); color: #fff; }
-.btn-accent { background: var(--accent); color: #0b2f2c; }
+.btn-primary { background: var(--accent); color: #12160f; }
+.btn-accent { background: var(--accent); color: #12160f; }
 .btn-secondary { background: var(--surface); color: var(--brand); border-color: var(--border); }
 .btn-ghost { background: transparent; color: var(--brand); }
-.btn:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:focus-visible, input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .btn[disabled] { opacity: .55; cursor: default; }
 input { font: inherit; font-size: 17px; width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 label { font-weight: 600; font-size: 14px; }

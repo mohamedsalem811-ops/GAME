@@ -177,7 +177,7 @@ function PinMap({ pin, onPin }: { pin: Point | null; onPin: (p: Point) => void }
     if (!marker.current) {
       const icon = L.divIcon({
         className: 'pin-icon',
-        html: '<svg width="36" height="46" viewBox="-14 -40 28 42"><path d="M0 0 C-6-9-12-15-12-25 A12 12 0 1 1 12-25 C12-15 6-9 0 0Z" fill="#F59E0B" stroke="#0B2F2C" stroke-width="1.5"/><circle cx="0" cy="-25" r="4.5" fill="#0B2F2C"/></svg>',
+        html: '<svg width="36" height="46" viewBox="-14 -40 28 42"><path d="M0 0 C-6-9-12-15-12-25 A12 12 0 1 1 12-25 C12-15 6-9 0 0Z" fill="#CCF23D" stroke="#12160F" stroke-width="1.5"/><circle cx="0" cy="-25" r="4.5" fill="#12160F"/></svg>',
         iconSize: [36, 46],
         iconAnchor: [18, 44],
       });

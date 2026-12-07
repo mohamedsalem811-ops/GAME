@@ -4,6 +4,7 @@ import { formatLibyanPhone, MessageKey } from '@wasly/shared';
 import { LanguageToggle, LogoutButton } from '@/components/session-buttons';
 import { getT } from '@/lib/i18n';
 import { currentUser } from '@/lib/session';
+import { Mark } from '@/components/mark';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -12,7 +13,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="shell">
       <aside className="sidebar">
-        <p className="brand">{t('app.seller')}</p>
+        <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
         <Link href="/">{t('nav.overview')}</Link>
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>

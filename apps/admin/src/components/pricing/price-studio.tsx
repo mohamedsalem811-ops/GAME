@@ -477,10 +477,10 @@ const round = (n: number) => Math.round(n * 1e5) / 1e5;
 const openRing = (ring: [number, number][]) =>
   ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring;
 
-/** Teal for cheap, amber for expensive. */
+/** Near-white for cheap, hi-vis volt for expensive. */
 function heat(t: number) {
-  const a = [234, 245, 243];
-  const b = [254, 215, 140];
+  const a = [246, 247, 242];
+  const b = [214, 242, 110];
   const c = a.map((x, i) => Math.round(x + (b[i] - x) * t));
   return `rgb(${c.join(',')})`;
 }

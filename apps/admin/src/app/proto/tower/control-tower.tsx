@@ -119,10 +119,10 @@ const SEVERITY: Record<Severity, { word: string; cls: string }> = {
 function Mark({ size = 32 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox={MARK_PATHS.viewBox} aria-hidden="true">
-      <path d={MARK_PATHS.route} fill="none" stroke="#fff" strokeWidth={MARK_PATHS.routeWidth} strokeLinecap="round" />
-      <circle {...MARK_PATHS.routeStart} fill="#fff" />
-      <path d={MARK_PATHS.pin} fill={BRAND_COLORS.saffron} />
-      <circle {...MARK_PATHS.pinEye} fill={BRAND_COLORS.night} />
+      <circle {...MARK_PATHS.tyre} fill="none" stroke={BRAND_COLORS.volt} strokeWidth={MARK_PATHS.width} />
+      <path d={MARK_PATHS.road} fill="none" stroke={BRAND_COLORS.volt} strokeWidth={MARK_PATHS.width} strokeLinecap="round" />
+      <circle {...MARK_PATHS.hub} fill="#fff" />
+      <path d={MARK_PATHS.speed} stroke={BRAND_COLORS.volt} strokeWidth={MARK_PATHS.speedWidth} strokeLinecap="round" />
     </svg>
   );
 }
@@ -245,11 +245,11 @@ export function ControlTower() {
               </text>
             ))}
             {DRIVERS.map((d, i) => (
-              <circle key={i} cx={d.x} cy={d.y} r="5" fill={BRAND_COLORS.teal} stroke="#fff" strokeWidth="2" />
+              <circle key={i} cx={d.x} cy={d.y} r="5" fill={BRAND_COLORS.olive} stroke="#fff" strokeWidth="2" />
             ))}
             {items.map((e) => (
               <g key={e.id} transform={`translate(${e.at.x} ${e.at.y})`} onClick={() => setSelected(e.id)} style={{ cursor: 'pointer' }}>
-                {selected === e.id && <circle r="20" fill="none" stroke={BRAND_COLORS.night} strokeWidth="2" strokeDasharray="4 3" />}
+                {selected === e.id && <circle r="20" fill="none" stroke={BRAND_COLORS.ink} strokeWidth="2" strokeDasharray="4 3" />}
                 <circle r="11" fill={e.severity === 'urgent' ? '#B91C1C' : e.severity === 'soon' ? '#B45309' : '#1D4ED8'} stroke="#fff" strokeWidth="2.5" />
                 <text y="4.5" textAnchor="middle" fontSize="13" fontWeight={700} fill="#fff">
                   !
@@ -258,7 +258,7 @@ export function ControlTower() {
             ))}
           </svg>
           <div className="legend small">
-            <span><i style={{ background: BRAND_COLORS.teal }} /> سائق متاح</span>
+            <span><i style={{ background: BRAND_COLORS.olive }} /> سائق متاح</span>
             <span><i style={{ background: '#FDE2C3' }} /> طلب أكثر من السائقين</span>
             <span><i style={{ background: '#DCEFE9' }} /> سائقون كفاية</span>
           </div>

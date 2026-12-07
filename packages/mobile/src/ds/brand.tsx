@@ -1,67 +1,57 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Text, View } from 'react-native';
+import { BRAND_COLORS as C, MARK_PATHS as M } from '@wasly/shared';
 import { useTheme } from './theme';
 import { svgA11y } from './svg-a11y';
 import { fonts } from './tokens';
 
 /**
- * The Wasly mark, "The Shadda Route": the shadda of وصّلي as a delivery route
- * ending in a drop pin. Same geometry as design/brand/marks.mjs.
+ * The Wasly mark, "The Waw Wheel": the و of وصّلي as a wheel in motion.
+ * Same geometry as design/brand/marks.mjs.
  */
 export function Mark({
   size = 48,
-  route,
-  pin,
-  hole,
+  wheel,
+  hub,
+  speed,
   label,
 }: {
   size?: number;
-  route?: string;
-  pin?: string;
-  hole?: string;
+  wheel?: string;
+  hub?: string;
+  speed?: string;
   label?: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
+  const w = wheel ?? (dark ? C.volt : C.ink);
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 120 120"
-      {...svgA11y(label)}
-    >
-      <Path
-        d="M16 74 C16 52 34 52 38 68 C42 84 58 84 62 66 C66 48 80 50 84 64"
-        fill="none"
-        stroke={route ?? colors.brand}
-        strokeWidth={11}
-        strokeLinecap="round"
-      />
-      <Circle cx="16" cy="80" r="8" fill={route ?? colors.brand} />
-      <Path d="M96 84 C88 72 80 64 80 47 A16 16 0 1 1 112 47 C112 64 104 72 96 84 Z" fill={pin ?? colors.accent} />
-      <Circle cx="96" cy="47" r="6" fill={hole ?? colors.surface} />
+    <Svg width={size} height={size} viewBox={M.viewBox} {...svgA11y(label)}>
+      <MarkShapes wheel={w} hub={hub ?? colors.brand} speed={speed ?? colors.brand} />
     </Svg>
   );
 }
 
-/** App icon look: the mark on a rounded tile (teal for sellers, saffron for drivers). */
+function MarkShapes({ wheel, hub, speed }: { wheel: string; hub: string; speed: string }) {
+  return (
+    <>
+      <Circle cx={M.tyre.cx} cy={M.tyre.cy} r={M.tyre.r} fill="none" stroke={wheel} strokeWidth={M.width} />
+      <Path d={M.road} fill="none" stroke={wheel} strokeWidth={M.width} strokeLinecap="round" />
+      <Circle cx={M.hub.cx} cy={M.hub.cy} r={M.hub.r} fill={hub} />
+      <Path d={M.speed} stroke={speed} strokeWidth={M.speedWidth} strokeLinecap="round" />
+    </>
+  );
+}
+
+/** App icon look: volt wheel on ink for sellers, ink wheel on volt for drivers. */
 export function MarkTile({ size = 64, variant = 'seller' }: { size?: number; variant?: 'seller' | 'driver' }) {
-  const bg = variant === 'seller' ? '#0F766E' : '#F59E0B';
+  const seller = variant === 'seller';
+  const fg = seller ? C.volt : C.ink;
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" {...svgA11y()}>
-      <Rect width="120" height="120" rx="28" fill={bg} />
-      <Path
-        d="M29 74 C29 58 42 58 45 70 C48 82 60 82 63 68 C66 54 76 56 79 66"
-        fill="none"
-        stroke={variant === 'seller' ? '#FFFFFF' : '#0B2F2C'}
-        strokeWidth={8.5}
-        strokeLinecap="round"
-      />
-      <Circle cx="29" cy="78.5" r="6.2" fill={variant === 'seller' ? '#FFFFFF' : '#0B2F2C'} />
-      <Path
-        d="M88 81 C82 72 76 66 76 53 A12 12 0 1 1 100 53 C100 66 94 72 88 81 Z"
-        fill={variant === 'seller' ? '#F59E0B' : '#FFFFFF'}
-      />
-      <Circle cx="88" cy="53" r="4.6" fill={bg} />
+      <Rect width="120" height="120" rx="28" fill={seller ? C.ink : C.volt} />
+      <Svg x="13" y="13" width="94" height="94" viewBox={M.viewBox}>
+        <MarkShapes wheel={fg} hub={C.white} speed={fg} />
+      </Svg>
     </Svg>
   );
 }
@@ -85,7 +75,7 @@ export function Logo({
       accessibilityLabel="وصّلي Wasly"
       style={{ flexDirection: 'row', alignItems: 'center', gap: size * 0.25 }}
     >
-      <Mark size={size} route={onDark ? '#FFFFFF' : undefined} hole={onDark ? colors.hero : undefined} />
+      {onDark ? <Mark size={size} wheel={C.volt} hub={C.white} speed={C.volt} /> : <Mark size={size} />}
       <View>
         <Text style={{ fontFamily: fonts.bold, fontSize: size * 0.62, lineHeight: size * 0.9, color: fg }}>وصّلي</Text>
         {latin ? (
@@ -94,7 +84,7 @@ export function Logo({
               fontFamily: fonts.semibold,
               fontSize: size * 0.24,
               letterSpacing: size * 0.05,
-              color: onDark ? colors.onHeroMuted : colors.brand,
+              color: onDark ? C.volt : colors.brand,
             }}
           >
             WASLY

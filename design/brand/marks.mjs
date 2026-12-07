@@ -1,22 +1,22 @@
-// The Wasly mark, "The Shadda Route": the shadda of وصّلي drawn as a delivery
-// route that leaves the shop, weaves through the streets and ends in a drop pin.
+// The Wasly mark, "The Waw Wheel": the و that opens وصّلي drawn as a wheel in
+// motion. The loop is the tyre, the tail is the road behind it, and speed lines
+// push it right to left, the way Arabic reads. Palette "Hi-vis": volt on ink.
 // One source of truth for every SVG and PNG made by render.mjs.
 
 export const colors = {
-  teal: '#0F766E',
-  night: '#0B2F2C',
-  saffron: '#F59E0B',
+  volt: '#CCF23D',
+  ink: '#12160F',
+  olive: '#3E5C0A',
   white: '#FFFFFF',
 };
 
-/** The mark on a 120 x 120 grid. `route` and `pin` are fills; `hole` is the pin's eye colour, or 'cut'. */
-export function markPaths({ route, pin, hole }) {
+/** The mark on a 120 x 120 grid. `wheel` paints the tyre and road, `hub` the centre dot, `speed` the speed lines. */
+export function markPaths({ wheel, hub, speed }) {
   return [
-    `<path d="M16 74 C16 52 34 52 38 68 C42 84 58 84 62 66 C66 48 80 50 84 64" fill="none" stroke="${route}" stroke-width="11" stroke-linecap="round"/>`,
-    `<circle cx="16" cy="80" r="8" fill="${route}"/>`,
-    // hole 'cut' punches the pin's eye out (for one-colour icons).
-    `<path d="M96 84 C88 72 80 64 80 47 A16 16 0 1 1 112 47 C112 64 104 72 96 84 Z${hole === 'cut' ? ' M90 47 A6 6 0 1 0 102 47 A6 6 0 1 0 90 47 Z' : ''}" fill="${pin}" fill-rule="evenodd"/>`,
-    hole && hole !== 'cut' ? `<circle cx="96" cy="47" r="6" fill="${hole}"/>` : '',
+    `<circle cx="56" cy="42" r="22" fill="none" stroke="${wheel}" stroke-width="12"/>`,
+    `<path d="M78 46 C80 80 58 100 16 100" fill="none" stroke="${wheel}" stroke-width="12" stroke-linecap="round"/>`,
+    `<circle cx="56" cy="42" r="6" fill="${hub}"/>`,
+    `<path d="M92 24 H106 M96 42 H110 M92 60 H104" stroke="${speed}" stroke-width="6" stroke-linecap="round"/>`,
   ].join('');
 }
 
@@ -31,7 +31,8 @@ export function markSvg({ size = 120, background, scale = 1, ...paint }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${bg}<g transform="translate(${offset} ${offset}) scale(${s})">${markPaths(paint)}</g></svg>`;
 }
 
+// Sellers get the volt wheel on an ink tile; drivers the reverse, so the two apps never mix up on a phone.
 export const themes = {
-  seller: { background: colors.teal, route: colors.white, pin: colors.saffron, hole: colors.teal },
-  driver: { background: colors.saffron, route: colors.night, pin: colors.white, hole: colors.saffron },
+  seller: { background: colors.ink, wheel: colors.volt, hub: colors.white, speed: colors.volt },
+  driver: { background: colors.volt, wheel: colors.ink, hub: colors.white, speed: colors.ink },
 };

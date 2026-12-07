@@ -93,7 +93,7 @@ export function Button({
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, inactive && styles.buttonDisabled]}
     >
-      {busy ? <ActivityIndicator color={colors.onBrand} /> : <Text style={styles.buttonText}>{title}</Text>}
+      {busy ? <ActivityIndicator color={colors.onButton} /> : <Text style={styles.buttonText}>{title}</Text>}
     </Pressable>
   );
 }
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: spacing.lg, gap: spacing.md, justifyContent: 'center' },
   brandBox: { alignItems: 'center', marginBottom: spacing.lg },
-  brand: { fontSize: fontSize.brand, fontFamily: fonts.bold, lineHeight: 50, color: colors.brand },
+  brand: { fontSize: fontSize.brand, fontFamily: fonts.bold, lineHeight: 50, color: colors.text },
   title: { fontSize: fontSize.title, fontFamily: fonts.bold, lineHeight: 36, color: colors.text },
   body: { fontSize: fontSize.body, color: colors.text, lineHeight: 26, fontFamily: fonts.regular },
   muted: { color: colors.muted },
@@ -126,16 +126,16 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   button: {
-    backgroundColor: colors.brand,
+    backgroundColor: colors.button,
     borderRadius: radius.md,
     paddingVertical: 14,
     alignItems: 'center',
     minHeight: 48,
     justifyContent: 'center',
   },
-  buttonPressed: { backgroundColor: colors.brandDark },
+  buttonPressed: { backgroundColor: colors.buttonPressed },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: colors.onBrand, fontSize: fontSize.body, fontFamily: fonts.bold },
+  buttonText: { color: colors.onButton, fontSize: fontSize.body, fontFamily: fonts.bold },
   linkButton: { paddingVertical: spacing.sm, alignItems: 'center', minHeight: 44, justifyContent: 'center' },
   linkText: { color: colors.brand, fontSize: fontSize.body, fontFamily: fonts.semibold },
   card: {

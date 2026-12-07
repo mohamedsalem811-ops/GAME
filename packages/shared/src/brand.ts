@@ -1,24 +1,31 @@
 /**
- * The Wasly brand for every surface. The mark is "The Shadda Route": the
- * shadda of وصّلي drawn as a delivery route that ends in a drop pin, on a
- * 120 x 120 grid. Same geometry as design/brand/marks.mjs.
+ * The Wasly brand for every surface. The mark is "The Waw Wheel": the و that
+ * opens وصّلي drawn as a wheel in motion. The loop is the tyre, the tail is the
+ * road behind it, and speed lines push it right to left, the way Arabic reads.
+ * The palette is "Hi-vis": the colour of a rider's safety vest on near-black
+ * ink, used as a touch on mostly white screens. Same geometry as
+ * design/brand/marks.mjs, on a 120 x 120 grid.
  */
 export const BRAND_COLORS = {
-  teal: '#0F766E',
-  tealDeep: '#115E59',
-  night: '#0B2F2C',
-  saffron: '#F59E0B',
-  paper: '#F5F6F4',
-  ink: '#14211F',
-  slate: '#4A5A57',
-  mist: '#DCE3E1',
+  /** Buttons, highlights, the app tile. Never text on a light background. */
+  volt: '#CCF23D',
+  voltSoft: '#F1F8D2',
+  /** Text, dark tiles, night mode. */
+  ink: '#12160F',
+  /** Links and brand text on light backgrounds (6.9:1 on paper). */
+  olive: '#3E5C0A',
+  paper: '#F4F3EE',
+  white: '#FFFFFF',
+  slate: '#596052',
+  mist: '#E4E6DE',
 } as const;
 
 export const MARK_PATHS = {
   viewBox: '0 0 120 120',
-  route: 'M16 74 C16 52 34 52 38 68 C42 84 58 84 62 66 C66 48 80 50 84 64',
-  routeStart: { cx: 16, cy: 80, r: 8 },
-  pin: 'M96 84 C88 72 80 64 80 47 A16 16 0 1 1 112 47 C112 64 104 72 96 84 Z',
-  pinEye: { cx: 96, cy: 47, r: 6 },
-  routeWidth: 11,
+  tyre: { cx: 56, cy: 42, r: 22 },
+  road: 'M78 46 C80 80 58 100 16 100',
+  hub: { cx: 56, cy: 42, r: 6 },
+  speed: 'M92 24 H106 M96 42 H110 M92 60 H104',
+  width: 12,
+  speedWidth: 6,
 } as const;

@@ -86,8 +86,8 @@ export function PinPage({ id }: { id: string }) {
           {pin && (
             <g transform={`translate(${pin.x} ${pin.y})`}>
               <ellipse cx="0" cy="0" rx="8" ry="3" fill="rgba(0,0,0,.2)" />
-              <path d="M0 0 C-6-9-12-15-12-25 A12 12 0 1 1 12-25 C12-15 6-9 0 0Z" fill={BRAND_COLORS.saffron} stroke={BRAND_COLORS.night} strokeWidth="1.5" />
-              <circle cx="0" cy="-25" r="4.5" fill={BRAND_COLORS.night} />
+              <path d="M0 0 C-6-9-12-15-12-25 A12 12 0 1 1 12-25 C12-15 6-9 0 0Z" fill={BRAND_COLORS.volt} stroke={BRAND_COLORS.ink} strokeWidth="1.5" />
+              <circle cx="0" cy="-25" r="4.5" fill={BRAND_COLORS.ink} />
             </g>
           )}
         </svg>
