@@ -13,3 +13,4 @@ android/
 web-build/
 *.tsbuildinfo
 .DS_Store
+dump.rdb
