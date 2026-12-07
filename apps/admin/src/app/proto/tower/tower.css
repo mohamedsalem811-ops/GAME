@@ -4,7 +4,7 @@
 .tower .small { font-size: 13px; }
 .tower-top { background: var(--night); color: #fff; border-radius: 16px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .tower-title { font-size: 20px; }
-.proto-badge { font-size: 12px; border: 1px dashed #9fd3cc; color: #cdebe7; border-radius: 999px; padding: 2px 10px; }
+.proto-badge { font-size: 12px; border: 1px dashed #ccf23d; color: #c8d0b8; border-radius: 999px; padding: 2px 10px; }
 .search-btn { background: rgba(255,255,255,.1); color: #eef5f4; display: inline-flex; align-items: center; gap: 8px; min-width: 320px; font-weight: 400; }
 .search-btn:hover { background: rgba(255,255,255,.18); }
 .search-btn kbd { margin-inline-start: auto; font: inherit; font-size: 12px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 0 6px; }

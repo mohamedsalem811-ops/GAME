@@ -87,7 +87,7 @@ export function ZoneMap(props: Props) {
         .polygon(
           open(z.ring).map(([lng, lat]) => [lat, lng] as [number, number]),
           {
-            color: selected ? '#0B2F2C' : z.color,
+            color: selected ? '#12160F' : z.color,
             weight: selected ? 3 : 1.5,
             fillColor: z.color,
             fillOpacity: z.active ? (selected ? 0.35 : 0.18) : 0.05,

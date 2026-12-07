@@ -32,7 +32,7 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 26px; line-height: 1.4; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .hero { background: var(--brand-deep); color: #fff; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
-.hero .muted { color: #cdebe7; }
+.hero .muted { color: #c8d0b8; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; }
 .row { display: flex; align-items: center; gap: 10px; }

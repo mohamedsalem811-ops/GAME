@@ -23,6 +23,7 @@ const svgs = {
   'design/brand/wasly-icon.svg': markSvg({ size: 1024, scale: 0.78, ...themes.seller }),
   'design/brand/wasly-driver-icon.svg': markSvg({ size: 1024, scale: 0.78, ...themes.driver }),
   'apps/admin/src/app/icon.svg': markSvg({ size: 64, scale: 0.86, ...themes.seller }),
+  'apps/track/src/app/icon.svg': markSvg({ size: 64, scale: 0.86, ...themes.seller }),
 };
 for (const [p, svg] of Object.entries(svgs)) out(p, svg);
 

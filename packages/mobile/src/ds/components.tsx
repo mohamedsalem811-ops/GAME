@@ -318,7 +318,7 @@ export function StatusBadge({ tone, label }: { tone: StatusTone; label: string }
   );
 }
 
-/** Money in Libyan dinars. Saffron by default: money is always easy to find. */
+/** Money in Libyan dinars, in the text colour; on ink hero blocks it can wear volt. */
 export function Money({
   amount,
   lang,
