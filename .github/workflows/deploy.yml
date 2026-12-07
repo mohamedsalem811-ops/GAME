@@ -49,6 +49,9 @@ jobs:
             gunzip -c images.tar.gz | docker load && rm images.tar.gz
             chmod +x backup.sh
             docker compose up -d --remove-orphans
+            # Graceful reload: picks up a new site at once instead of waiting out
+            # the certificate retry back-off from while its DNS was missing.
+            docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force || true
             docker image prune -f
             (crontab -l 2>/dev/null | grep -v backup.sh; echo "30 3 * * * /opt/wasly/backup.sh") | crontab -
             sleep 10
