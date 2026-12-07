@@ -5,12 +5,13 @@ Server: Araneae Native VPS (2 vCPU, 4 GB RAM, 40 GB), Ubuntu 24.04 LTS.
 
 ## 1. DNS (wasl.com.ly domain panel)
 
-Add two A records pointing to the server's IP address:
+Add three A records pointing to the server's IP address:
 
 | Name | Used for |
 | --- | --- |
 | `api-test` | API (the mobile test builds use `https://api-test.wasl.com.ly`) |
 | `admin-test` | Staff dashboard |
+| `track-test` | Customer pages: the pin link and order tracking |
 
 ## 2. Your own SSH key (on your Windows PC, PowerShell)
 
