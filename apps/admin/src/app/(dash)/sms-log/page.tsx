@@ -1,7 +1,9 @@
+import '../studio.css';
 import { redirect } from 'next/navigation';
 import { formatLibyanPhone } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
+import { LoginSmsSwitch } from '@/components/login-sms-switch';
 
 interface SmsEntry { phone: string; message: string; at: string }
 
@@ -12,6 +14,8 @@ export default async function SmsLogPage() {
   const res = await backendFetch('/admin/dev/sms-log');
   const entries: SmsEntry[] = res.ok ? await res.json() : [];
   return (
+    <>
+    <LoginSmsSwitch lang={lang} />
     <section className="card">
       <h1>{t('sms.title')}</h1>
       <p className="muted">{t('sms.note')}</p>
@@ -32,5 +36,6 @@ export default async function SmsLogPage() {
         </table>
       )}
     </section>
+    </>
   );
 }

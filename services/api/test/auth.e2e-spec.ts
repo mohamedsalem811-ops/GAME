@@ -6,7 +6,8 @@ import { Pool } from 'pg';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
-import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
+import { ConsoleSmsSender, DEV_SMS_LOG_KEY, SMS_SENDER, SmsSender } from '../src/sms/sms-sender';
+import { createHash } from 'node:crypto';
 
 /**
  * Runs against a real PostgreSQL/PostGIS database (DATABASE_URL).
@@ -19,6 +20,13 @@ describeDb('auth flow (e2e)', () => {
   let app: INestApplication;
   const kv = new MemoryKvStore();
   const http = () => request(app.getHttpServer());
+  /** Phones that got a real SMS (the test sender also keeps each code in the log). */
+  const smsSentTo: string[] = [];
+  const testSms = new ConsoleSmsSender(kv);
+  const sms: SmsSender = {
+    sendLoginCode: (phone, length) => (smsSentTo.push(phone), testSms.sendLoginCode(phone, length)),
+    send: (phone, message) => testSms.send(phone, message),
+  };
 
   async function lastCode(phone: string): Promise<string> {
     const entries = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e));
@@ -47,7 +55,10 @@ describeDb('auth flow (e2e)', () => {
       JWT_REFRESH_SECRET: 'b'.repeat(32),
       SUPER_ADMIN_PHONE: '0910000000',
     });
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config, kv)] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config, kv)] })
+      .overrideProvider(SMS_SENDER)
+      .useValue(sms)
+      .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
@@ -92,7 +103,34 @@ describeDb('auth flow (e2e)', () => {
     const res = await login('0921111111', 'seller');
     const refreshed = await http().post('/api/auth/refresh').send({ refreshToken: res.body.refreshToken }).expect(200);
     expect(refreshed.body.accessToken).toBeTruthy();
+    // Two requests refreshing at the same moment both succeed.
+    await http().post('/api/auth/refresh').send({ refreshToken: res.body.refreshToken }).expect(200);
+    // After the grace period the old token is dead.
+    await kv.del(`refresh:grace:${createHash('sha256').update(res.body.refreshToken).digest('hex')}`);
     await http().post('/api/auth/refresh').send({ refreshToken: res.body.refreshToken }).expect(401);
+  });
+
+  it('lets the super admin turn login SMS off: codes go to the dashboard, the super admin still gets an SMS', async () => {
+    const admin = await login('0910000000', 'admin');
+    const auth = { Authorization: `Bearer ${admin.body.accessToken}` };
+    await http().get('/api/admin/settings/login-sms').set(auth).expect(200, { enabled: true });
+    await http().put('/api/admin/settings/login-sms').set(auth).send({ enabled: false }).expect(200, { enabled: false });
+
+    smsSentTo.length = 0;
+    const seller = await login('0921111111', 'seller');
+    expect(seller.status).toBe(200);
+    expect(smsSentTo).toEqual([]);
+    const log = await http().get('/api/admin/dev/sms-log').set(auth).expect(200);
+    expect(log.body[0].phone).toBe('+218921111111');
+
+    await login('0910000000', 'admin');
+    expect(smsSentTo).toEqual(['+218910000000']);
+
+    const sellerAuth = { Authorization: `Bearer ${seller.body.accessToken}` };
+    await http().put('/api/admin/settings/login-sms').set(sellerAuth).send({ enabled: true }).expect(403);
+    await http().put('/api/admin/settings/login-sms').set(auth).send({ enabled: true }).expect(200);
+    await login('0921111111', 'seller');
+    expect(smsSentTo).toEqual(['+218910000000', '+218921111111']);
   });
 
   it('lets the super admin add staff, and only the super admin', async () => {

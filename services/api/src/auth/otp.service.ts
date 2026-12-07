@@ -1,9 +1,10 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { OTP_LENGTH } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
-import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
+import { DEV_SMS_LOG_KEY, loginCodeMessage, randomCode, SMS_SENDER, SmsSender } from '../sms/sms-sender';
+import { LoginSmsService } from './login-sms.service';
 
 export const OTP_TTL_SECONDS = 5 * 60;
 export const OTP_MAX_ATTEMPTS = 5;
@@ -19,6 +20,7 @@ export class OtpService {
   constructor(
     @Inject(KV_STORE) private readonly kv: KvStore,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    @Optional() private readonly loginSms?: LoginSmsService,
   ) {}
 
   async request(phone: string): Promise<{ resendAfterSeconds: number }> {
@@ -32,11 +34,20 @@ export class OtpService {
       throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const code = await this.sms.sendLoginCode(phone, OTP_LENGTH);
+    const viaSms = this.loginSms ? await this.loginSms.shouldSend(phone) : true;
+    const code = viaSms ? await this.sms.sendLoginCode(phone, OTP_LENGTH) : await this.keepForDashboard(phone);
     await this.kv.set(`otp:code:${phone}`, hash(code, phone), OTP_TTL_SECONDS);
     await this.kv.del(`otp:attempts:${phone}`);
     await this.kv.set(cooldownKey, '1', OTP_RESEND_COOLDOWN_SECONDS);
     return { resendAfterSeconds: OTP_RESEND_COOLDOWN_SECONDS };
+  }
+
+  /** SMS is off: the code goes to the dashboard's login codes page instead of the phone. */
+  private async keepForDashboard(phone: string): Promise<string> {
+    const code = randomCode(OTP_LENGTH);
+    const entry = { phone, message: loginCodeMessage(code), at: new Date().toISOString() };
+    await this.kv.pushCapped(DEV_SMS_LOG_KEY, JSON.stringify(entry), 50);
+    return code;
   }
 
   /** Throws unless the code matches; a code works once. */

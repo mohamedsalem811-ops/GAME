@@ -1,10 +1,9 @@
-import { Body, Controller, Get, HttpStatus, Inject, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { phoneSchema, STAFF_ROLES } from '@wasly/shared';
-import { APP_CONFIG, AppConfig } from '../config';
-import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { ZodPipe } from '../common/zod-pipe';
+import { LoginSmsService } from '../auth/login-sms.service';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { DEV_SMS_LOG_KEY } from '../sms/sms-sender';
@@ -16,13 +15,15 @@ const upsertStaffSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
 });
 
+const loginSmsSchema = z.object({ enabled: z.boolean() });
+
 @Controller('admin')
 @UseGuards(AuthGuard)
 export class AdminController {
   constructor(
     private readonly users: UsersService,
     @Inject(KV_STORE) private readonly kv: KvStore,
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly loginSms: LoginSmsService,
   ) {}
 
   @Get('staff')
@@ -40,13 +41,29 @@ export class AdminController {
     return toPublicUser(await this.users.upsertStaff(actor.sub, body.phone, body.role, body.name));
   }
 
-  /** Test server only: login codes sent by the test SMS sender. */
+  /** Whether login codes go out by SMS. Only the super admin sees or changes it. */
+  @Get('settings/login-sms')
+  @Roles('super_admin')
+  loginSmsSettings() {
+    return this.loginSms.settings();
+  }
+
+  @Put('settings/login-sms')
+  @Roles('super_admin')
+  updateLoginSms(
+    @CurrentUser() actor: AccessPayload,
+    @Body(new ZodPipe(loginSmsSchema)) body: z.output<typeof loginSmsSchema>,
+  ) {
+    return this.loginSms.update(actor.sub, body);
+  }
+
+  /**
+   * Login codes that were not sent by SMS: from the test sender, or while the
+   * super admin has SMS turned off. Codes from the real SMS gateway never land here.
+   */
   @Get('dev/sms-log')
   @Roles('super_admin')
   async smsLog() {
-    if (this.config.SMS_PROVIDER !== 'console' || this.config.NODE_ENV === 'production') {
-      throw new ApiError('not_allowed_in_app', HttpStatus.NOT_FOUND);
-    }
     return (await this.kv.list(DEV_SMS_LOG_KEY)).map((entry) => JSON.parse(entry));
   }
 }

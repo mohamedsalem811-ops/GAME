@@ -6,6 +6,7 @@ import { APP_CONFIG, AppConfig } from './config';
 import { KV_STORE, KvStore, RedisKvStore } from './common/kv-store';
 import { DbModule } from './db/db.module';
 import { DB, Db, runMigrations } from './db/database';
+import { LoginSmsService } from './auth/login-sms.service';
 import { ConsoleSmsSender, ResalaSmsSender, SMS_SENDER } from './sms/sms-sender';
 import { OtpService } from './auth/otp.service';
 import { TokensService } from './auth/tokens.service';
@@ -66,7 +67,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
       controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController],
-      providers: [UsersService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService],
     };
   }
 

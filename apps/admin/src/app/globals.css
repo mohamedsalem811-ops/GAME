@@ -59,3 +59,8 @@ td.ltr { direction: ltr; text-align: end; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
 @media (max-width: 760px) { .shell { grid-template-columns: 1fr; } }
 .auth-card .brand { display: flex; align-items: center; gap: 10px; color: var(--text); }
+
+.sms-switch { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-block-end: 20px; }
+.sms-switch h2 { margin: 0 0 6px; font-size: 18px; }
+.sms-switch p { margin: 0; }
+.sms-switch.off { border-color: var(--warning, #b45309); background: var(--warning-soft); }

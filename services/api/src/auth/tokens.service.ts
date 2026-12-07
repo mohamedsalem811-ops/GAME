@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Role } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
+import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
 import { refreshTokens, UserRow } from '../db/schema';
 
@@ -12,6 +13,8 @@ export interface AccessPayload {
   sub: string;
   role: Role;
 }
+
+export const REFRESH_GRACE_SECONDS = 30;
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -21,6 +24,7 @@ export class TokensService {
     private readonly jwt: JwtService,
     @Inject(DB) private readonly db: Db,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(KV_STORE) private readonly kv: KvStore,
   ) {}
 
   async issue(user: UserRow): Promise<{ accessToken: string; refreshToken: string }> {
@@ -43,8 +47,13 @@ export class TokensService {
     }
   }
 
-  /** Rotates: the old refresh token stops working and a new pair is issued. */
+  /**
+   * Rotates: the old refresh token stops working and a new pair is issued.
+   * For REFRESH_GRACE_SECONDS after rotating, the old token still works, so two
+   * requests that refresh at the same moment do not log the user out.
+   */
   async consumeRefresh(refreshToken: string): Promise<string> {
+    const graceKey = `refresh:grace:${sha256(refreshToken)}`;
     const [row] = await this.db
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
@@ -56,11 +65,17 @@ export class TokensService {
         ),
       )
       .returning({ userId: refreshTokens.userId });
-    if (!row) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    if (!row) {
+      const userId = await this.kv.get(graceKey);
+      if (userId) return userId;
+      throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    }
+    await this.kv.set(graceKey, row.userId, REFRESH_GRACE_SECONDS);
     return row.userId;
   }
 
   async revoke(refreshToken: string): Promise<void> {
+    await this.kv.del(`refresh:grace:${sha256(refreshToken)}`);
     await this.db
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
