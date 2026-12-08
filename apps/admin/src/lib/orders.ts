@@ -68,13 +68,17 @@ const RELEASE_REASON_LABEL = (L: L, r: string) =>
 
 /** One line of an order's timeline, for staff. */
 export function EVENT_LABEL(L: L, e: OrderEventView): string {
-  const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number };
+  const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number; by?: string; driverName?: string | null };
   const who = e.by ?? '';
   switch (e.type) {
     case 'created': return L(`أنشأه التاجر ${who}`, `Created by the seller ${who}`);
     case 'located': return L('حدد المستلم موقعه', 'The recipient dropped a pin');
-    case 'assigned': return L(`قبله ${who}`, `Accepted by ${who}`);
-    case 'released': return L(`أرجعه ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`, `Given back by ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`);
+    case 'assigned':
+      if (d.by === 'office') return L(`أعطاه ${e.by ?? 'المكتب'} للسائق ${d.driverName ?? ''}`, `${e.by ?? 'The office'} gave it to ${d.driverName ?? 'a driver'}`);
+      return L(`قبله ${who}`, `Accepted by ${who}`);
+    case 'released':
+      if (d.by === 'office') return L(`سحبه ${e.by ?? 'المكتب'} من السائق ${d.driverName ?? ''}`, `${e.by ?? 'The office'} took it off ${d.driverName ?? 'the driver'}`);
+      return L(`أرجعه ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`, `Given back by ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`);
     case 'arrived_pickup': return L('وصل السائق للاستلام', 'Driver at pickup');
     case 'picked_up': return L('استلم السائق الطرد', 'Picked up');
     case 'arrived_drop': return L('وصل السائق للمستلم', 'Driver at drop-off');

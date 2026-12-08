@@ -15,3 +15,4 @@ export * from './contract';
 export * from './tracking';
 export * from './chat';
 export * from './finance';
+export * from './tower';

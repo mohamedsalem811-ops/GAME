@@ -28,6 +28,14 @@ export const dispatchSettingsSchema = z.object({
   deliveryPhotoRequired: z.boolean(),
   /** Text the recipient the tracking link when the driver picks up the parcel. */
   trackingSms: z.boolean(),
+  /** Control tower: an active order whose driver has not moved for this many minutes is flagged. */
+  stalledMinutes: z.number().int().min(3).max(120),
+  /** Control tower: an order still waiting for the recipient's pin after this many minutes is flagged. */
+  pinWaitMinutes: z.number().int().min(5).max(24 * 60),
+  /** Control tower: a driver at the pickup for this many minutes without the parcel is flagged. */
+  pickupWaitMinutes: z.number().int().min(3).max(120),
+  /** Control tower: a driver at the drop-off for this many minutes is flagged. */
+  dropWaitMinutes: z.number().int().min(3).max(120),
 });
 export type DispatchSettings = z.infer<typeof dispatchSettingsSchema>;
 
@@ -43,6 +51,10 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   deliveryCodeFrom: 300_000,
   deliveryPhotoRequired: false,
   trackingSms: true,
+  stalledMinutes: 15,
+  pinWaitMinutes: 30,
+  pickupWaitMinutes: 15,
+  dropWaitMinutes: 15,
 };
 
 /** A location older than this does not count: the driver's phone has stopped reporting. */

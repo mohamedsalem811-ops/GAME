@@ -71,3 +71,15 @@ td.ltr { direction: ltr; text-align: end; }
 .badge { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
 .setup-banner { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: #fff7e0; border: 1px solid #f1d58a; color: #5a4300; border-radius: var(--radius); padding: 12px 16px; margin-block-end: 16px; }
 .setup-banner a { font-weight: 700; color: inherit; }
+
+/* Quick search (Ctrl+K), on every dashboard page. */
+.search-open { background: rgba(255,255,255,.1); color: inherit; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 400; width: 100%; }
+.search-open kbd { font: inherit; font-size: 11px; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 0 6px; }
+.palette-backdrop { position: fixed; inset: 0; background: rgba(7,31,29,.45); display: grid; place-items: start center; padding-top: 12vh; z-index: 1000; }
+.palette { width: min(580px, 92vw); background: var(--card); color: var(--text); border-radius: 16px; padding: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.palette input { width: 100%; font-size: 17px; }
+.palette ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 55vh; overflow: auto; }
+.palette li button { width: 100%; text-align: start; background: none; color: var(--text); font-weight: 400; display: flex; gap: 10px; align-items: flex-start; }
+.palette li button.is-active { background: var(--brand-soft); }
+.palette .kind { font-size: 12px; color: var(--brand); background: var(--brand-soft); border-radius: 6px; padding: 0 6px; margin-top: 2px; white-space: nowrap; }
+.palette .small { font-size: 13px; }

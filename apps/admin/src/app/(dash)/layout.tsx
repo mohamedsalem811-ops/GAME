@@ -6,6 +6,8 @@ import { getT } from '@/lib/i18n';
 import { currentUser } from '@/lib/session';
 import { Mark } from '@/components/mark';
 import { setupStatus } from '@/lib/setup';
+import { SearchPalette } from '@/components/search-palette';
+import { TOWER_ROLES } from '@/lib/tower';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -17,7 +19,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="shell">
       <aside className="sidebar">
         <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
+        <SearchPalette lang={lang} />
         <Link href="/">{t('nav.overview')}</Link>
+        {TOWER_ROLES.includes(user.role) && <Link href="/tower">{L('برج المراقبة', 'Control tower')}</Link>}
         {user.role === 'super_admin' && (
           <Link href="/setup" className="has-badge">
             {L('قائمة التجهيز', 'Setup list')}

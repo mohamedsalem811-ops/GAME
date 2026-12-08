@@ -83,6 +83,32 @@ export class PushService {
     );
   }
 
+  /** The office gave this driver an order directly, without an offer. */
+  assignedByOffice(driverId: string, order: OrderRow) {
+    const code = orderCode(order.number);
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({ title: t('طلب جديد من المكتب', 'New order from the office')(lang), body: t(`أعطاك المكتب الطلب ${code}. افتح التطبيق وتوجّه للاستلام.`, `The office gave you ${code}. Open the app and head to the pickup.`)(lang) }),
+        { type: 'job', orderId: order.id },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** The office took an order off this driver before pickup. */
+  unassignedByOffice(driverId: string, order: OrderRow) {
+    const code = orderCode(order.number);
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({ title: t('سُحب الطلب منك', 'Order taken off you')(lang), body: t(`نقل المكتب الطلب ${code} لسائق آخر. لا تذهب للاستلام.`, `The office moved ${code} to another driver. Don’t go to the pickup.`)(lang) }),
+        { type: 'cancelled', orderId: order.id },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** News about an order, for its seller. */
   seller(notice: SellerNotice, order: OrderRow, extra: { driverName?: string | null; reason?: FailReason } = {}) {
     const code = orderCode(order.number);

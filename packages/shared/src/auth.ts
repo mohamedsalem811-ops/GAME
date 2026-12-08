@@ -72,6 +72,8 @@ export const API_ERRORS = [
   'driver_not_active',
   'offer_gone',
   'driver_busy',
+  'driver_has_order',
+  'already_assigned',
   'not_online',
   'wrong_step',
   'wrong_code',

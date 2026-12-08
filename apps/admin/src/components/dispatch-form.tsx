@@ -16,6 +16,10 @@ const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr
   { key: 'failMinCalls', unit: ['مكالمات', 'calls'], ar: 'مكالمات قبل إلغاء التسليم', en: 'Calls before a failed delivery', hintAr: 'إذا لم يرد المستلم أو كان العنوان خطأ، يتصل السائق هذا العدد من المرات أولًا.', hintEn: 'If the recipient doesn’t answer or the address is wrong, the driver calls this many times first.' },
   { key: 'failWaitMinutes', unit: ['دقيقة', 'min'], ar: 'انتظار قبل إلغاء التسليم', en: 'Wait before a failed delivery', hintAr: 'دقائق ينتظرها السائق عند المستلم قبل أن يُسمح له بالإلغاء.', hintEn: 'Minutes the driver waits at the drop-off before it can be marked failed.' },
   { key: 'deliveryCodeFrom', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'رمز الاستلام من قيمة', en: 'Delivery code from', hintAr: 'الطلبات التي قيمة بضاعتها هذا المبلغ أو أكثر تحتاج رمزًا من 4 أرقام يعطيه المستلم للسائق.', hintEn: 'Orders with goods worth this or more need a 4-digit code the recipient gives the driver.' },
+  { key: 'stalledMinutes', unit: ['دقيقة', 'min'], ar: 'برج المراقبة: سائق لا يتحرك', en: 'Tower: driver not moving', hintAr: 'ينبّه البرج إذا لم يتحرك سائق معه طلب طوال هذه المدة.', hintEn: 'The tower flags a driver with an order who has not moved for this long.' },
+  { key: 'pinWaitMinutes', unit: ['دقيقة', 'min'], ar: 'برج المراقبة: انتظار موقع الزبون', en: 'Tower: waiting for the pin', hintAr: 'طلب ينتظر أن يرسل الزبون موقعه طوال هذه المدة.', hintEn: 'An order still waiting for the recipient to send their location.' },
+  { key: 'pickupWaitMinutes', unit: ['دقيقة', 'min'], ar: 'برج المراقبة: انتظار عند التاجر', en: 'Tower: waiting at pickup', hintAr: 'السائق وصل للتاجر ولم يستلم الطرد بعد.', hintEn: 'The driver is at the seller and has not picked up yet.' },
+  { key: 'dropWaitMinutes', unit: ['دقيقة', 'min'], ar: 'برج المراقبة: انتظار عند الزبون', en: 'Tower: waiting at drop-off', hintAr: 'السائق عند الزبون ولم يسلّم بعد — غالبًا لا يرد.', hintEn: 'The driver is at the recipient and has not delivered — usually no answer.' },
 ];
 
 /** How orders reach drivers; the super admin changes it, others read it. */

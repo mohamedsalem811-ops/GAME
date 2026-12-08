@@ -6,6 +6,8 @@ import { AdminOrder, EVENT_LABEL, FAIL_REASON_LABEL, PAYMENT_LABEL, PHOTO_KIND_L
 import { backendFetch, currentUser } from '@/lib/session';
 import { OrderMoney } from '@/components/money/order-money';
 import { MONEY_ROLES } from '@/lib/money';
+import { AssignDriver } from '@/components/tower/assign-driver';
+import { ASSIGN_ROLES } from '@/lib/tower';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../../studio.css';
 
@@ -52,6 +54,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <p className="setup-banner" role="alert">
           {L('تعذّر التسليم', 'Delivery failed')}{o.failReason ? `: ${FAIL_REASON_LABEL(L, o.failReason)}` : ''}. {L('السائق يرجع الطرد للتاجر.', 'The driver is taking the parcel back to the seller.')}
         </p>
+      )}
+      {ASSIGN_ROLES.includes(me.role) && (o.status === 'pending' || o.status === 'assigned') && (
+        <section className="card">
+          <h2>{o.driver ? L('نقل الطلب', 'Move the order') : L('أعطِ الطلب لسائق', 'Give to a driver')}</h2>
+          <AssignDriver lang={lang} order={{ id: o.id, status: o.status, driverId: o.driver?.id ?? null, pickup: o.pickup, vehicle: o.vehicle }} />
+        </section>
       )}
       <div className="settings-grid">
         {o.driver && (
