@@ -140,6 +140,14 @@ export const refreshTokens = pgTable(
   (t) => [index('refresh_tokens_user_idx').on(t.userId)],
 );
 
+/** Each finished pilot week's scorecard, saved when the week closes so its numbers never change. */
+export const pilotReports = pgTable('pilot_reports', {
+  /** The Saturday that starts the week. */
+  weekStart: text('week_start').primaryKey(),
+  data: jsonb('data').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Errors from the API, the apps and the web pages, one row per kind of error: repeats add to its count. */
 export const errorGroups = pgTable(
   'error_groups',

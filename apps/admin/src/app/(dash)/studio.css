@@ -198,3 +198,12 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
   .studio .card { padding: 16px; }
 }
 .quick-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.table-scroll { overflow-x: auto; margin-block-start: 12px; }
+.pilot-table { min-width: 720px; }
+.pilot-table th[scope=row] { text-align: start; font-weight: 600; min-width: 220px; }
+.pilot-table td { vertical-align: top; }
+.pilot-table td, .pilot-table thead th { text-align: center; }
+.pilot-table .metric-value { display: block; font-weight: 700; font-variant-numeric: tabular-nums; margin-block-end: 4px; }
+.pilot-table .status { font-size: 12px; padding: 1px 8px; white-space: nowrap; }
+.week-sub { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-block-start: 2px; }
+.pilot-table thead th:first-child { text-align: start; }

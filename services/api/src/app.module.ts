@@ -19,6 +19,8 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ErrorsService } from './errors/errors.service';
 import { PrivacyService } from './privacy/privacy.service';
 import { PrivacyController, PublicPrivacyController } from './privacy/privacy.controller';
+import { PilotService } from './pilot/pilot.service';
+import { PilotController } from './pilot/pilot.controller';
 import { ErrorLogFilter } from './errors/errors.filter';
 import { AdminErrorsController, ErrorReportController } from './errors/errors.controller';
 import { DbModule } from './db/db.module';
@@ -109,8 +111,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController],
-      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, ErrorsService, PrivacyService, UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController, PilotController],
+      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, ErrorsService, PrivacyService, PilotService, UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
     };
   }
 
