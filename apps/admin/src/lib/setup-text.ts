@@ -94,8 +94,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   name_legal: {
     ar: 'الاسم والسجل التجاري',
     en: 'Name and commercial registration',
-    howAr: 'تحقق من اسم «وصّلي» كعلامة تجارية في ليبيا، واسأل السجل التجاري إن كان التوصيل يحتاج نشاطًا خاصًا في سجل سالفورد ليبيا تك.',
-    howEn: 'Check "Wasly" as a trademark in Libya, and ask the commercial registry whether delivery needs its own activity in Salford Libya Tech\'s registration.',
+    howAr: 'تحقق من اسم «وصّلي» كعلامة تجارية في ليبيا، واسأل السجل التجاري إن كان التوصيل يحتاج نشاطًا خاصًا في سجل مجموعة سالفورد ليبيا.',
+    howEn: 'Check "Wasly" as a trademark in Libya, and ask the commercial registry whether delivery needs its own activity in Salford Libya Group\'s registration.',
   },
   app_stores: {
     ar: 'حسابات متاجر التطبيقات',

@@ -1,6 +1,6 @@
 # Wasly (وصّلي)
 
-Instant delivery platform for Libya, starting in Tripoli. Built by Salford Libya Tech (سالفورد ليبيا للتقنية).
+Instant delivery platform for Libya, starting in Tripoli. Built by Salford Libya Group (مجموعة سالفورد ليبيا).
 
 Sellers (shops, individuals, Facebook/Instagram sellers) request a delivery from the **Wasly** app; freelance drivers in the zone accept or reject it in the **Wasly Driver** app; staff run everything from the admin dashboard.
 

@@ -7,7 +7,7 @@ export type LegalLang = 'ar' | 'en';
 export type LegalL = (ar: React.ReactNode, en: React.ReactNode) => React.ReactNode;
 
 /** The legal name, as in the contract. Change it here and every page follows. */
-export const COMPANY = { ar: 'شركة سالفورد ليبيا للتقنية', en: 'Salford Libya Tech' };
+export const COMPANY = { ar: 'مجموعة سالفورد ليبيا', en: 'Salford Libya Group' };
 
 export async function legalLang(searchParams: Promise<{ lang?: string | string[] }>): Promise<LegalLang> {
   const { lang } = await searchParams;

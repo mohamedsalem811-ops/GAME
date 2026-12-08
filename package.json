@@ -1,7 +1,7 @@
 {
   "name": "wasly",
   "private": true,
-  "description": "Wasly (وصّلي) instant delivery platform by Salford Libya Tech",
+  "description": "Wasly (وصّلي) instant delivery platform by Salford Libya Group",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22"
