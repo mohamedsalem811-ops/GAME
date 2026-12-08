@@ -34,8 +34,10 @@ export class OtpService {
       throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    const viaSms = this.loginSms ? await this.loginSms.shouldSend(phone) : true;
-    const code = viaSms ? await this.sms.sendLoginCode(phone, OTP_LENGTH) : await this.keepForDashboard(phone);
+    // A store reviewer's listed phone: the fixed code, no SMS.
+    const review = this.loginSms ? await this.loginSms.reviewCode(phone) : null;
+    const viaSms = review ? false : this.loginSms ? await this.loginSms.shouldSend(phone) : true;
+    const code = review ?? (viaSms ? await this.sms.sendLoginCode(phone, OTP_LENGTH) : await this.keepForDashboard(phone));
     await this.kv.set(`otp:code:${phone}`, hash(code, phone), OTP_TTL_SECONDS);
     await this.kv.del(`otp:attempts:${phone}`);
     await this.kv.set(cooldownKey, '1', OTP_RESEND_COOLDOWN_SECONDS);

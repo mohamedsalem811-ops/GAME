@@ -9,6 +9,7 @@ import { backupStatus } from '../errors/backup-status';
 import { errorBucketKey } from '../errors/errors.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { TowerService } from '../tower/tower.service';
+import { LoginSmsService } from '../auth/login-sms.service';
 
 const KEY = 'monitor';
 const STATE_KEY = 'monitor:state';
@@ -32,6 +33,8 @@ function smsLine(c: MonitorCheck): string {
       return c.state === 'problem' ? `${d.count} خطأ في آخر 15 دقيقة. افتح سجل الأخطاء.` : 'عادت الأخطاء إلى طبيعتها.';
     case 'orders':
       return c.state === 'problem' ? `${d.count} طلب عالق منذ ${d.minutes} دقيقة أو أكثر. افتح برج المراقبة.` : 'لا طلبات عالقة الآن.';
+    case 'loginSms':
+      return c.state === 'problem' ? 'رموز الدخول بالرسائل متوقفة: لا يستطيع التجار والسائقون الدخول. شغّلها من الإعدادات.' : 'رموز الدخول بالرسائل تعمل.';
     case 'backup':
       return c.state === 'problem' ? `آخر نسخة احتياطية قبل ${d.hours ?? '؟'} ساعة.` : 'النسخ الاحتياطي عاد يعمل.';
     case 'offsite':
@@ -57,6 +60,7 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly tower: TowerService,
+    private readonly loginSms: LoginSmsService,
   ) {}
 
   onModuleInit() {
@@ -151,6 +155,10 @@ export class MonitorService implements OnModuleInit, OnModuleDestroy {
     const orderIds = new Set(stuck.map((a) => a.orderId));
     const codes = board.orders.filter((o) => orderIds.has(o.id)).map((o) => o.code);
     out.push({ key: 'orders', state: orderIds.size ? 'problem' : 'ok', data: { count: orderIds.size, minutes: s.stuckMinutes, codes: codes.slice(0, 5).join(' ') || null } });
+
+    // Login codes by SMS: on production, off means sellers and drivers cannot sign in.
+    const smsOn = (await this.loginSms.settings()).enabled;
+    out.push({ key: 'loginSms', state: this.config.WASLY_ENV !== 'production' ? 'off' : smsOn ? 'ok' : 'problem', data: { enabled: smsOn ? 'on' : 'off' } });
 
     // Backups: only where the server writes them.
     const b = await backupStatus(this.config.BACKUP_DIR, !!this.config.RCLONE_CONFIG_OFFSITE_TYPE);

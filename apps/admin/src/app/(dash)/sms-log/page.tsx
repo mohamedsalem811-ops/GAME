@@ -4,6 +4,7 @@ import { formatLibyanPhone } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { LoginSmsSwitch } from '@/components/login-sms-switch';
+import { StoreReviewForm } from '@/components/store-review-form';
 
 interface SmsEntry { phone: string; message: string; at: string }
 
@@ -16,6 +17,7 @@ export default async function SmsLogPage() {
   return (
     <>
     <LoginSmsSwitch lang={lang} />
+    <StoreReviewForm lang={lang} />
     <section className="card">
       <h1>{t('sms.title')}</h1>
       <p className="muted">{t('sms.note')}</p>

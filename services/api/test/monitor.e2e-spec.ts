@@ -71,7 +71,7 @@ describeDb('system watch: error spikes, stuck orders and backups (e2e)', () => {
 
     // All well.
     let state = await watch.run(now);
-    expect(Object.fromEntries(state.checks.map((c) => [c.key, c.state]))).toEqual({ errors: 'ok', orders: 'ok', backup: 'ok', offsite: 'off', restore: 'off' });
+    expect(Object.fromEntries(state.checks.map((c) => [c.key, c.state]))).toEqual({ errors: 'ok', orders: 'ok', loginSms: 'off', backup: 'ok', offsite: 'off', restore: 'off' });
     expect(await alerts()).toHaveLength(0);
 
     // 25 errors in a few minutes, and an order nobody took for half an hour.

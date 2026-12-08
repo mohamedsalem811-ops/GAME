@@ -7,6 +7,7 @@ import { api, makeL, type L as LType } from '@/lib/text';
 export const CHECK_LABEL: Record<MonitorCheckKey, [string, string]> = {
   errors: ['الأخطاء', 'Errors'],
   orders: ['طلبات عالقة', 'Stuck orders'],
+  loginSms: ['رموز الدخول بالرسائل', 'Login codes by SMS'],
   backup: ['النسخ الاحتياطي', 'Backups'],
   offsite: ['نسخة خارج الخادم', 'Off-server copy'],
   restore: ['اختبار الاسترجاع', 'Restore test'],
@@ -15,6 +16,10 @@ export const CHECK_LABEL: Record<MonitorCheckKey, [string, string]> = {
 /** What the check found, in a short sentence. */
 export function checkText(c: MonitorCheck, L: LType): string {
   const d = c.data;
+  if (c.key === 'loginSms') {
+    const on = d.enabled === 'on' ? L('تعمل', 'On') : L('متوقفة: يصل الرمز للمدير العام فقط', 'Off: only the super admin gets a code');
+    return c.state === 'off' ? `${on} · ${L('يُشترط تشغيلها على خادم الإطلاق', 'must be on on the launch server')}` : on;
+  }
   if (c.state === 'off') return c.key === 'restore' ? L('لم يُجرَ بعد', 'Not run yet') : L('لا يُفحص هنا', 'Not checked here');
   switch (c.key) {
     case 'errors':

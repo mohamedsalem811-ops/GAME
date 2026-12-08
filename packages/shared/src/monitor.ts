@@ -4,7 +4,7 @@ import { z } from 'zod';
  * The system watch: checked every two minutes on the server. When a check goes wrong the
  * super admin gets an SMS (again every few hours while it stays wrong) and one when it recovers.
  */
-export const MONITOR_CHECKS = ['errors', 'orders', 'backup', 'offsite', 'restore'] as const;
+export const MONITOR_CHECKS = ['errors', 'orders', 'loginSms', 'backup', 'offsite', 'restore'] as const;
 export type MonitorCheckKey = (typeof MONITOR_CHECKS)[number];
 
 export const monitorSettingsSchema = z.object({

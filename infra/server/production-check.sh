@@ -53,6 +53,13 @@ free_gb=$(df -BG --output=avail . | tail -1 | tr -dc 0-9)
 mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "${mem_mb:-0}" -ge 3500 ] && pass "Memory: ${mem_mb} MB" || warn "Memory: ${mem_mb} MB; 4 GB or more is advised"
 
+# --- Login codes by SMS: on before the first real user (only the super admin gets one while off)
+if sms=$(docker compose exec -T postgres psql -U wasly -d wasly -tAc "select coalesce((select value->>'enabled' from app_settings where key = 'login_sms'), 'true')" 2>/dev/null); then
+  [ "$(echo "$sms" | tr -d '[:space:]')" = false ] && fail "Login SMS is off: turn it on in the dashboard (Settings) before real users sign in" || pass "Login SMS is on"
+else
+  warn "Could not read the login SMS switch (database not running yet?)"
+fi
+
 # --- Backups (after the first day)
 if [ -f backups/.offsite-ok ]; then
   age=$(( ($(date +%s) - $(date -d "$(cat backups/.offsite-ok)" +%s)) / 3600 ))

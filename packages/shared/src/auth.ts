@@ -104,3 +104,22 @@ export const API_ERRORS = [
   'has_active_orders',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
+
+/**
+ * Store review access: the App Store and Google Play reviewers cannot receive a Libyan SMS, so
+ * up to two listed phones log in with a fixed code until a date. The super admin sets it for a
+ * review and it switches itself off. Rate limits still apply.
+ */
+export const storeReviewSchema = z.object({
+  phones: z.array(phoneSchema).max(2),
+  code: z
+    .string()
+    .regex(/^\d{6}$/)
+    // Not an easy code: no single repeated digit, no 123456 / 654321.
+    .refine((c) => !/^(\d)\1{5}$/.test(c) && c !== '123456' && c !== '654321', 'weak_code')
+    .or(z.literal('')),
+  /** The last day it works (YYYY-MM-DD, Tripoli). At most 60 days ahead. */
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal('')),
+});
+export type StoreReviewSettings = z.infer<typeof storeReviewSchema>;
+export const EMPTY_STORE_REVIEW: StoreReviewSettings = { phones: [], code: '', until: '' };

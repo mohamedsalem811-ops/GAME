@@ -100,8 +100,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   app_stores: {
     ar: 'حسابات متاجر التطبيقات',
     en: 'App store accounts',
-    howAr: 'حساب مطوّر Google Play (25 دولارًا مرة واحدة) وحساب Apple Developer (99 دولارًا سنويًا) باسم الشركة. بعدها يجهّز Claude صفحات المتجر ويرفع التطبيقين.',
-    howEn: 'A Google Play developer account ($25 once) and an Apple Developer account ($99 a year) in the company name. Then Claude prepares the store pages and uploads both apps.',
+    howAr: 'حساب مطوّر Google Play (25 دولارًا مرة واحدة) وحساب Apple Developer (99 دولارًا سنويًا) باسم الشركة. نصوص صفحات المتجر بالعربية والإنجليزية وإجابات "أمان البيانات" جاهزة في docs/store-listing.md. أول نسخة على Google Play تُرفع يدويًا من Play Console، وبعدها يرفعها Claude إلى الاختبار الداخلي. مفاتيح الرفع (حساب خدمة Google ومفتاح App Store Connect) تُضاف في expo.dev لا في المحادثة. للمراجعين: "دخول مراجعي المتاجر" في صفحة رموز الدخول.',
+    howEn: 'A Google Play developer account ($25 once) and an Apple Developer account ($99 a year) in the company name. Store page texts in Arabic and English and the Data safety answers are ready in docs/store-listing.md. The first Google Play build is uploaded by hand in Play Console; after that Claude sends builds to internal testing. Upload keys (Google service account, App Store Connect key) go on expo.dev, never in the chat. For reviewers: "Store reviewer access" on the Login codes page.',
   },
   production_server: {
     ar: 'خادم الإطلاق الرسمي',

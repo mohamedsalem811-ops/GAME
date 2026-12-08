@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { phoneSchema, STAFF_ROLES } from '@wasly/shared';
+import { phoneSchema, STAFF_ROLES, storeReviewSchema } from '@wasly/shared';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { ZodPipe } from '../common/zod-pipe';
 import { LoginSmsService } from '../auth/login-sms.service';
@@ -69,6 +69,19 @@ export class AdminController {
     @Body(new ZodPipe(loginSmsSchema)) body: z.output<typeof loginSmsSchema>,
   ) {
     return this.loginSms.update(actor.sub, body);
+  }
+
+  /** Store review access: reviewer phones that log in with a fixed code until a date. */
+  @Get('settings/store-review')
+  @Roles('super_admin')
+  storeReview() {
+    return this.loginSms.storeReview();
+  }
+
+  @Put('settings/store-review')
+  @Roles('super_admin')
+  updateStoreReview(@CurrentUser() actor: AccessPayload, @Body(new ZodPipe(storeReviewSchema)) body: z.output<typeof storeReviewSchema>) {
+    return this.loginSms.updateStoreReview(actor.sub, body);
   }
 
   /**

@@ -207,3 +207,4 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .pilot-table .status { font-size: 12px; padding: 1px 8px; white-space: nowrap; }
 .week-sub { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-block-start: 2px; }
 .pilot-table thead th:first-child { text-align: start; }
+.input-unit button { white-space: nowrap; }
