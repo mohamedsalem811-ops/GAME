@@ -5,6 +5,8 @@ import { AuthGuard, Roles } from '../auth/guards';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { ZodPipe } from '../common/zod-pipe';
 import { ErrorsService } from './errors.service';
+import { backupStatus } from './backup-status';
+import { APP_CONFIG, AppConfig } from '../config';
 
 /** The apps and web pages report what broke. No sign-in: a crash can happen before or during one. */
 @Controller('errors')
@@ -27,7 +29,16 @@ export class ErrorReportController {
 @Controller('admin/errors')
 @UseGuards(AuthGuard)
 export class AdminErrorsController {
-  constructor(private readonly errors: ErrorsService) {}
+  constructor(
+    private readonly errors: ErrorsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
+
+  @Get('backups')
+  @Roles('super_admin', 'admin')
+  backups() {
+    return backupStatus(this.config.BACKUP_DIR, !!this.config.RCLONE_CONFIG_OFFSITE_TYPE);
+  }
 
   @Get()
   @Roles('super_admin', 'admin')

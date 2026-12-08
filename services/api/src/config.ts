@@ -29,6 +29,8 @@ const configSchema = z.object({
   MAP_TILE_URL: z.string().optional(),
   /** Off-server backup storage (used by backup.sh); only its presence is checked here. */
   RCLONE_CONFIG_OFFSITE_TYPE: z.string().optional(),
+  /** Where the backups are mounted (read only), so the dashboard can show when they last ran. */
+  BACKUP_DIR: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

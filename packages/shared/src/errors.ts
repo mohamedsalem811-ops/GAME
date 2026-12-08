@@ -29,3 +29,15 @@ export interface ErrorGroupView {
   lastAt: string;
   resolvedAt: string | null;
 }
+
+/** When the backups last ran, read from the server's backup folder. Null where nothing ran yet. */
+export interface BackupStatus {
+  /** False on a computer without the backup folder (local development). */
+  available: boolean;
+  lastBackupAt: string | null;
+  /** Null when no off-site storage is set up. */
+  lastOffsiteAt: string | null;
+  offsiteConfigured: boolean;
+  lastRestoreTest: { at: string; summary: string } | null;
+  restoreFailed: { at: string; reason: string } | null;
+}

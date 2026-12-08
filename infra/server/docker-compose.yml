@@ -43,8 +43,11 @@ services:
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-}
+      BACKUP_DIR: /backups
     volumes:
       - files:/data/files
+      # Read only: the dashboard shows when the last backup, off-site copy and restore test ran.
+      - /opt/wasly/backups:/backups:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }

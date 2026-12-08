@@ -50,17 +50,21 @@ jobs:
       - name: Upload and restart
         if: steps.ready.outputs.go == 'true'
         run: |
-          scp images.tar.gz infra/server/docker-compose.yml infra/server/Caddyfile infra/server/backup.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
+          scp images.tar.gz infra/server/docker-compose.yml infra/server/Caddyfile infra/server/backup.sh infra/server/restore-test.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
           ssh "wasly@$DEPLOY_HOST" 'set -e
             cd /opt/wasly
             gunzip -c images.tar.gz | docker load && rm images.tar.gz
-            chmod +x backup.sh
+            chmod +x backup.sh restore-test.sh
+            mkdir -p backups
             docker compose up -d --remove-orphans
             # Graceful reload: picks up a new site at once instead of waiting out
             # the certificate retry back-off from while its DNS was missing.
             docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force || true
             docker image prune -f
-            (crontab -l 2>/dev/null | grep -v backup.sh; echo "30 3 * * * /opt/wasly/backup.sh") | crontab -
+            # Daily backup; every Sunday after it, a test that the newest backup restores.
+            (crontab -l 2>/dev/null | grep -v -e backup.sh -e restore-test.sh
+             echo "30 3 * * * /opt/wasly/backup.sh"
+             echo "30 4 * * 0 /opt/wasly/restore-test.sh > /opt/wasly/backups/restore-test.log 2>&1") | crontab -
             sleep 10
             docker compose ps'
       - name: Health check
@@ -73,3 +77,24 @@ jobs:
             done
             docker compose logs --tail 50 api
             exit 1'
+      - name: Smoke test the public sites
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          # Through Caddy, as a visitor would: each must answer, quickly, without a server error.
+          ssh "wasly@$DEPLOY_HOST" 'cd /opt/wasly
+            env_get() { grep "^$1=" .env | cut -d= -f2- | tr -d "\"'"'"'"; }
+            API_DOMAIN=$(env_get API_DOMAIN); ADMIN_DOMAIN=$(env_get ADMIN_DOMAIN)
+            track=$(env_get TRACK_DOMAIN); track=${track:-track-test.wasl.com.ly}
+            check() {
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$1"); code=${code:-000}
+              case "$code" in 000|5*) echo "FAIL $code $1"; return 1 ;; *) echo "ok   $code $1" ;; esac
+            }
+            sleep 5
+            ok=0
+            check "https://$API_DOMAIN/api/health" || ok=1
+            check "https://$ADMIN_DOMAIN/login" || ok=1
+            check "https://$track/" || ok=1
+            check "https://$track/t/smoke-test-0000" || ok=1
+            check "https://$track/api/track/smoke-test-0000" || ok=1
+            check "https://$track/p/smoke-test-0000" || ok=1
+            [ $ok = 0 ] || { docker compose logs --tail 40 admin track; exit 1; }'

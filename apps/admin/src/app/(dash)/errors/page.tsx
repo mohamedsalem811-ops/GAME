@@ -1,6 +1,6 @@
 import '../studio.css';
 import { redirect } from 'next/navigation';
-import type { ErrorGroupView, ErrorSource } from '@wasly/shared';
+import type { BackupStatus, ErrorGroupView, ErrorSource } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { MANAGE_ROLES } from '@/lib/people';
@@ -22,6 +22,7 @@ export default async function ErrorsPage() {
   const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
   const res = await backendFetch('/admin/errors');
   const groups: ErrorGroupView[] = res.ok ? await res.json() : [];
+  const backups: BackupStatus | null = await backendFetch('/admin/errors/backups').then((r) => (r.ok ? r.json() : null), () => null);
   const open = groups.filter((g) => !g.resolvedAt);
   const when = (iso: string) => new Date(iso).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const ctx = (g: ErrorGroupView) =>
@@ -31,6 +32,8 @@ export default async function ErrorsPage() {
       .join(' · ');
 
   return (
+    <>
+    {backups && <BackupCard s={backups} L={L} when={when} />}
     <section className="card">
       <h1>{L('سجل الأخطاء', 'Error log')}</h1>
       <p className="muted">
@@ -85,6 +88,71 @@ export default async function ErrorsPage() {
           </tbody>
         </table>
       )}
+    </section>
+    </>
+  );
+}
+
+const HOUR = 3600_000;
+
+/** Red when a backup is late or the last restore test failed: a backup nobody checks is not a backup. */
+function BackupCard({ s, L, when }: { s: BackupStatus; L: (ar: string, en: string) => string; when: (iso: string) => string }) {
+  if (!s.available) {
+    return (
+      <section className="card">
+        <h2>{L('النسخ الاحتياطي', 'Backups')}</h2>
+        <p className="muted">{L('تظهر حالة النسخ الاحتياطي على الخادم فقط.', 'Backup status shows on the server only.')}</p>
+      </section>
+    );
+  }
+  const now = Date.now();
+  const late = (iso: string | null, hours: number) => !iso || now - new Date(iso).getTime() > hours * HOUR;
+  const restoreBad = !!s.restoreFailed && (!s.lastRestoreTest || s.restoreFailed.at > s.lastRestoreTest.at);
+  type State = 'ok' | 'bad' | 'wait';
+  const state = (bad: boolean, ran: boolean): State => (bad ? 'bad' : ran ? 'ok' : 'wait');
+  const rows: { label: string; value: string; detail?: string; state: State }[] = [
+    {
+      label: L('آخر نسخة', 'Last backup'),
+      value: s.lastBackupAt ? when(s.lastBackupAt) : L('لم تُؤخذ بعد', 'None yet'),
+      state: state(late(s.lastBackupAt, 36), true),
+    },
+    {
+      label: L('نسخة خارج الخادم', 'Off-server copy'),
+      value: !s.offsiteConfigured
+        ? L('غير مُعدّة بعد (في قائمة التجهيز)', 'Not set up yet (in the setup list)')
+        : s.lastOffsiteAt
+          ? when(s.lastOffsiteAt)
+          : L('لم تُنسخ بعد', 'None yet'),
+      state: state(s.offsiteConfigured && late(s.lastOffsiteAt, 36), s.offsiteConfigured),
+    },
+    restoreBad
+      ? { label: L('اختبار الاسترجاع (أسبوعي)', 'Restore test (weekly)'), value: `${L('فشل', 'Failed')} ${when(s.restoreFailed!.at)}`, detail: s.restoreFailed!.reason, state: 'bad' }
+      : {
+          label: L('اختبار الاسترجاع (أسبوعي)', 'Restore test (weekly)'),
+          value: s.lastRestoreTest ? when(s.lastRestoreTest.at) : L('لم يُجرَ بعد (كل أحد)', 'Not run yet (every Sunday)'),
+          detail: s.lastRestoreTest?.summary,
+          state: state(!!s.lastRestoreTest && late(s.lastRestoreTest.at, 8 * 24), !!s.lastRestoreTest),
+        },
+  ];
+  return (
+    <section className="card">
+      <h2>{L('النسخ الاحتياطي', 'Backups')}</h2>
+      {rows.map((r) => (
+        <div key={r.label} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', padding: '10px 0', borderTop: '1px solid var(--line, #e5e5e0)' }}>
+          <strong style={{ minWidth: 200 }}>{r.label}</strong>
+          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+            <span className={r.state === 'bad' ? 'error' : r.state === 'wait' ? 'muted' : undefined}>
+              {r.state === 'bad' ? '⚠ ' : r.state === 'ok' ? '✓ ' : ''}
+              {r.value}
+            </span>
+            {r.detail && (
+              <div className="muted" style={{ fontSize: 13, wordBreak: 'break-word' }}>
+                <bdi dir="ltr">{r.detail}</bdi>
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
