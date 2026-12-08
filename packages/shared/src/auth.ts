@@ -100,5 +100,7 @@ export const API_ERRORS = [
   'order_not_returned',
   'too_far_from_stop',
   'in_progress',
+  'balance_not_settled',
+  'has_active_orders',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

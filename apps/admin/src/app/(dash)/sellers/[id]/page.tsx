@@ -9,6 +9,8 @@ import { MONEY_ROLES, signed } from '@/lib/money';
 import { DealForm } from '@/components/people/deal-form';
 import { AccountStatus } from '@/components/people/account-status';
 import { StatsCard, RecentOrders } from '@/components/people/stats';
+import { DeletionNotice } from '@/components/people/deletion-notice';
+import { DeleteAccount } from '@/components/people/delete-account';
 import '../../studio.css';
 
 export default async function SellerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -38,7 +40,8 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
         </div>
         {s.status === 'suspended' ? <span className="status problem">{L('موقوف', 'Suspended')}</span> : <span className="status done">{L('يعمل', 'Active')}</span>}
       </header>
-      {s.status === 'suspended' && (
+      {(s.deletionRequestedAt || s.deletedAt) && <DeletionNotice lang={lang} userId={s.id} requestedAt={s.deletionRequestedAt} deletedAt={s.deletedAt} canDelete={false} />}
+      {s.status === 'suspended' && !s.deletedAt && (
         <p className="setup-banner" role="status">{L('هذا التاجر موقوف: لا يستطيع الدخول ولا إنشاء طلبات.', 'This seller is suspended: they cannot sign in or create orders.')}{s.suspendedReason ? ` ${L('السبب', 'Reason')}: ${s.suspendedReason}` : ''}</p>
       )}
       <div className="settings-grid">
@@ -60,7 +63,8 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
         <section className="card">
           <h2>{L('الحساب', 'Account')}</h2>
           <p className="muted">{L(`${s.addresses} أماكن استلام محفوظة`, `${s.addresses} saved pickup places`)}{s.pageUrl ? <> · <a href={s.pageUrl} target="_blank" rel="noreferrer">{L('صفحته', 'Their page')}</a></> : null}</p>
-          {canManage && <AccountStatus lang={lang} path={`/admin/sellers/${s.id}`} status={s.status} />}
+          {canManage && !s.deletedAt && <AccountStatus lang={lang} path={`/admin/sellers/${s.id}`} status={s.status} />}
+          {canManage && !s.deletedAt && <DeleteAccount lang={lang} userId={s.id} requested={!!s.deletionRequestedAt} />}
         </section>
       </div>
       <RecentOrders lang={lang} orders={s.recent} amountLabel={L('سعر التوصيل', 'Delivery price')} />

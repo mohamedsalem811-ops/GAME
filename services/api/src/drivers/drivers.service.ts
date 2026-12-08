@@ -220,6 +220,8 @@ export class DriversService {
       notes: d.notes,
       joinRequestedAt: d.joinRequestedAt?.toISOString() ?? null,
       registeredAt: d.registeredAt?.toISOString() ?? null,
+      deletionRequestedAt: d.deletionRequestedAt?.toISOString() ?? null,
+      deletedAt: d.deletedAt?.toISOString() ?? null,
       suspendedReason: d.suspendedReason,
       createdAt: d.createdAt.toISOString(),
       documents,

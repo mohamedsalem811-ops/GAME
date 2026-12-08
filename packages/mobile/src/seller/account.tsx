@@ -7,6 +7,7 @@ import { useAuth } from '../auth';
 import { useL } from '../i18n';
 import { SellerProfile, useLoad, useSellerApi } from './data';
 import { zoneName } from './labels';
+import { AccountPrivacy } from '../account-privacy';
 
 type SellerType = (typeof SELLER_TYPES)[number];
 
@@ -132,6 +133,8 @@ export function SellerAccountScreen() {
         ))}
         <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={() => addresses.reload()} />
       </Section>
+
+      <AccountPrivacy />
     </Screen>
   );
 }

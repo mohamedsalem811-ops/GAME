@@ -82,4 +82,8 @@ export interface DriverView {
   /** Orders given back before pickup. */
   releases: number;
   delivered: number;
+  /** Asked from the app to have the account deleted. */
+  deletionRequestedAt: string | null;
+  /** Personal details erased. */
+  deletedAt: string | null;
 }

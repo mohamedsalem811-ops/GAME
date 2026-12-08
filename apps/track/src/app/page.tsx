@@ -28,6 +28,11 @@ export default function TrackHome() {
         </section>
       ) : null}
       <GrowthFooter home />
+      <nav className="legal-nav small" style={{ justifyContent: 'center' }}>
+        <Link href="/privacy">سياسة الخصوصية</Link>
+        <Link href="/terms">الشروط</Link>
+        <Link href="/privacy?lang=en" hrefLang="en">Privacy policy</Link>
+      </nav>
     </main>
   );
 }

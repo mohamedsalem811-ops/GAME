@@ -12,6 +12,7 @@ import { vehicleIcon, vehicleLabel } from '../seller/labels';
 import { stopTracking } from './location';
 import { WorkPanel } from './work';
 import { useSupportUnread } from '../support';
+import { AccountPrivacy } from '../account-privacy';
 
 const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
 
@@ -108,6 +109,7 @@ export function DriverHomeScreen() {
       {SHOW_PROTOTYPES ? (
         <Button variant="ghost" title={L('النماذج التجريبية (الخطوة 2)', 'Step 2 prototypes')} onPress={() => router.push('/proto' as never)} />
       ) : null}
+      {d ? <AccountPrivacy /> : null}
       <Button variant="ghost" icon="door" title={L('تسجيل الخروج', 'Log out')} onPress={signOut} />
     </Screen>
   );

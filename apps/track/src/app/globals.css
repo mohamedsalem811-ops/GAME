@@ -77,3 +77,18 @@ label { font-weight: 600; font-size: 14px; }
 .transfer dl div { display: grid; gap: 2px; }
 .transfer dd { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 17px; }
 .transfer .copy { font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); color: var(--brand); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+
+/* Privacy policy, terms and account deletion */
+.legal { max-width: 720px; }
+.legal h2 { font-size: 20px; margin-top: 8px; }
+.legal section { display: flex; flex-direction: column; gap: 8px; }
+.legal ul, .legal ol { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 4px; }
+.legal table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.legal th, .legal td { text-align: start; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--border); }
+.legal th { color: var(--muted); font-weight: 600; font-size: 14px; }
+.legal a { color: var(--brand); }
+.draft-note { background: #fff7e6; color: #7a4a00; border: 1px solid #f3d18a; border-radius: 12px; padding: 8px 12px; }
+.legal-nav { display: flex; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 16px; }
+@media (prefers-color-scheme: dark) {
+  .draft-note { background: #2b2210; color: #fcd34d; border-color: #5c4614; }
+}

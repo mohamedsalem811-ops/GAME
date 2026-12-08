@@ -104,6 +104,8 @@ const ar = {
   'error.order_not_returned': 'هذا الطلب لم يُرجَع.',
   'error.too_far_from_stop': 'أنت بعيد عن مكان التوقف. اقترب ثم حاول مجددًا.',
   'error.in_progress': 'طلبك السابق ما زال قيد التنفيذ. انتظر لحظة.',
+  'error.balance_not_settled': 'لا يمكن حذف الحساب قبل تصفية رصيده إلى صفر.',
+  'error.has_active_orders': 'لا يمكن حذف الحساب وفيه طلبات لم تنتهِ.',
   'error.network': 'تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول مجددًا.',
   'error.unknown': 'حدث خطأ غير متوقع.',
 } as const;
@@ -208,6 +210,8 @@ const en: Record<MessageKey, string> = {
   'error.order_not_returned': 'This order was not returned.',
   'error.too_far_from_stop': 'You are too far from the stop. Get closer and try again.',
   'error.in_progress': 'Your last request is still going through. Give it a moment.',
+  'error.balance_not_settled': 'The account can’t be deleted until its balance is settled to zero.',
+  'error.has_active_orders': 'The account can’t be deleted while it has orders in progress.',
   'error.network': 'Could not reach the server. Check your connection and try again.',
   'error.unknown': 'Something went wrong.',
 };

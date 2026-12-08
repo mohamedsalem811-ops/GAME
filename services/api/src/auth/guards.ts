@@ -38,8 +38,8 @@ export class AuthGuard implements CanActivate {
     if (!token) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
     const claims = await this.tokens.verifyAccess(token);
     // The token says who; the account says what they may do now, so a role change or suspension applies at once.
-    const [user] = await this.db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, claims.sub));
-    if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    const [user] = await this.db.select({ role: users.role, status: users.status, deletedAt: users.deletedAt }).from(users).where(eq(users.id, claims.sub));
+    if (!user || user.deletedAt) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
     // Suspended drivers keep their app, to see why and reach the office; every work action checks they are active.
     if (user.status === 'suspended' && user.role !== 'driver') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     req.auth = { sub: claims.sub, role: user.role } satisfies AccessPayload;

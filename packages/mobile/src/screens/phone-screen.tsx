@@ -6,7 +6,9 @@ import { useI18n } from '../i18n';
 
 /** Test builds show a way into the step 2 prototypes. */
 const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
-import { Brand, Button, ErrorText, Field, Screen, Title } from '../components/ui';
+import { Linking, View } from 'react-native';
+import { Body, Brand, Button, ErrorText, Field, Screen, Title } from '../components/ui';
+import { TRACK_URL } from '../seller/data';
 
 export function PhoneScreen() {
   const { app, requestCode } = useAuth();
@@ -45,6 +47,11 @@ export function PhoneScreen() {
       />
       <ErrorText>{error}</ErrorText>
       <Button title={t('auth.phone.submit')} onPress={submit} busy={busy} />
+      <Body muted>{lang === 'ar' ? 'بالمتابعة توافق على الشروط وسياسة الخصوصية.' : 'By continuing you agree to the terms and the privacy policy.'}</Body>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }}>
+        <Button variant="link" title={lang === 'ar' ? 'الشروط' : 'Terms'} onPress={() => Linking.openURL(`${TRACK_URL}/terms?lang=${lang}`).catch(() => undefined)} />
+        <Button variant="link" title={lang === 'ar' ? 'سياسة الخصوصية' : 'Privacy policy'} onPress={() => Linking.openURL(`${TRACK_URL}/privacy?lang=${lang}`).catch(() => undefined)} />
+      </View>
       {SHOW_PROTOTYPES ? (
         <Button variant="link" title={lang === 'ar' ? 'النماذج التجريبية (الخطوة 2)' : 'Step 2 prototypes'} onPress={() => router.push('/proto' as never)} />
       ) : null}

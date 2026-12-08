@@ -88,8 +88,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   privacy_terms: {
     ar: 'سياسة الخصوصية وشروط الاستخدام',
     en: 'Privacy policy and terms of use',
-    howAr: 'يطلبها متجر Google Play وApple. يكتب Claude المسودة؛ يراجعها محامٍ، ثم تُنشر على موقع وصّلي.',
-    howEn: 'Google Play and Apple require them. Claude drafts them; a lawyer reviews them; then they go on the Wasly website.',
+    howAr: 'يطلبها متجر Google Play وApple. المسودات منشورة على موقع التتبع: ‎/privacy و‎/terms و‎/delete-account، وعليها علامة «مسودة». أعطها لمحامٍ، خاصة ما بين قوسين [ ]: سقف التعويض، ومدة حفظ السجلات، ومهلة الحذف، والمحكمة المختصة. أرسل لي التعديلات وأزيل علامة المسودة.',
+    howEn: 'Google Play and Apple require them. The drafts are live on the tracking site at /privacy, /terms and /delete-account, marked “Draft”. Give them to a lawyer, especially the parts in [ ]: the compensation cap, how long records are kept, the deletion deadline, and the courts. Send me the changes and I’ll remove the draft mark.',
   },
   name_legal: {
     ar: 'الاسم والسجل التجاري',

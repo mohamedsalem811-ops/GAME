@@ -106,6 +106,8 @@ export class PeopleService {
       last30: await this.stats(and(eq(orders.sellerId, id), sql`${orders.createdAt} >= ${new Date(Date.now() - 30 * DAY)}`)!),
       balance: withMoney ? await this.finance.sellerBalances(id) : null,
       recent: recent.map((o) => this.recentRow(o, o.quote?.delivery ?? 0)),
+      deletionRequestedAt: user.deletionRequestedAt?.toISOString() ?? null,
+      deletedAt: user.deletedAt?.toISOString() ?? null,
     };
   }
 

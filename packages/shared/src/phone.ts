@@ -23,6 +23,8 @@ export function normalizeLibyanPhone(input: string): string | null {
 }
 
 export function formatLibyanPhone(e164: string): string {
+  // A deleted account keeps no phone number.
+  if (!e164.startsWith('+218')) return '—';
   const national = e164.replace(/^\+218/, '0');
   return `${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
 }

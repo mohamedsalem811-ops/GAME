@@ -7,6 +7,7 @@ import { backendFetch, currentUser } from '@/lib/session';
 import { makeL } from '@/lib/text';
 import { DriverPerformanceView } from '@/components/people/driver-performance';
 import { MONEY_ROLES } from '@/lib/money';
+import { DeletionNotice } from '@/components/people/deletion-notice';
 import '../../studio.css';
 
 export default async function DriverPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,8 +25,16 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
   return (
     <div className="studio">
       <p><Link href={`/drivers?status=${driver.status}`}>{L('→ السائقون', '← Drivers')}</Link></p>
-      <DriverRegistration lang={lang} initial={driver} canEdit={me.role === 'super_admin' || me.role === 'admin'} />
+      {(driver.deletionRequestedAt || driver.deletedAt) && <DeletionNotice lang={lang} userId={driver.id} requestedAt={driver.deletionRequestedAt} deletedAt={driver.deletedAt} canDelete={false} />}
+      <DriverRegistration lang={lang} initial={driver} canEdit={(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt} />
       {perf && <DriverPerformanceView lang={lang} driverId={id} p={perf} canSeeMoney={MONEY_ROLES.includes(me.role)} />}
+      {(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt && driver.registeredAt && (
+        <section className="card">
+          <h2>{L('حذف الحساب', 'Delete account')}</h2>
+          <p className="muted">{L('عند طلب السائق، أو عند انتهاء عمله. يُرفض ما دام معه طلب أو رصيد لم يُصفَّ.', 'When the driver asks, or when they stop working with us. Refused while they hold an order or an unsettled balance.')}</p>
+          <DeletionNotice lang={lang} userId={driver.id} requestedAt={null} deletedAt={null} canDelete />
+        </section>
+      )}
     </div>
   );
 }

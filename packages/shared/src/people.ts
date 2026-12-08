@@ -59,6 +59,10 @@ export interface SellerDetail extends Omit<SellerRow, 'orders' | 'orders30' | 'l
   /** Only for staff who handle money. */
   balance: { cash: Dirhams; bank: Dirhams } | null;
   recent: RecentOrder[];
+  /** Asked from the app to have the account deleted. */
+  deletionRequestedAt: string | null;
+  /** Personal details erased. */
+  deletedAt: string | null;
 }
 
 export interface DriverPerformance {

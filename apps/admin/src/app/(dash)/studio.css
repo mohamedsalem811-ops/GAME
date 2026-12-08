@@ -75,7 +75,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .status.problem { background: var(--danger-soft); color: var(--danger); }
 .status.info { background: var(--surface-muted); color: var(--muted); }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.settings-grid label { display: grid; gap: 6px; font-weight: 600; }
+.settings-grid label { display: grid; gap: 6px; align-content: start; font-weight: 600; }
 .settings-grid .hint { font-weight: 400; color: var(--muted); font-size: 13px; }
 .input-unit { display: flex; align-items: center; gap: 8px; }
 .input-unit input { direction: ltr; }

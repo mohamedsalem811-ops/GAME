@@ -73,6 +73,10 @@ export const users = pgTable('users', {
   name: text('name'),
   role: roleEnum('role').notNull(),
   status: userStatusEnum('status').notNull().default('active'),
+  /** The person asked, from the app, for their account to be deleted. */
+  deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
+  /** Personal details erased; money and order records kept without them. */
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
   ...timestamps,
 });
 
