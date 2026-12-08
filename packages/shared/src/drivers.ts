@@ -46,6 +46,8 @@ export function missingForActivation(d: {
   nationalId: string | null;
   licenceNumber: string | null;
   documents: { kind: PhotoKind }[];
+  /** Signed the current version of the contract. */
+  contractSigned?: boolean;
 }): string[] {
   const missing: string[] = [];
   if (!d.name) missing.push('name');
@@ -54,6 +56,7 @@ export function missingForActivation(d: {
   if (!d.nationalId) missing.push('nationalId');
   if (!d.licenceNumber) missing.push('licenceNumber');
   for (const doc of DRIVER_DOCUMENTS) if (!d.documents.some((x) => x.kind === doc)) missing.push(doc);
+  if (!d.contractSigned) missing.push('contract');
   return missing;
 }
 
@@ -74,6 +77,8 @@ export interface DriverView {
   createdAt: string;
   documents: PhotoView[];
   missing: string[];
+  /** The contract: the version signed (if any), and the version in force now. */
+  contract: { signedVersion: number | null; signedAt: string | null; currentVersion: number };
   /** Orders given back before pickup. */
   releases: number;
   delivered: number;

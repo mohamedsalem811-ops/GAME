@@ -108,7 +108,7 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     await http().post(`/api/admin/drivers/${driverId}/documents`).set('Authorization', admin).field('kind', 'parcel').attach('photo', photo, 'd.jpg').expect(400);
     await http().post(`/api/admin/drivers/${driverId}/documents`).set('Authorization', support).field('kind', 'licence').attach('photo', photo, 'd.jpg').expect(403);
     const almost = await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(422);
-    expect(almost.body.missing).toEqual([DRIVER_DOCUMENTS[DRIVER_DOCUMENTS.length - 1]]);
+    expect(almost.body.missing).toEqual([DRIVER_DOCUMENTS[DRIVER_DOCUMENTS.length - 1], 'contract']);
 
     await http()
       .post(`/api/admin/drivers/${driverId}/documents`)
@@ -116,12 +116,50 @@ describeDb('drivers: joining and office registration (e2e)', () => {
       .field('kind', DRIVER_DOCUMENTS[DRIVER_DOCUMENTS.length - 1])
       .attach('photo', photo, 'd.jpg')
       .expect(201);
+    expect((await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(422)).body.missing).toEqual(['contract']);
+
+    // The contract: version 1 is the built-in draft; each change by the super admin is a new version.
+    const draft = (await http().get('/api/admin/settings/contract').set('Authorization', support).expect(200)).body;
+    expect(draft).toMatchObject({ version: 1 });
+    expect(draft.textAr).toContain('عقد تقديم خدمات توصيل');
+    await http().put('/api/admin/settings/contract').set('Authorization', support).send({ textAr: draft.textAr + '\nبند إضافي.' }).expect(403);
+    const v2 = (await http().put('/api/admin/settings/contract').set('Authorization', admin).send({ textAr: draft.textAr + '\nبند إضافي.' }).expect(200)).body;
+    expect(v2.version).toBe(2);
+
+    // A signature drawn on a see-through canvas.
+    const ink = (await sharp({ create: { width: 400, height: 150, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: Buffer.from('<svg width="400" height="150"><path d="M20 100 C80 20 140 140 380 40" stroke="#12160F" stroke-width="5" fill="none"/></svg>'), top: 0, left: 0 }])
+      .png()
+      .toBuffer()).toString('base64');
+    const blank = (await sharp({ create: { width: 400, height: 150, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()).toString('base64');
+    const sign = (version: number, b64: string) =>
+      http().post(`/api/admin/drivers/${driverId}/contract`).set('Authorization', admin).send({ version, signature: `data:image/png;base64,${b64}`, agreed: true });
+    expect((await sign(2, blank).expect(422)).body.error).toBe('invalid_photo');
+    expect((await sign(1, ink).expect(409)).body.error).toBe('contract_changed');
+    await http().post(`/api/admin/drivers/${driverId}/contract`).set('Authorization', admin).send({ version: 2, signature: `data:image/png;base64,${ink}` }).expect(400);
+    const signed = (await sign(2, ink).expect(200)).body;
+    expect(signed.contract).toMatchObject({ signedVersion: 2, currentVersion: 2 });
+    expect(signed.missing).toEqual([]);
+
     const active = await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(200);
     expect(active.body).toMatchObject({ status: 'active', missing: [] });
     expect(active.body.registeredAt).toBeTruthy();
     expect(active.body.documents).toHaveLength(DRIVER_DOCUMENTS.length);
 
     // Registered drivers no longer edit their request from the app.
+    // The driver reads what they signed, as it was signed, even after the contract changes.
+    await http().put('/api/admin/settings/contract').set('Authorization', admin).send({ textAr: draft.textAr + '\nنسخة ثالثة.' }).expect(200);
+    const mine = (await http().get('/api/driver/contract').set('Authorization', driver).expect(200)).body;
+    expect(mine).toMatchObject({ version: 2 });
+    expect(mine.textAr).toContain('بند إضافي.');
+    expect(mine.textAr).not.toContain('نسخة ثالثة.');
+    const img = await http().get(mine.signatureUrl.replace(/^https?:\/\/[^/]+/, '')).buffer(true).expect(200);
+    const corner = await sharp(img.body as Buffer).extract({ left: 0, top: 0, width: 4, height: 4 }).raw().toBuffer();
+    expect(corner[0]).toBeGreaterThan(240); // white, not black
+    const after = (await http().get(`/api/admin/drivers/${driverId}`).set('Authorization', admin).expect(200)).body;
+    expect(after.contract).toMatchObject({ signedVersion: 2, currentVersion: 3 });
+    expect(after.documents.map((p: { kind: string }) => p.kind)).not.toContain('signature');
+
     const late = await http().put('/api/driver/join').set('Authorization', driver).send({ name: 'Ali S', vehicleType: 'car' }).expect(409);
     expect(late.body.error).toBe('already_registered');
   });
@@ -134,6 +172,13 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     const again = await login('0937777777', 'driver');
     expect(again.body.user.status).toBe('suspended');
     await http().post('/api/photos').set('Authorization', driver).field('kind', 'pickup').attach('photo', photo, 'p.jpg').expect(403);
+    // The contract changed since they signed: they sign the new version when they come back to the office.
+    expect((await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(422)).body.missing).toEqual(['contract']);
+    const ink = (await sharp({ create: { width: 200, height: 80, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: Buffer.from('<svg width="200" height="80"><path d="M10 60 L190 20" stroke="#000" stroke-width="4"/></svg>'), top: 0, left: 0 }])
+      .png()
+      .toBuffer()).toString('base64');
+    await http().post(`/api/admin/drivers/${driverId}/contract`).set('Authorization', admin).send({ version: 3, signature: `data:image/png;base64,${ink}`, agreed: true }).expect(200);
     const back = await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(200);
     expect(back.body).toMatchObject({ status: 'active', suspendedReason: null });
   });

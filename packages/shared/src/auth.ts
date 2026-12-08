@@ -77,5 +77,6 @@ export const API_ERRORS = [
   'wrong_code',
   'cash_not_confirmed',
   'fail_locked',
+  'contract_changed',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

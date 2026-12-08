@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patc
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import {
+  contractTextSchema,
+  signContractSchema,
   DRIVER_DOCUMENTS,
   driverDetailsSchema,
   driverJoinSchema,
@@ -31,6 +33,12 @@ export class DriverController {
   @Put('join')
   join(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(driverJoinSchema)) body: z.output<typeof driverJoinSchema>) {
     return this.drivers.join(me.sub, body);
+  }
+
+  /** The contract this driver signed at the office, to read again in the app. */
+  @Get('contract')
+  contract(@CurrentUser() me: AccessPayload) {
+    return this.drivers.signedContract(me.sub);
   }
 }
 
@@ -98,6 +106,36 @@ export class AdminDriversController {
     @Body(new ZodPipe(driverSuspendSchema)) body: z.output<typeof driverSuspendSchema>,
   ) {
     return this.drivers.suspend(me.sub, id, body.reason);
+  }
+
+  /** The driver signs on the office screen, with staff present. */
+  @Post('drivers/:id/contract')
+  @HttpCode(200)
+  @Roles('super_admin', 'admin')
+  sign(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(signContractSchema)) body: z.output<typeof signContractSchema>,
+  ) {
+    return this.drivers.signContract(me.sub, id, body);
+  }
+
+  @Get('drivers/:id/contract')
+  @Roles('super_admin', 'admin')
+  signed(@Param('id', ParseUUIDPipe) id: string) {
+    return this.drivers.signedContract(id);
+  }
+
+  @Get('settings/contract')
+  @Roles(...STAFF_ROLES)
+  contractText() {
+    return this.drivers.contract();
+  }
+
+  @Put('settings/contract')
+  @Roles('super_admin')
+  updateContract(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(contractTextSchema)) body: z.output<typeof contractTextSchema>) {
+    return this.drivers.updateContract(me.sub, body);
   }
 
   @Get('settings/office')

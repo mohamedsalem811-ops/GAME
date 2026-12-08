@@ -324,3 +324,19 @@ export const pushTokens = pgTable(
   },
   (t) => [index('push_tokens_user_idx').on(t.userId)],
 );
+
+/** Contracts drivers signed at the office, with the exact text of the day. */
+export const driverContracts = pgTable(
+  'driver_contracts',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    driverId: uuid('driver_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    textAr: text('text_ar').notNull(),
+    textEn: text('text_en').notNull().default(''),
+    signaturePhotoId: uuid('signature_photo_id').notNull().references(() => photos.id),
+    witnessedBy: uuid('witnessed_by').references(() => users.id),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('driver_contracts_driver_idx').on(t.driverId, t.signedAt)],
+);

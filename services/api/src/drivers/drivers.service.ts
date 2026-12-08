@@ -2,6 +2,11 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  ContractSettings,
+  contractTextSchema,
+  DEFAULT_CONTRACT_AR,
+  signContractSchema,
+  SignedContractView,
   DEFAULT_OFFICE,
   DriverDocument,
   driverDetailsSchema,
@@ -13,11 +18,12 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, orders, users } from '../db/schema';
+import { appSettings, auditLog, driverContracts, driverProfiles, orders, photos, users } from '../db/schema';
 import { releaseCounts } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 
 export const OFFICE_KEY = 'office';
+export const CONTRACT_KEY = 'driver_contract';
 type DriverStatus = 'pending' | 'active' | 'suspended';
 
 @Injectable()
@@ -44,6 +50,94 @@ export class DriversService {
       await tx.insert(auditLog).values({ actorId, action: 'settings.office', data: value });
     });
     return value;
+  }
+
+  /* ---- The driver contract ---- */
+
+  async contract(): Promise<ContractSettings> {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, CONTRACT_KEY) });
+    const v = row?.value as Partial<ContractSettings> | undefined;
+    // Version 1 is the built-in draft until the super admin saves their own.
+    return {
+      version: v?.version ?? 1,
+      textAr: v?.textAr ?? DEFAULT_CONTRACT_AR,
+      textEn: v?.textEn ?? '',
+      updatedAt: row?.updatedAt?.toISOString() ?? null,
+    };
+  }
+
+  /** Each change is a new version; drivers registered later sign the new one. */
+  async updateContract(actorId: string, input: z.output<typeof contractTextSchema>): Promise<ContractSettings> {
+    const current = await this.contract();
+    const same = current.textAr === input.textAr && current.textEn === (input.textEn ?? '');
+    if (same) return current;
+    const value = { version: current.version + 1, textAr: input.textAr, textEn: input.textEn ?? '' };
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(appSettings)
+        .values({ key: CONTRACT_KEY, value, updatedBy: actorId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
+      await tx.insert(auditLog).values({ actorId, action: 'settings.contract', data: { version: value.version } });
+    });
+    return this.contract();
+  }
+
+  /**
+   * The driver signs on the office screen. The text is copied as it is now, so a later
+   * change to the contract never changes what this driver signed.
+   */
+  async signContract(actorId: string, driverId: string, input: z.output<typeof signContractSchema>) {
+    await this.row(driverId);
+    const current = await this.contract();
+    // The contract changed while the page was open: show the new text first.
+    if (input.version !== current.version) throw new ApiError('contract_changed', HttpStatus.CONFLICT);
+    const png = Buffer.from(input.signature.slice(input.signature.indexOf(',') + 1), 'base64');
+    let flat: Buffer;
+    try {
+      const { default: sharp } = await import('sharp');
+      // Drawn on a see-through canvas: put it on white, or it turns black as a JPEG.
+      flat = await sharp(png, { failOn: 'error', limitInputPixels: 10_000_000 }).flatten({ background: '#ffffff' }).png().toBuffer();
+      const stats = await sharp(png).stats();
+      // An empty canvas has no ink at all.
+      if (stats.channels.length < 4 || stats.channels[3].max === 0) throw new Error('empty');
+    } catch {
+      throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    const photo = await this.photos.upload(actorId, 'signature', flat, driverId);
+    await this.db.transaction(async (tx) => {
+      await tx.insert(driverContracts).values({
+        driverId,
+        version: current.version,
+        textAr: current.textAr,
+        textEn: current.textEn,
+        signaturePhotoId: photo.id,
+        witnessedBy: actorId,
+      });
+      await tx.insert(auditLog).values({ actorId, action: 'driver.contract', targetId: driverId, data: { version: current.version } });
+    });
+    return this.get(driverId);
+  }
+
+  /** The last contract this driver signed, as it was signed. */
+  async signedContract(driverId: string): Promise<SignedContractView | null> {
+    const [c] = await this.db
+      .select({ c: driverContracts, photo: photos, witness: users.name, witnessPhone: users.phone })
+      .from(driverContracts)
+      .innerJoin(photos, eq(photos.id, driverContracts.signaturePhotoId))
+      .leftJoin(users, eq(users.id, driverContracts.witnessedBy))
+      .where(eq(driverContracts.driverId, driverId))
+      .orderBy(desc(driverContracts.signedAt))
+      .limit(1);
+    if (!c) return null;
+    return {
+      version: c.c.version,
+      textAr: c.c.textAr,
+      textEn: c.c.textEn,
+      signedAt: c.c.signedAt.toISOString(),
+      signatureUrl: this.photos.view(c.photo).url,
+      // Staff without a name on file are shown by phone number.
+      witnessedBy: c.witness ?? c.witnessPhone ?? null,
+    };
   }
 
   /* ---- The driver's own view ---- */
@@ -104,7 +198,14 @@ export class DriversService {
 
   async get(id: string): Promise<DriverView> {
     const d = await this.row(id);
-    const documents = await this.photos.forDriver(id);
+    const documents = (await this.photos.forDriver(id)).filter((p) => p.kind !== 'signature');
+    const [signed] = await this.db
+      .select({ version: driverContracts.version, signedAt: driverContracts.signedAt })
+      .from(driverContracts)
+      .where(eq(driverContracts.driverId, id))
+      .orderBy(desc(driverContracts.signedAt))
+      .limit(1);
+    const currentVersion = (await this.contract()).version;
     return {
       id: d.id,
       phone: d.phone,
@@ -121,7 +222,8 @@ export class DriversService {
       suspendedReason: d.suspendedReason,
       createdAt: d.createdAt.toISOString(),
       documents,
-      missing: missingForActivation({ ...d, documents }),
+      missing: missingForActivation({ ...d, documents, contractSigned: signed?.version === currentVersion }),
+      contract: { signedVersion: signed?.version ?? null, signedAt: signed?.signedAt.toISOString() ?? null, currentVersion },
       releases: (await releaseCounts(this.db, [id])).get(id) ?? 0,
       delivered: await this.deliveredCount(id),
     };

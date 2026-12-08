@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { DRIVER_DOCUMENTS, DriverDocument, DriverView, errorMessage, formatLibyanPhone, Language, MAX_PHOTO_BYTES, VEHICLE_TYPES } from '@wasly/shared';
 import { api, makeL, VEHICLE_LABEL } from '@/lib/text';
+import { ContractSign } from './contract-sign';
 
 type Detail = 'name' | 'plate' | 'vehicleModel' | 'nationalId' | 'licenceNumber';
 
@@ -29,6 +30,7 @@ const MISSING: Record<string, [string, string]> = {
   plate: ['رقم اللوحة', 'plate'],
   nationalId: ['الرقم الوطني', 'national ID'],
   licenceNumber: ['رقم الرخصة', 'licence number'],
+  contract: ['توقيع العقد', 'signed contract'],
   ...Object.fromEntries(Object.entries(DOCS).map(([k, v]) => [k, [v[0], v[1].toLowerCase()]])),
 };
 
@@ -181,12 +183,14 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
         </div>
       </section>
 
+      <ContractSign lang={lang} driver={d} canEdit={canEdit} onSigned={(next) => changed(next, L('حُفظ التوقيع.', 'Signature saved.'))} />
+
       <section className="card">
-        <h2>{L('3. التفعيل', '3. Activate')}</h2>
+        <h2>{L('4. التفعيل', '4. Activate')}</h2>
         {d.status === 'active' ? (
           <p>{L('الحساب مفعّل والسائق يستطيع العمل.', 'The account is active and the driver can work.')}</p>
         ) : ready ? (
-          <p>{L('كل شيء جاهز. وقّع العقد مع السائق، ثم فعّل الحساب.', 'Everything is in. Sign the contract with the driver, then activate the account.')}</p>
+          <p>{L('كل شيء جاهز، والعقد موقّع. فعّل الحساب.', 'Everything is in and the contract is signed. Activate the account.')}</p>
         ) : (
           <p className="muted">
             {L('ينقص قبل التفعيل: ', 'Still missing before activation: ')}

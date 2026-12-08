@@ -1,3 +1,4 @@
+import { ContractForm } from '@/components/contract-form';
 import { DispatchForm } from '@/components/dispatch-form';
 import { OfficeForm } from '@/components/office-form';
 import { SettingsForm } from '@/components/settings-form';
@@ -14,6 +15,7 @@ export default async function SettingsPage() {
       <SettingsForm lang={lang} canEdit={canEdit} />
       <DispatchForm lang={lang} canEdit={canEdit} />
       <OfficeForm lang={lang} canEdit={canEdit} />
+      <ContractForm lang={lang} canEdit={canEdit} />
     </div>
   );
 }

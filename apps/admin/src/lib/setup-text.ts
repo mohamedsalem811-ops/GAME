@@ -9,6 +9,13 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howEn: 'Enter the address, opening hours, phone and map link. New drivers see them in the app.',
     href: '/settings',
   },
+  contract: {
+    ar: 'مراجعة عقد السائق قانونياً',
+    en: 'Legal review of the driver contract',
+    howAr: 'نص العقد الحالي مسودة كتبناها. اعرضه على محامٍ ليبي، ثم الصق النص المعتمد في الإعدادات (عقد السائق) واحفظه. بعدها علّم هذه الخطوة منتهية.',
+    howEn: 'The current text is a draft we wrote. Have a Libyan lawyer review it, paste the approved text in Settings (Driver contract) and save. Then mark this step done.',
+    href: '/settings',
+  },
   zones_prices: {
     ar: 'اعتماد مناطق طرابلس والأسعار',
     en: 'Approve the Tripoli zones and prices',

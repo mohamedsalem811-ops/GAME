@@ -89,7 +89,7 @@ export type QuoteRequest = z.input<typeof quoteRequestSchema>;
  * Photos on an order (the seller's parcel photos; the driver's at pickup, delivery
  * and failed attempts), and a driver's documents, taken by staff at the office.
  */
-export const PHOTO_KINDS = ['parcel', 'pickup', 'delivery', 'attempt', 'return', 'id_card', 'licence', 'vehicle', 'vehicle_papers', 'driver_face'] as const;
+export const PHOTO_KINDS = ['parcel', 'pickup', 'delivery', 'attempt', 'return', 'id_card', 'licence', 'vehicle', 'vehicle_papers', 'driver_face', 'signature'] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 export const MAX_PARCEL_PHOTOS = 3;
 /** Largest upload the API accepts; the apps shrink photos well below this first. */

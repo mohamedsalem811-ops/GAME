@@ -11,3 +11,4 @@ export * from './orders';
 export * from './drivers';
 export * from './setup';
 export * from './dispatch';
+export * from './contract';
