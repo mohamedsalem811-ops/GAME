@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation';
 import { ChatMessage, ChatView, formatLibyanPhone, formatLyd } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { AdminOrder, EVENT_LABEL, FAIL_REASON_LABEL, PAYMENT_LABEL, PHOTO_KIND_LABEL, SIZE_LABEL, STATUS } from '@/lib/orders';
-import { backendFetch } from '@/lib/session';
+import { backendFetch, currentUser } from '@/lib/session';
+import { OrderMoney } from '@/components/money/order-money';
+import { MONEY_ROLES } from '@/lib/money';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../../studio.css';
 
@@ -17,6 +19,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const res = await backendFetch(`/admin/orders/${id}`);
   if (!res.ok) notFound();
   const o: AdminOrder = await res.json();
+  const me = (await currentUser())!;
   const chats: ChatView[] = await backendFetch(`/admin/orders/${id}/chat`).then((r) => (r.ok ? r.json() : []), () => []);
   const ROLE: Record<ChatMessage['from'], [string, string]> = { seller: ['التاجر', 'Seller'], driver: ['السائق', 'Driver'], recipient: ['المستلم', 'Recipient'], staff: ['وصّلي', 'Wasly'] };
   const when = (at: string) => new Date(at).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
@@ -118,6 +121,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
           {o.cancelledAt && <p className="muted">{L('أُلغي', 'Cancelled')}{o.cancelReason ? `: ${o.cancelReason}` : ''} · {L('رسوم الإلغاء', 'fee')} {formatLyd(o.cancellationFee)}</p>}
         </section>
+        <OrderMoney lang={lang} orderId={o.id} status={o.status} canAct={MONEY_ROLES.includes(me.role)} />
         {o.events && o.events.length > 0 && (
           <section className="card">
             <h2>{L('ما حدث', 'Timeline')}</h2>

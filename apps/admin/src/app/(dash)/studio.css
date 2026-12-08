@@ -112,3 +112,29 @@ a.button-link { padding: 10px 16px; border-radius: var(--radius); background: va
   .contract-print { max-width: none; }
   .contract-print { box-shadow: none; border: 0; }
 }
+.days { border: 0; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.days legend { font-weight: 600; margin-block-end: 8px; padding: 0; }
+.day { background: var(--surface-muted); color: var(--text); border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+.day.on { background: var(--brand); color: #fff; }
+.studio h3.sub { margin: 24px 0 4px; font-size: 16px; }
+.studio .hint { color: var(--muted); font-size: 13px; }
+.money-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-block-end: 12px; }
+.tile { padding: 16px; }
+.money-tiles > div.tile { background: var(--surface-muted); border-radius: var(--radius); }
+.tile h2, .tile h3 { font-size: 14px; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+.big { font-size: 26px; font-weight: 800; margin: 0; font-variant-numeric: tabular-nums; }
+.big small { font-size: 13px; color: var(--muted); font-weight: 600; }
+.studio td.num, .studio th.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.studio tr.faded td { color: var(--muted); }
+.inline-action { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.inline-action label { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.inline-action input { width: 160px; padding: 8px 10px; }
+.inline-action .error { flex-basis: 100%; margin: 0; }
+a.button { display: inline-block; padding: 10px 16px; background: var(--accent); color: var(--night); font-weight: 600; border-radius: var(--radius); }
+.desk-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.desk-find input { width: 220px; }
+.scanner { display: grid; gap: 10px; justify-items: start; }
+.scanner video { width: 100%; max-width: 480px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--night); }
+.receipt { border-color: var(--success); background: var(--success-soft); }
+.receipt h2 { margin-block-end: 8px; }
+.inline-action select { width: auto; padding: 8px 10px; }

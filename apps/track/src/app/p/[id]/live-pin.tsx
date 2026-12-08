@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, VOICE_MAX_SECONDS } from '@wasly/shared';
+import { errorMessage, formatLyd, VOICE_MAX_SECONDS, type TransferInfo } from '@wasly/shared';
 import { VoiceRecorder } from '@/components/voice-recorder';
+import { TransferCard } from '@/components/transfer-card';
 import { GrowthFooter, ShopHeader } from '@/components/brand';
 import type { LocateInfo } from '@/lib/api';
 
@@ -19,7 +20,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [voiceSent, setVoiceSent] = useState<number | null>(null);
-  const [done, setDone] = useState<{ toPay: number } | null>(info.shared && info.toPay !== null ? { toPay: info.toPay } : null);
+  const [done, setDone] = useState<{ toPay: number; transfer: TransferInfo | null } | null>(info.shared && info.toPay !== null ? { toPay: info.toPay, transfer: info.transfer } : null);
   const [moveAgain, setMoveAgain] = useState(false);
   const shop = info.shopName ?? 'المتجر';
 
@@ -55,7 +56,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'unknown');
-      setDone({ toPay: data.toPay });
+      setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
       setMoveAgain(false);
     } catch (e) {
       setError((e as Error).message);
@@ -86,7 +87,9 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             نبحث الآن عن سائق يوصل طلبك ({info.code}) من {shop}.
           </p>
         </section>
-        {info.paymentMethod !== 'prepaid' || done.toPay > 0 ? (
+        {done.transfer ? (
+          <TransferCard transfer={done.transfer} />
+        ) : info.paymentMethod !== 'prepaid' || done.toPay > 0 ? (
           <section className="card">
             <span className="small muted">{info.paymentMethod === 'transfer' ? 'المبلغ المطلوب' : 'جهّز للسائق نقدًا'}</span>
             <span className="money" dir="rtl">

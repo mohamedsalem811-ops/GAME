@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   addressSchema,
@@ -8,6 +8,7 @@ import {
   quoteRequestSchema,
   sellerProfileSchema,
   chatQuerySchema,
+  payoutAccountSchema,
   sendMessageSchema,
 } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
@@ -18,6 +19,7 @@ import { TrackingService } from './tracking.service';
 import { ChatService } from './chat.service';
 import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 import { OrdersService } from './orders.service';
+import { FinanceService } from '../money/finance.service';
 
 export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -38,7 +40,19 @@ export class SellerController {
     private readonly pricing: PricingService,
     private readonly tracking: TrackingService,
     private readonly chat: ChatService,
+    private readonly finance: FinanceService,
   ) {}
+
+  /** The seller's balance, statement and next payout. */
+  @Get('money')
+  money(@CurrentUser() me: AccessPayload) {
+    return this.finance.sellerMoney(me.sub);
+  }
+
+  @Put('payout-account')
+  payoutAccount(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(payoutAccountSchema)) body: z.output<typeof payoutAccountSchema>) {
+    return this.finance.setPayoutAccount(me.sub, body);
+  }
 
   @Get('profile')
   profile(@CurrentUser() me: AccessPayload) {

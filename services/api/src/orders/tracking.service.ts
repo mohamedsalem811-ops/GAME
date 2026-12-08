@@ -22,6 +22,7 @@ import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles, users } from '../db/schema';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { ChatService } from './chat.service';
+import { FinanceService } from '../money/finance.service';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
 const ACTIVE: OrderRow['status'][] = ['assigned', 'picked_up'];
@@ -47,6 +48,7 @@ export class TrackingService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly chat: ChatService,
+    private readonly finance: FinanceService,
   ) {}
 
   link(token: string) {
@@ -70,7 +72,8 @@ export class TrackingService {
       status: o.status,
       recipientFirstName: o.recipientName.split(/\s+/)[0],
       pinToken: o.status === 'awaiting_location' ? o.locationToken : null,
-      toPay: o.paymentMethod === 'cash' && o.quote && o.quote.recipientPays > 0 ? o.quote.recipientPays : null,
+      toPay: o.paymentMethod !== 'transfer' && o.quote && o.quote.recipientPays > 0 ? o.quote.recipientPays : null,
+      transfer: await this.finance.transferInfo(o),
       paymentMethod: o.paymentMethod,
       deliveryCode: active ? o.deliveryCode : null,
       driver: driver

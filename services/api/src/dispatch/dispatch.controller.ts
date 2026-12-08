@@ -21,6 +21,7 @@ import { ZodPipe } from '../common/zod-pipe';
 import { DispatchService } from './dispatch.service';
 import { JobService } from './job.service';
 import { ChatService } from '../orders/chat.service';
+import { FinanceService } from '../money/finance.service';
 import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 
 const threadPipe = new ZodPipe(z.enum(CHAT_THREADS));
@@ -34,6 +35,7 @@ export class DriverWorkController {
     private readonly dispatch: DispatchService,
     private readonly job: JobService,
     private readonly chat: ChatService,
+    private readonly finance: FinanceService,
   ) {}
 
   /** The driver's conversations on an order they have (or delivered). */
@@ -72,8 +74,19 @@ export class DriverWorkController {
 
   @Get('work')
   async work(@CurrentUser() me: AccessPayload) {
-    const [state, offer, job] = await Promise.all([this.dispatch.state(me.sub), this.dispatch.currentOffer(me.sub), this.dispatch.currentJob(me.sub)]);
-    return { ...state, offer, job };
+    const [state, offer, job, money] = await Promise.all([
+      this.dispatch.state(me.sub),
+      this.dispatch.currentOffer(me.sub),
+      this.dispatch.currentJob(me.sub),
+      this.finance.driverBrief(me.sub),
+    ]);
+    return { ...state, offer, job, money };
+  }
+
+  /** Cash held, earnings, the deadline to settle, and the QR code for the cash desk. */
+  @Get('money')
+  money(@CurrentUser() me: AccessPayload) {
+    return this.finance.driverMoney(me.sub);
   }
 
   @Put('online')

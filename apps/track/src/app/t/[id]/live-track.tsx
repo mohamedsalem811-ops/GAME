@@ -6,6 +6,7 @@ import 'leaflet/dist/leaflet.css';
 import { errorMessage, formatLyd, TrackStage, TrackView } from '@wasly/shared';
 import { GrowthFooter, RoadLine, ShopHeader } from '@/components/brand';
 import { ChatPanel } from './chat-panel';
+import { TransferCard } from '@/components/transfer-card';
 
 const POLL_MS = 5000;
 const MOVING: TrackStage[] = ['finding_driver', 'to_pickup', 'on_the_way', 'arrived'];
@@ -71,6 +72,8 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
           <p className="small muted" style={{ margin: 0 }}>قل هذا الرمز للسائق عندما تستلم الطرد فقط، ولا تعطه لأحد قبل ذلك.</p>
         </section>
       )}
+
+      {t.transfer && t.stage !== 'cancelled' && t.stage !== 'delivered' && t.stage !== 'not_delivered' && <TransferCard transfer={t.transfer} live />}
 
       {t.toPay !== null && moving && (
         <section className="card">

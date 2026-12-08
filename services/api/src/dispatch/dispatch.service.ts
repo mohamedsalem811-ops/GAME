@@ -20,6 +20,7 @@ import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
+import { readFinanceSettings } from '../money/finance-settings';
 
 export const DISPATCH_KEY = 'dispatch';
 const TICK_MS = 3000;
@@ -247,6 +248,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       recipient: { name: order.recipientName, phone: order.recipientPhone },
       earnings: order.quote?.driverShare ?? 0,
       cashToCollect: order.quote?.driverCollects ?? 0,
+      transfer:
+        order.paymentMethod === 'transfer' && order.quote
+          ? { amount: order.quote.recipientPays, confirmed: !!order.transferConfirmedAt, mustConfirm: (await readFinanceSettings(this.db)).transferBeforeDelivery }
+          : null,
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg, description: order.description },
       notes: order.notes,
       photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
@@ -325,6 +330,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const steps = Math.floor(elapsed / (s.offerSeconds * 1000));
     const radiusM = Math.min(s.startRadiusKm + s.radiusStepKm * steps, s.maxRadiusKm) * 1000;
 
+    // Drivers holding too much cash, or holding it too long, get no offers until they settle.
+    const money = await readFinanceSettings(this.db);
+    const lateSince = new Date(now.getTime() - money.settlementHours * 3600_000);
     const candidates = await this.db.execute<{ driver_id: string; dist: number }>(sql`
       select driver_id, dist from (
         select u.id as driver_id,
@@ -337,6 +345,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         join driver_profiles dp on dp.user_id = u.id
         where u.role = 'driver' and u.status = 'active' and dp.online
           and dp.vehicle_type = ${order.vehicle}
+          and dp.cash_owed <= ${money.driverCashLimit}
+          and not (dp.cash_owed > 0 and dp.cash_owed_since < ${lateSince})
           and dp.last_location_at > ${new Date(now.getTime() - LOCATION_FRESH_SECONDS * 1000)}
           and not exists (select 1 from orders j where j.driver_id = u.id and j.status in ('assigned', 'picked_up', 'failed'))
           -- Not offered this order since its search (re)started; one who gave it back, never again.

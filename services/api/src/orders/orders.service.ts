@@ -26,6 +26,7 @@ import { eventsFor, recordEvent } from './events';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
+import { FinanceService } from '../money/finance.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
@@ -90,6 +91,7 @@ export class OrdersService {
     private readonly pricing: PricingService,
     private readonly photos: PhotosService,
     private readonly push: PushService,
+    private readonly finance: FinanceService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -323,18 +325,23 @@ export class OrdersService {
     if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     const free = FREE_CANCEL_STATUSES.includes(row.status);
     if (!free && !PAID_CANCEL_STATUSES.includes(row.status)) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
-    const [updated] = await this.db
-      .update(orders)
-      .set({
-        status: 'cancelled',
-        cancelledAt: new Date(),
-        cancelReason: reason ?? null,
-        cancellationFee: free ? 0 : settings.cancellationFee,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(orders.id, id), eq(orders.status, row.status)))
-      .returning();
-    if (!updated) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
+    const updated = await this.db.transaction(async (tx) => {
+      const [u] = await tx
+        .update(orders)
+        .set({
+          status: 'cancelled',
+          cancelledAt: new Date(),
+          cancelReason: reason ?? null,
+          cancellationFee: free ? 0 : settings.cancellationFee,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(orders.id, id), eq(orders.status, row.status)))
+        .returning();
+      if (!u) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
+      // The fee is shared with the driver who had accepted and was on the way.
+      await this.finance.onCancelled(tx, row, u.cancellationFee, sellerId);
+      return u;
+    });
     await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.cancel', targetId: id, data: { fee: updated.cancellationFee } });
     await recordEvent(this.db, id, 'cancelled', sellerId, { fee: updated.cancellationFee, reason: reason ?? null });
     if (row.driverId) this.push.orderCancelled(row.driverId, row);
@@ -362,6 +369,7 @@ export class OrdersService {
       deliveryCode: ['assigned', 'picked_up'].includes(row.status) ? row.deliveryCode : null,
       /** Once the pin is in, the same recipient follows the order here. */
       trackToken: row.trackToken,
+      transfer: await this.finance.transferInfo(row),
     };
   }
 
@@ -394,7 +402,7 @@ export class OrdersService {
       .where(eq(orders.id, row.id))
       .returning();
     await recordEvent(this.db, row.id, 'located', null, { moved: !!row.locationSharedAt });
-    return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays };
+    return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }
 
   private async deliveryCodeFrom() {

@@ -21,6 +21,8 @@ import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.serv
 import { DispatchService } from './dispatch.service';
 import { PushService } from '../push/push.service';
 import { TrackingService } from '../orders/tracking.service';
+import { readFinanceSettings } from '../money/finance-settings';
+import { FinanceService } from '../money/finance.service';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Wrong codes allowed per order before the driver must call the office. */
@@ -40,6 +42,7 @@ export class JobService {
     private readonly dispatch: DispatchService,
     private readonly push: PushService,
     private readonly tracking: TrackingService,
+    private readonly finance: FinanceService,
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
@@ -80,6 +83,9 @@ export class JobService {
       throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
     }
     if (cash > 0 && !input.cashConfirmed) throw new ApiError('cash_not_confirmed', HttpStatus.UNPROCESSABLE_ENTITY);
+    if (job.paymentMethod === 'transfer' && !job.transferConfirmedAt && (await readFinanceSettings(this.db)).transferBeforeDelivery) {
+      throw new ApiError('transfer_not_confirmed', HttpStatus.CONFLICT);
+    }
     if (job.deliveryCode) {
       const triesKey = `job:code-tries:${job.id}`;
       const tries = Number((await this.kv.get(triesKey)) ?? 0);
@@ -91,12 +97,17 @@ export class JobService {
       }
     }
     const now = new Date();
+    const rules = await this.finance.rules();
     await this.step(
       job,
       driverId,
       { status: 'delivered', deliveredAt: now, arrivedDropAt: job.arrivedDropAt ?? now, cashCollected: cash },
       'delivered',
-      { photos: { kind: 'delivery', ids: input.photoIds }, data: cash ? { cash } : undefined },
+      {
+        photos: { kind: 'delivery', ids: input.photoIds },
+        data: cash ? { cash } : undefined,
+        after: (tx, o) => this.finance.onDelivered(tx, o, driverId, rules),
+      },
     );
     this.push.seller('delivered', job);
     return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, cashCollected: cash };
@@ -130,8 +141,10 @@ export class JobService {
   /** The parcel is back with the seller after a failed delivery. */
   async returned(driverId: string, input: z.output<typeof returnedSchema>) {
     const job = await this.job(driverId, ['failed']);
+    const rules = await this.finance.rules();
     await this.step(job, driverId, { status: 'returned', returnedAt: new Date() }, 'returned', {
       photos: { kind: 'return', ids: input.photoIds },
+      after: (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
     });
     this.push.seller('returned', job);
     return { status: 'returned' as OrderStatus };
@@ -187,7 +200,7 @@ export class JobService {
     driverId: string,
     set: Partial<typeof orders.$inferInsert>,
     event: Parameters<typeof recordEvent>[2],
-    extra: { photos?: { kind: PhotoKind; ids: string[] }; data?: Record<string, unknown> } = {},
+    extra: { photos?: { kind: PhotoKind; ids: string[] }; data?: Record<string, unknown>; after?: (tx: Tx, order: OrderRow) => Promise<void> } = {},
   ) {
     const now = new Date();
     await this.db.transaction(async (tx: Tx) => {
@@ -195,8 +208,10 @@ export class JobService {
         .update(orders)
         .set({ ...set, updatedAt: now })
         .where(and(eq(orders.id, job.id), eq(orders.driverId, driverId), eq(orders.status, job.status)))
-        .returning({ id: orders.id });
+        .returning();
       if (!moved) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+      // Money moves in the same transaction as the step, so a step never happens without its postings.
+      if (extra.after) await extra.after(tx, moved);
       if (extra.photos) {
         await this.photos.attach(tx, job.id, driverId, extra.photos.kind, extra.photos.ids, STEP_PHOTO_MAX_AGE_MINUTES);
       }

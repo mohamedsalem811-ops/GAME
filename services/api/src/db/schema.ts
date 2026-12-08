@@ -31,6 +31,8 @@ import {
   CHAT_KINDS,
   CHAT_ROLES,
   CHAT_THREADS,
+  LEDGER_ACCOUNTS,
+  LEDGER_KINDS,
 } from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
@@ -47,6 +49,8 @@ export const orderEventEnum = pgEnum('order_event', ORDER_EVENTS);
 export const chatThreadEnum = pgEnum('chat_thread', CHAT_THREADS);
 export const chatRoleEnum = pgEnum('chat_role', CHAT_ROLES);
 export const chatKindEnum = pgEnum('chat_kind', CHAT_KINDS);
+export const ledgerAccountEnum = pgEnum('ledger_account', LEDGER_ACCOUNTS);
+export const ledgerKindEnum = pgEnum('ledger_kind', LEDGER_KINDS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -69,6 +73,10 @@ export const sellerProfiles = pgTable('seller_profiles', {
   pageUrl: text('page_url'),
   /** A special delivery price for this seller, such as a launch discount. */
   deal: jsonb('deal').$type<SellerDeal>(),
+  /** Where bank payouts go. */
+  payoutBankName: text('payout_bank_name'),
+  payoutAccountName: text('payout_account_name'),
+  payoutAccountNumber: text('payout_account_number'),
   ...timestamps,
 });
 
@@ -93,6 +101,10 @@ export const driverProfiles = pgTable('driver_profiles', {
   lastLng: doublePrecision('last_lng'),
   lastAccuracy: real('last_accuracy'),
   lastLocationAt: timestamp('last_location_at', { withTimezone: true }),
+  /** Cash held for Wasly (dirhams), kept in step with the ledger; negative when Wasly owes the driver. */
+  cashOwed: integer('cash_owed').notNull().default(0),
+  /** Since when the driver has owed cash: the settlement deadline counts from here. */
+  cashOwedSince: timestamp('cash_owed_since', { withTimezone: true }),
   ...timestamps,
 });
 
@@ -242,6 +254,11 @@ export const orders = pgTable(
     ratingStars: integer('rating_stars'),
     ratingComment: text('rating_comment'),
     ratedAt: timestamp('rated_at', { withTimezone: true }),
+    /** Bank-transfer orders: finance confirms the money arrived, or refunds it. */
+    transferConfirmedAt: timestamp('transfer_confirmed_at', { withTimezone: true }),
+    transferConfirmedBy: uuid('transfer_confirmed_by').references(() => users.id),
+    transferRef: text('transfer_ref'),
+    transferRefundedAt: timestamp('transfer_refunded_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
@@ -390,3 +407,34 @@ export const chatReads = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orderId, t.thread, t.role] })],
 );
+
+/**
+ * The ledger: every movement of money is a transaction of entries that add up
+ * to zero. Balances are sums; nothing is ever edited or deleted, only corrected.
+ */
+export const ledgerEntries = pgTable(
+  'ledger_entries',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    txId: uuid('tx_id').notNull(),
+    kind: ledgerKindEnum('kind').notNull(),
+    account: ledgerAccountEnum('account').notNull(),
+    /** The driver or seller the account belongs to. */
+    partyId: uuid('party_id').references(() => users.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    amount: integer('amount').notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    /** A bank reference or receipt number. */
+    ref: text('ref'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('ledger_party_idx').on(t.account, t.partyId, t.createdAt),
+    index('ledger_order_idx').on(t.orderId),
+    index('ledger_tx_idx').on(t.txId),
+    // An order's fee or delivery is posted once, however often a step is retried.
+    uniqueIndex('ledger_order_once').on(t.orderId, t.kind, t.account).where(sql`${t.orderId} is not null and ${t.kind} <> 'adjustment'`),
+  ],
+);
+export type LedgerRow = typeof ledgerEntries.$inferSelect;

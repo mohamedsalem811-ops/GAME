@@ -103,6 +103,8 @@ export interface TrackView {
   /** Whether the recipient can message the driver now, and how many messages they haven't read. */
   chatOpen: boolean;
   chatUnread: number;
+  /** Paid by bank transfer: how much, to which account, and whether it arrived. */
+  transfer: import('./finance').TransferInfo | null;
 }
 
 export const ratingSchema = z.object({

@@ -255,7 +255,9 @@ export function quote(input: QuoteInput): Quote {
   const delivery = basePrice - discount;
   const codFee = paymentMethod === 'cash' && goods > 0 ? settings.codFee : 0;
   const recipientPays = goods + (feePayer === 'recipient' ? delivery : 0);
-  const driverCollects = paymentMethod === 'cash' ? recipientPays : 0;
+  // A transfer is paid to Wasly's bank; otherwise the driver collects what the recipient pays
+  // (on a prepaid order, the delivery price when the recipient pays it).
+  const driverCollects = paymentMethod === 'transfer' ? 0 : recipientPays;
   const driverShare = percentOf(delivery, settings.driverSharePercent);
   const sellerFees = codFee + (feePayer === 'seller' ? delivery : 0);
   return {

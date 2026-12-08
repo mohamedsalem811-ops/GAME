@@ -7,6 +7,7 @@ import { useAuth } from '../auth';
 import { useI18n, useL } from '../i18n';
 import { SellerOrder, useLoad, useSellerApi } from './data';
 import { statusText, zoneName } from './labels';
+import { dayTime } from '../money';
 
 const go = (href: string) => router.push(href as never);
 const ACTIVE = ['pending', 'assigned', 'picked_up'];
@@ -23,6 +24,7 @@ export function SellerHomeScreen() {
   const profile = useLoad(sellerApi.profile);
   const addresses = useLoad(sellerApi.addresses);
   const orders = useLoad(() => sellerApi.orders('?limit=50'));
+  const money = useLoad(sellerApi.money);
 
   const list = orders.data?.orders ?? [];
   const needsYou = list.filter((o) => o.status === 'awaiting_location' || o.status === 'failed');
@@ -32,6 +34,7 @@ export function SellerHomeScreen() {
   const refreshing = orders.loading && !!orders.data;
   const refresh = () => {
     orders.reload();
+    money.reload();
     profile.reload();
     addresses.reload();
   };
@@ -85,8 +88,22 @@ export function SellerHomeScreen() {
           <MoneyStep label={L('من طلبات اليوم المسلّمة', 'From today’s deliveries')} amount={toLyd(sum(delivered))} highlight />
         </Row>
         <Txt variant="small" tone="onHeroMuted">
-          {L('بعد خصم رسوم التوصيل التي عليك. يصلك مرتين في الأسبوع.', 'After the delivery fees you pay. Paid to you twice a week.')}
+          {L('بعد خصم رسوم التوصيل التي عليك.', 'After the delivery fees you pay.')}
         </Txt>
+        {money.data ? (
+          <Card onPress={() => go('/money')} label={L('رصيدي والدفعات', 'My balance and payouts')}>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Txt variant="label" tone="muted">{L('رصيدك عند وصّلي', 'Your balance with Wasly')}</Txt>
+                <Money amount={toLyd(money.data.cash + money.data.bank)} lang={lang} variant="heading" />
+                <Txt variant="small" tone="muted">
+                  {L(`الدفعة القادمة ${dayTime(money.data.nextPayout, lang, false)}`, `Next payout ${dayTime(money.data.nextPayout, lang, false)}`)}
+                </Txt>
+              </View>
+              <Icon name="forward" color={colors.textMuted} size={20} rtl />
+            </Row>
+          </Card>
+        ) : null}
       </View>
 
       {orders.error && !orders.data ? (

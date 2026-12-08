@@ -44,7 +44,17 @@ test('money always adds up', () => {
         // Everything the recipient pays ends up with the seller, the driver or Wasly.
         assert.equal(q.recipientPays, q.sellerReceives + q.driverShare + q.platformKeeps, `${paymentMethod}/${feePayer}/${goods}`);
         assert.equal(q.driverHandsOver, q.driverCollects - q.driverShare);
+        // What the recipient pays reaches Wasly either through the driver or by transfer.
+        assert.equal(q.recipientPays, paymentMethod === 'transfer' ? q.recipientPays : q.driverCollects);
+        if (paymentMethod === 'transfer') assert.equal(q.driverCollects, 0);
       }
+});
+
+test('on a prepaid order the driver collects the delivery price when the recipient pays it', () => {
+  const q = quote({ basePrice: L(12), paymentMethod: 'prepaid', feePayer: 'recipient', goodsAmount: L(50), settings: S });
+  assert.equal(q.recipientPays, L(12));
+  assert.equal(q.driverCollects, L(12));
+  assert.equal(q.sellerReceives, 0);
 });
 
 test('no COD fee without cash to collect; prepaid goods are not collected', () => {

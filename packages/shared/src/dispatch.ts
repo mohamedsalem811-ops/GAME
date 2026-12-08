@@ -158,6 +158,8 @@ export interface DriverJobView {
   recipient: { name: string; phone: string };
   earnings: Dirhams;
   cashToCollect: Dirhams;
+  /** Paid by bank transfer: whether finance has confirmed it, and whether delivery waits for that. */
+  transfer: { amount: Dirhams; confirmed: boolean; mustConfirm: boolean } | null;
   parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
   notes: string | null;
   photos: { id: string; kind: string; url: string }[];

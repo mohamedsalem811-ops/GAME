@@ -3,3 +3,4 @@ export { DriverHomeScreen } from './home';
 /** Registers the background location task; import it when the app starts. */
 export { LOCATION_TASK } from './location';
 export { DriverChatScreen } from './chat';
+export { DriverMoneyScreen } from './money';

@@ -81,5 +81,8 @@ export const API_ERRORS = [
   'cannot_rate',
   'chat_closed',
   'invalid_voice',
+  'amount_too_high',
+  'no_payout_account',
+  'transfer_not_confirmed',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

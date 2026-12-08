@@ -78,6 +78,13 @@
       "when": 1796700155033,
       "tag": "0010_chat_voice",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796728021664,
+      "tag": "0011_money",
+      "breakpoints": true
     }
   ]
 }

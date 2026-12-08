@@ -18,6 +18,8 @@ export interface LocateInfo {
   deliveryCode: string | null;
   /** Where the recipient follows the order once the pin is in. */
   trackToken: string | null;
+  /** For bank-transfer orders: where to send the money, and whether it arrived. */
+  transfer: import('@wasly/shared').TransferInfo | null;
 }
 
 export async function getLocate(token: string): Promise<LocateInfo | null> {

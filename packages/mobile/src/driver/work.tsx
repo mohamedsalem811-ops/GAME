@@ -11,11 +11,14 @@ import { sizeLabel, zoneName } from '../seller/labels';
 import { setLocationSender, setTrackingPace, startTracking, stopTracking, TrackingResult } from './location';
 import { JobCard } from './job';
 import { onPush } from '../push-token';
+import { router } from 'expo-router';
+import { CashStrip } from './money';
 
 interface Work {
   online: boolean;
   offer: OfferView | null;
   job: DriverJobView | null;
+  money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
 }
 
 const POLL_MS = 4000;
@@ -132,6 +135,7 @@ export function WorkPanel() {
 
   return (
     <>
+      {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
       {work.job ? (
         <JobCard
           job={work.job}

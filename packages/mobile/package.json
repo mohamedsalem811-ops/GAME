@@ -13,18 +13,22 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@wasly/shared": "workspace:*"
+    "@wasly/shared": "workspace:*",
+    "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {
     "@expo-google-fonts/ibm-plex-sans-arabic": "*",
+    "expo-audio": "*",
     "expo-clipboard": "*",
+    "expo-constants": "*",
     "expo-font": "*",
     "expo-haptics": "*",
     "expo-localization": "*",
-    "expo-audio": "*",
     "expo-location": "*",
+    "expo-notifications": "*",
     "expo-router": "*",
     "expo-secure-store": "*",
+    "expo-task-manager": "*",
     "expo-updates": "*",
     "react": "*",
     "react-native": "*",
@@ -32,10 +36,7 @@
     "react-native-reanimated": "*",
     "react-native-safe-area-context": "*",
     "react-native-svg": "*",
-    "react-native-worklets": "*",
-    "expo-task-manager": "*",
-    "expo-notifications": "*",
-    "expo-constants": "*"
+    "react-native-worklets": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Link>
         )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
+        {['super_admin', 'admin', 'finance'].includes(user.role) && <Link href="/money">{L('المال', 'Money')}</Link>}
         <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>
         <Link href="/settings">{lang === 'ar' ? 'الإعدادات' : 'Settings'}</Link>

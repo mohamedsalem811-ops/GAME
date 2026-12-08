@@ -243,7 +243,9 @@ function DropStep({
   const [code, setCode] = useState('');
   const needsCash = job.cashToCollect > 0;
   const photoOk = !job.deliveryPhotoRequired || uploads.ids.length > 0;
-  const ready = photoOk && !uploads.uploading && !uploads.failed && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
+  // A bank-transfer order waits until the office sees the money arrive.
+  const transferWait = !!job.transfer && job.transfer.mustConfirm && !job.transfer.confirmed;
+  const ready = !transferWait && photoOk && !uploads.uploading && !uploads.failed && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
 
   if (failing) return <FailStep job={job} busy={busy} onFail={onFail} onBack={() => setFailing(false)} />;
 
@@ -258,6 +260,24 @@ function DropStep({
             value={cash}
             onChange={setCash}
           />
+        ) : job.transfer ? (
+          <View style={{ gap: space.xs, backgroundColor: job.transfer.confirmed ? colors.brandSoft : colors.warningSoft, borderRadius: radii.md, padding: space.md }} accessibilityLiveRegion="polite">
+            <Row gap={space.sm}>
+              <Icon name={job.transfer.confirmed ? 'check' : 'clock'} color={job.transfer.confirmed ? colors.brand : colors.warning} />
+              <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                {job.transfer.confirmed
+                  ? L('دفع الزبون بالتحويل، ووصل المال. لا تجمع نقودًا.', 'Paid by bank transfer; the money arrived. Collect no cash.')
+                  : L(`ينتظر وصول تحويل ${toLyd(job.transfer.amount)} د.ل`, `Waiting for a ${toLyd(job.transfer.amount)} LYD bank transfer`)}
+              </Txt>
+            </Row>
+            {!job.transfer.confirmed ? (
+              <Txt variant="small" tone="muted">
+                {job.transfer.mustConfirm
+                  ? L('لا تسلّم الطرد ولا تأخذ نقودًا حتى يؤكد المكتب وصول التحويل. تتحدّث هذه الشاشة وحدها؛ أو اتصل بالمكتب.', "Don't hand over the parcel or take cash until the office confirms the transfer. This screen updates by itself, or call the office.")
+                  : L('لا تجمع نقودًا: الزبون يدفع بالتحويل.', 'Collect no cash: the recipient pays by transfer.')}
+              </Txt>
+            ) : null}
+          </View>
         ) : (
           <Row gap={space.sm}>
             <Icon name="check" color={colors.brand} />
@@ -288,6 +308,7 @@ function DropStep({
         ) : (
           <Txt variant="small" tone="muted">
             {[
+              transferWait ? L('تأكيد التحويل من المكتب', 'the office to confirm the transfer') : null,
               photoOk ? null : L('صورة التسليم', 'a delivery photo'),
               needsCash && !cash ? L('تأكيد النقود', 'the cash confirmed') : null,
               job.needsCode && code.length < 4 ? L('رمز الزبون', 'the recipient’s code') : null,

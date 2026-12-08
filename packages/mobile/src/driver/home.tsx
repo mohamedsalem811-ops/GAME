@@ -84,6 +84,7 @@ export function DriverHomeScreen() {
       ) : (
         <>
           <WorkPanel />
+          <Button variant="secondary" icon="cash" title={L('المال والأرباح', 'Money and earnings')} onPress={() => router.push('/money' as never)} />
           <Card>
             <Row>
               <Icon name={vehicleIcon(d.vehicleType ?? 'motorbike')} color={colors.brand} size={28} />

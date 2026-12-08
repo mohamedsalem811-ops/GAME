@@ -29,6 +29,8 @@ import { PhotosService } from './photos/photos.service';
 import { PhotosController } from './photos/photos.controller';
 import { VoiceService } from './voice/voice.service';
 import { VoiceController } from './voice/voice.controller';
+import { FinanceService } from './money/finance.service';
+import { MoneyController } from './money/money.controller';
 import { DriversService } from './drivers/drivers.service';
 import { AdminDriversController, DriverController } from './drivers/drivers.controller';
 import { SetupController } from './setup/setup.controller';
@@ -90,8 +92,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService],
     };
   }
 
