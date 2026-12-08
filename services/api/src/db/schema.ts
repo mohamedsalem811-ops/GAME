@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
@@ -14,7 +14,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
-} from "drizzle-orm/pg-core";
+} from 'drizzle-orm/pg-core';
 import {
   FEE_PAYERS,
   GeoPolygon,
@@ -38,356 +38,277 @@ import {
   CLAIM_REASONS,
   CLAIM_STATUSES,
   CLAIM_PAYERS,
-} from "@wasly/shared";
+} from '@wasly/shared';
 
-export const roleEnum = pgEnum("role", ROLES);
-export const userStatusEnum = pgEnum("user_status", [
-  "active",
-  "pending",
-  "suspended",
-]);
-export const sellerTypeEnum = pgEnum("seller_type", [
-  "shop",
-  "individual",
-  "social",
-]);
-export const vehicleTypeEnum = pgEnum("vehicle_type", VEHICLE_TYPES);
-export const orderStatusEnum = pgEnum("order_status", ORDER_STATUSES);
-export const parcelSizeEnum = pgEnum("parcel_size", PARCEL_SIZES);
-export const paymentMethodEnum = pgEnum("payment_method", PAYMENT_METHODS);
-export const feePayerEnum = pgEnum("fee_payer", FEE_PAYERS);
-export const photoKindEnum = pgEnum("photo_kind", PHOTO_KINDS);
-export const offerStatusEnum = pgEnum("offer_status", OFFER_STATUSES);
-export const orderEventEnum = pgEnum("order_event", ORDER_EVENTS);
-export const chatThreadEnum = pgEnum("chat_thread", CHAT_THREADS);
-export const chatRoleEnum = pgEnum("chat_role", CHAT_ROLES);
-export const chatKindEnum = pgEnum("chat_kind", CHAT_KINDS);
-export const ledgerAccountEnum = pgEnum("ledger_account", LEDGER_ACCOUNTS);
-export const ledgerKindEnum = pgEnum("ledger_kind", LEDGER_KINDS);
-export const supportCategoryEnum = pgEnum(
-  "support_category",
-  SUPPORT_CATEGORIES,
-);
-export const ticketStatusEnum = pgEnum("ticket_status", TICKET_STATUSES);
-export const claimReasonEnum = pgEnum("claim_reason", CLAIM_REASONS);
-export const claimStatusEnum = pgEnum("claim_status", CLAIM_STATUSES);
-export const claimPayerEnum = pgEnum("claim_payer", CLAIM_PAYERS);
+export const roleEnum = pgEnum('role', ROLES);
+export const userStatusEnum = pgEnum('user_status', ['active', 'pending', 'suspended']);
+export const sellerTypeEnum = pgEnum('seller_type', ['shop', 'individual', 'social']);
+export const vehicleTypeEnum = pgEnum('vehicle_type', VEHICLE_TYPES);
+export const orderStatusEnum = pgEnum('order_status', ORDER_STATUSES);
+export const parcelSizeEnum = pgEnum('parcel_size', PARCEL_SIZES);
+export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
+export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
+export const photoKindEnum = pgEnum('photo_kind', PHOTO_KINDS);
+export const offerStatusEnum = pgEnum('offer_status', OFFER_STATUSES);
+export const orderEventEnum = pgEnum('order_event', ORDER_EVENTS);
+export const chatThreadEnum = pgEnum('chat_thread', CHAT_THREADS);
+export const chatRoleEnum = pgEnum('chat_role', CHAT_ROLES);
+export const chatKindEnum = pgEnum('chat_kind', CHAT_KINDS);
+export const ledgerAccountEnum = pgEnum('ledger_account', LEDGER_ACCOUNTS);
+export const ledgerKindEnum = pgEnum('ledger_kind', LEDGER_KINDS);
+export const supportCategoryEnum = pgEnum('support_category', SUPPORT_CATEGORIES);
+export const ticketStatusEnum = pgEnum('ticket_status', TICKET_STATUSES);
+export const claimReasonEnum = pgEnum('claim_reason', CLAIM_REASONS);
+export const claimStatusEnum = pgEnum('claim_status', CLAIM_STATUSES);
+export const claimPayerEnum = pgEnum('claim_payer', CLAIM_PAYERS);
 
 const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 };
 
-export const users = pgTable("users", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  phone: text("phone").notNull().unique(),
-  name: text("name"),
-  role: roleEnum("role").notNull(),
-  status: userStatusEnum("status").notNull().default("active"),
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  phone: text('phone').notNull().unique(),
+  name: text('name'),
+  role: roleEnum('role').notNull(),
+  status: userStatusEnum('status').notNull().default('active'),
   ...timestamps,
 });
 
-export const sellerProfiles = pgTable("seller_profiles", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  shopName: text("shop_name"),
-  sellerType: sellerTypeEnum("seller_type"),
-  pageUrl: text("page_url"),
+export const sellerProfiles = pgTable('seller_profiles', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  shopName: text('shop_name'),
+  sellerType: sellerTypeEnum('seller_type'),
+  pageUrl: text('page_url'),
   /** A special delivery price for this seller, such as a launch discount. */
-  deal: jsonb("deal").$type<SellerDeal>(),
+  deal: jsonb('deal').$type<SellerDeal>(),
   /** Where bank payouts go. */
-  payoutBankName: text("payout_bank_name"),
-  payoutAccountName: text("payout_account_name"),
-  payoutAccountNumber: text("payout_account_number"),
+  payoutBankName: text('payout_bank_name'),
+  payoutAccountName: text('payout_account_name'),
+  payoutAccountNumber: text('payout_account_number'),
   ...timestamps,
 });
 
 export const driverProfiles = pgTable(
-  "driver_profiles",
+  'driver_profiles',
   {
-    userId: uuid("user_id")
-      .primaryKey()
-      .references(() => users.id, { onDelete: "cascade" }),
-    vehicleType: vehicleTypeEnum("vehicle_type"),
-    plate: text("plate"),
-    vehicleModel: text("vehicle_model"),
-    nationalId: text("national_id"),
-    licenceNumber: text("licence_number"),
-    notes: text("notes"),
+    userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+    vehicleType: vehicleTypeEnum('vehicle_type'),
+    plate: text('plate'),
+    vehicleModel: text('vehicle_model'),
+    nationalId: text('national_id'),
+    licenceNumber: text('licence_number'),
+    notes: text('notes'),
     /** When the driver asked to join from the app. */
-    joinRequestedAt: timestamp("join_requested_at", { withTimezone: true }),
-    registeredAt: timestamp("registered_at", { withTimezone: true }),
-    registeredBy: uuid("registered_by").references(() => users.id),
-    suspendedReason: text("suspended_reason"),
+    joinRequestedAt: timestamp('join_requested_at', { withTimezone: true }),
+    registeredAt: timestamp('registered_at', { withTimezone: true }),
+    registeredBy: uuid('registered_by').references(() => users.id),
+    suspendedReason: text('suspended_reason'),
     /** Receiving offers now. */
-    online: boolean("online").notNull().default(false),
-    onlineSince: timestamp("online_since", { withTimezone: true }),
+    online: boolean('online').notNull().default(false),
+    onlineSince: timestamp('online_since', { withTimezone: true }),
     /** The phone's last reported position. */
-    lastLat: doublePrecision("last_lat"),
-    lastLng: doublePrecision("last_lng"),
-    lastAccuracy: real("last_accuracy"),
-    lastLocationAt: timestamp("last_location_at", { withTimezone: true }),
+    lastLat: doublePrecision('last_lat'),
+    lastLng: doublePrecision('last_lng'),
+    lastAccuracy: real('last_accuracy'),
+    lastLocationAt: timestamp('last_location_at', { withTimezone: true }),
     /** Cash held for Wasly (dirhams), kept in step with the ledger; negative when Wasly owes the driver. */
-    cashOwed: integer("cash_owed").notNull().default(0),
+    cashOwed: integer('cash_owed').notNull().default(0),
     /** Since when the driver has owed cash: the settlement deadline counts from here. */
-    cashOwedSince: timestamp("cash_owed_since", { withTimezone: true }),
+    cashOwedSince: timestamp('cash_owed_since', { withTimezone: true }),
     ...timestamps,
   },
   // Dispatch looks for online drivers near a pickup.
-  (t) => [
-    index("driver_profiles_online_pos_idx")
-      .on(t.lastLat, t.lastLng)
-      .where(sql`online`),
-  ],
+  (t) => [index('driver_profiles_online_pos_idx').on(t.lastLat, t.lastLng).where(sql`online`)],
 );
 
 export const refreshTokens = pgTable(
-  "refresh_tokens",
+  'refresh_tokens',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    tokenHash: text("token_hash").notNull().unique(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("refresh_tokens_user_idx").on(t.userId)],
+  (t) => [index('refresh_tokens_user_idx').on(t.userId)],
 );
 
 export const auditLog = pgTable(
-  "audit_log",
+  'audit_log',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    actorId: uuid("actor_id").references(() => users.id),
-    action: text("action").notNull(),
-    targetId: text("target_id"),
-    data: jsonb("data"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    actorId: uuid('actor_id').references(() => users.id),
+    action: text('action').notNull(),
+    targetId: text('target_id'),
+    data: jsonb('data'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("audit_log_created_idx").on(t.createdAt)],
+  (t) => [index('audit_log_created_idx').on(t.createdAt)],
 );
 
 /** Delivery zones drawn in the dashboard. Boundaries are GeoJSON polygons. */
-export const zones = pgTable("zones", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  nameAr: text("name_ar").notNull(),
-  nameEn: text("name_en").notNull(),
-  color: text("color").notNull().default("#14B8A6"),
-  polygon: jsonb("polygon").$type<GeoPolygon>().notNull(),
-  active: boolean("active").notNull().default(true),
-  sortOrder: integer("sort_order").notNull().default(100),
+export const zones = pgTable('zones', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  nameAr: text('name_ar').notNull(),
+  nameEn: text('name_en').notNull(),
+  color: text('color').notNull().default('#14B8A6'),
+  polygon: jsonb('polygon').$type<GeoPolygon>().notNull(),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(100),
   ...timestamps,
 });
 
 /** Delivery price per pickup zone, drop-off zone and vehicle, in dirhams. */
 export const zonePrices = pgTable(
-  "zone_prices",
+  'zone_prices',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    fromZoneId: uuid("from_zone_id")
-      .notNull()
-      .references(() => zones.id, { onDelete: "cascade" }),
-    toZoneId: uuid("to_zone_id")
-      .notNull()
-      .references(() => zones.id, { onDelete: "cascade" }),
-    vehicle: vehicleTypeEnum("vehicle").notNull(),
-    price: integer("price").notNull(),
-    updatedBy: uuid("updated_by").references(() => users.id),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    fromZoneId: uuid('from_zone_id').notNull().references(() => zones.id, { onDelete: 'cascade' }),
+    toZoneId: uuid('to_zone_id').notNull().references(() => zones.id, { onDelete: 'cascade' }),
+    vehicle: vehicleTypeEnum('vehicle').notNull(),
+    price: integer('price').notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    uniqueIndex("zone_prices_pair_idx").on(t.fromZoneId, t.toZoneId, t.vehicle),
-  ],
+  (t) => [uniqueIndex('zone_prices_pair_idx').on(t.fromZoneId, t.toZoneId, t.vehicle)],
 );
 
 /** Settings the super admin changes, one JSON value per key. */
-export const appSettings = pgTable("app_settings", {
-  key: text("key").primaryKey(),
-  value: jsonb("value").notNull(),
-  updatedBy: uuid("updated_by").references(() => users.id),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+export const appSettings = pgTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const pickupAddresses = pgTable(
-  "pickup_addresses",
+  'pickup_addresses',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    sellerId: uuid("seller_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    label: text("label").notNull(),
-    lat: doublePrecision("lat").notNull(),
-    lng: doublePrecision("lng").notNull(),
-    details: text("details"),
-    isDefault: boolean("is_default").notNull().default(false),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    sellerId: uuid('seller_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    lat: doublePrecision('lat').notNull(),
+    lng: doublePrecision('lng').notNull(),
+    details: text('details'),
+    isDefault: boolean('is_default').notNull().default(false),
     ...timestamps,
   },
-  (t) => [index("pickup_addresses_seller_idx").on(t.sellerId)],
+  (t) => [index('pickup_addresses_seller_idx').on(t.sellerId)],
 );
 
 export const orders = pgTable(
-  "orders",
+  'orders',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    number: serial("number").notNull().unique(),
-    sellerId: uuid("seller_id")
-      .notNull()
-      .references(() => users.id),
-    status: orderStatusEnum("status").notNull(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    number: serial('number').notNull().unique(),
+    sellerId: uuid('seller_id').notNull().references(() => users.id),
+    status: orderStatusEnum('status').notNull(),
 
-    pickupLat: doublePrecision("pickup_lat").notNull(),
-    pickupLng: doublePrecision("pickup_lng").notNull(),
-    pickupZoneId: uuid("pickup_zone_id")
-      .notNull()
-      .references(() => zones.id),
-    pickupDetails: text("pickup_details"),
+    pickupLat: doublePrecision('pickup_lat').notNull(),
+    pickupLng: doublePrecision('pickup_lng').notNull(),
+    pickupZoneId: uuid('pickup_zone_id').notNull().references(() => zones.id),
+    pickupDetails: text('pickup_details'),
 
-    recipientName: text("recipient_name").notNull(),
-    recipientPhone: text("recipient_phone").notNull(),
-    dropLat: doublePrecision("drop_lat"),
-    dropLng: doublePrecision("drop_lng"),
-    dropZoneId: uuid("drop_zone_id").references(() => zones.id),
-    dropLandmark: text("drop_landmark"),
-    dropArea: text("drop_area"),
-    dropDetails: text("drop_details"),
+    recipientName: text('recipient_name').notNull(),
+    recipientPhone: text('recipient_phone').notNull(),
+    dropLat: doublePrecision('drop_lat'),
+    dropLng: doublePrecision('drop_lng'),
+    dropZoneId: uuid('drop_zone_id').references(() => zones.id),
+    dropLandmark: text('drop_landmark'),
+    dropArea: text('drop_area'),
+    dropDetails: text('drop_details'),
     /** Secret part of the recipient's link to drop their pin. */
-    locationToken: text("location_token").unique(),
-    locationSharedAt: timestamp("location_shared_at", { withTimezone: true }),
+    locationToken: text('location_token').unique(),
+    locationSharedAt: timestamp('location_shared_at', { withTimezone: true }),
     /** Secret part of the recipient's tracking link. */
-    trackToken: text("track_token").unique(),
+    trackToken: text('track_token').unique(),
     /** When the tracking link went to the recipient by SMS. */
-    trackSmsAt: timestamp("track_sms_at", { withTimezone: true }),
+    trackSmsAt: timestamp('track_sms_at', { withTimezone: true }),
 
-    parcelSize: parcelSizeEnum("parcel_size").notNull(),
-    pieces: integer("pieces").notNull().default(1),
-    weightKg: real("weight_kg").notNull().default(0),
-    description: text("description"),
-    notes: text("notes"),
-    vehicle: vehicleTypeEnum("vehicle").notNull(),
+    parcelSize: parcelSizeEnum('parcel_size').notNull(),
+    pieces: integer('pieces').notNull().default(1),
+    weightKg: real('weight_kg').notNull().default(0),
+    description: text('description'),
+    notes: text('notes'),
+    vehicle: vehicleTypeEnum('vehicle').notNull(),
 
-    paymentMethod: paymentMethodEnum("payment_method").notNull(),
-    feePayer: feePayerEnum("fee_payer").notNull(),
-    goodsAmount: integer("goods_amount").notNull().default(0),
+    paymentMethod: paymentMethodEnum('payment_method').notNull(),
+    feePayer: feePayerEnum('fee_payer').notNull(),
+    goodsAmount: integer('goods_amount').notNull().default(0),
     /** The price and money split at the time of ordering; null until the drop-off zone is known. */
-    quote: jsonb("quote").$type<Quote>(),
+    quote: jsonb('quote').$type<Quote>(),
 
-    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
-    cancelReason: text("cancel_reason"),
-    cancellationFee: integer("cancellation_fee").notNull().default(0),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+    cancellationFee: integer('cancellation_fee').notNull().default(0),
 
-    driverId: uuid("driver_id").references(() => users.id),
-    assignedAt: timestamp("assigned_at", { withTimezone: true }),
+    driverId: uuid('driver_id').references(() => users.id),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
     /** When the search for a driver began, and which round of offers it is on. */
-    dispatchStartedAt: timestamp("dispatch_started_at", { withTimezone: true }),
-    dispatchRound: integer("dispatch_round").notNull().default(0),
+    dispatchStartedAt: timestamp('dispatch_started_at', { withTimezone: true }),
+    dispatchRound: integer('dispatch_round').notNull().default(0),
     /** Set when no driver accepted in time; shown as an alert in the dashboard. */
-    noDriverAt: timestamp("no_driver_at", { withTimezone: true }),
+    noDriverAt: timestamp('no_driver_at', { withTimezone: true }),
 
     /** The steps of the delivery. */
-    arrivedPickupAt: timestamp("arrived_pickup_at", { withTimezone: true }),
-    pickedUpAt: timestamp("picked_up_at", { withTimezone: true }),
-    arrivedDropAt: timestamp("arrived_drop_at", { withTimezone: true }),
-    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
-    failedAt: timestamp("failed_at", { withTimezone: true }),
-    failReason: text("fail_reason"),
-    returnedAt: timestamp("returned_at", { withTimezone: true }),
+    arrivedPickupAt: timestamp('arrived_pickup_at', { withTimezone: true }),
+    pickedUpAt: timestamp('picked_up_at', { withTimezone: true }),
+    arrivedDropAt: timestamp('arrived_drop_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    failReason: text('fail_reason'),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
     /** The seller confirmed the returned parcel reached them (or said it didn't). */
-    returnConfirmedAt: timestamp("return_confirmed_at", { withTimezone: true }),
-    returnDisputedAt: timestamp("return_disputed_at", { withTimezone: true }),
+    returnConfirmedAt: timestamp('return_confirmed_at', { withTimezone: true }),
+    returnDisputedAt: timestamp('return_disputed_at', { withTimezone: true }),
     /** The recipient's 4-digit code, for high-value orders. */
-    deliveryCode: text("delivery_code"),
+    deliveryCode: text('delivery_code'),
     /** Cash the driver confirmed collecting at the door. */
-    cashCollected: integer("cash_collected"),
+    cashCollected: integer('cash_collected'),
     /** The recipient's rating of the delivery, from the tracking page. */
-    ratingStars: integer("rating_stars"),
-    ratingComment: text("rating_comment"),
-    ratedAt: timestamp("rated_at", { withTimezone: true }),
+    ratingStars: integer('rating_stars'),
+    ratingComment: text('rating_comment'),
+    ratedAt: timestamp('rated_at', { withTimezone: true }),
     /** Bank-transfer orders: finance confirms the money arrived, or refunds it. */
-    transferConfirmedAt: timestamp("transfer_confirmed_at", {
-      withTimezone: true,
-    }),
-    transferConfirmedBy: uuid("transfer_confirmed_by").references(
-      () => users.id,
-    ),
-    transferRef: text("transfer_ref"),
-    transferRefundedAt: timestamp("transfer_refunded_at", {
-      withTimezone: true,
-    }),
+    transferConfirmedAt: timestamp('transfer_confirmed_at', { withTimezone: true }),
+    transferConfirmedBy: uuid('transfer_confirmed_by').references(() => users.id),
+    transferRef: text('transfer_ref'),
+    transferRefundedAt: timestamp('transfer_refunded_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
-    index("orders_seller_idx").on(t.sellerId, t.createdAt),
-    index("orders_status_idx").on(t.status),
-    index("orders_driver_idx").on(t.driverId, t.status),
+    index('orders_seller_idx').on(t.sellerId, t.createdAt),
+    index('orders_status_idx').on(t.status),
+    index('orders_driver_idx').on(t.driverId, t.status),
     /** A driver works one order at a time, even if two accepts race. */
-    uniqueIndex("orders_one_job_per_driver")
-      .on(t.driverId)
-      .where(sql`status in ('assigned', 'picked_up', 'failed')`),
+    uniqueIndex('orders_one_job_per_driver').on(t.driverId).where(sql`status in ('assigned', 'picked_up', 'failed')`),
   ],
 );
 
 /** Each time an order is offered to a driver; the first to accept gets the order. */
 export const orderOffers = pgTable(
-  "order_offers",
+  'order_offers',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    driverId: uuid("driver_id")
-      .notNull()
-      .references(() => users.id),
-    round: integer("round").notNull(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    driverId: uuid('driver_id').notNull().references(() => users.id),
+    round: integer('round').notNull(),
     /** From the driver to the pickup when offered. */
-    distanceMeters: integer("distance_meters").notNull(),
-    status: offerStatusEnum("status").notNull().default("open"),
-    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    distanceMeters: integer('distance_meters').notNull(),
+    status: offerStatusEnum('status').notNull().default('open'),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex("order_offers_order_driver_idx").on(
-      t.orderId,
-      t.driverId,
-      t.round,
-    ),
-    index("order_offers_driver_status_idx").on(t.driverId, t.status),
-    index("order_offers_open_idx").on(t.status, t.expiresAt),
+    uniqueIndex('order_offers_order_driver_idx').on(t.orderId, t.driverId, t.round),
+    index('order_offers_driver_status_idx').on(t.driverId, t.status),
+    index('order_offers_open_idx').on(t.status, t.expiresAt),
     /** One open offer per driver at a time. */
-    uniqueIndex("order_offers_one_open_per_driver")
-      .on(t.driverId)
-      .where(sql`status = 'open'`),
+    uniqueIndex('order_offers_one_open_per_driver').on(t.driverId).where(sql`status = 'open'`),
   ],
 );
 export type OrderOfferRow = typeof orderOffers.$inferSelect;
@@ -397,36 +318,26 @@ export type OrderOfferRow = typeof orderOffers.$inferSelect;
  * Uploaded before the order exists, then attached to it; unattached ones are deleted after a day.
  */
 export const photos = pgTable(
-  "photos",
+  'photos',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    kind: photoKindEnum("kind").notNull(),
-    uploadedBy: uuid("uploaded_by")
-      .notNull()
-      .references(() => users.id),
-    orderId: uuid("order_id").references(() => orders.id),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    kind: photoKindEnum('kind').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull().references(() => users.id),
+    orderId: uuid('order_id').references(() => orders.id),
     /** A driver's document photo, taken by staff at the office. */
-    driverId: uuid("driver_id").references(() => users.id),
+    driverId: uuid('driver_id').references(() => users.id),
     /** A photo sent in a support conversation. */
-    ticketId: uuid("ticket_id"),
-    storageKey: text("storage_key").notNull().unique(),
-    bytes: integer("bytes").notNull(),
-    width: integer("width").notNull(),
-    height: integer("height").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    ticketId: uuid('ticket_id'),
+    storageKey: text('storage_key').notNull().unique(),
+    bytes: integer('bytes').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("photos_order_idx").on(t.orderId),
-    index("photos_driver_idx").on(t.driverId),
-    index("photos_unattached_idx")
-      .on(t.createdAt)
-      .where(
-        sql`${t.orderId} is null and ${t.driverId} is null and ${t.ticketId} is null`,
-      ),
+    index('photos_order_idx').on(t.orderId),
+    index('photos_driver_idx').on(t.driverId),
+    index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null and ${t.driverId} is null and ${t.ticketId} is null`),
   ],
 );
 
@@ -438,107 +349,81 @@ export type PhotoRow = typeof photos.$inferSelect;
 
 /** What happened to an order and when: the timeline staff, sellers and drivers see. */
 export const orderEvents = pgTable(
-  "order_events",
+  'order_events',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    type: orderEventEnum("type").notNull(),
-    actorId: uuid("actor_id").references(() => users.id),
-    data: jsonb("data").$type<Record<string, unknown>>(),
-    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    type: orderEventEnum('type').notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    data: jsonb('data').$type<Record<string, unknown>>(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("order_events_order_idx").on(t.orderId, t.at)],
+  (t) => [index('order_events_order_idx').on(t.orderId, t.at)],
 );
 export type OrderEventRow = typeof orderEvents.$inferSelect;
 
 /** Phones that receive push notifications. A token belongs to the last user who signed in on that phone. */
 export const pushTokens = pgTable(
-  "push_tokens",
+  'push_tokens',
   {
-    token: text("token").primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    app: text("app").notNull(),
-    lang: text("lang").notNull().default("ar"),
-    platform: text("platform").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+    token: text('token').primaryKey(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    app: text('app').notNull(),
+    lang: text('lang').notNull().default('ar'),
+    platform: text('platform').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("push_tokens_user_idx").on(t.userId)],
+  (t) => [index('push_tokens_user_idx').on(t.userId)],
 );
 
 /** Contracts drivers signed at the office, with the exact text of the day. */
 export const driverContracts = pgTable(
-  "driver_contracts",
+  'driver_contracts',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    driverId: uuid("driver_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    version: integer("version").notNull(),
-    textAr: text("text_ar").notNull(),
-    textEn: text("text_en").notNull().default(""),
-    signaturePhotoId: uuid("signature_photo_id")
-      .notNull()
-      .references(() => photos.id),
-    witnessedBy: uuid("witnessed_by").references(() => users.id),
-    signedAt: timestamp("signed_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    driverId: uuid('driver_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    textAr: text('text_ar').notNull(),
+    textEn: text('text_en').notNull().default(''),
+    signaturePhotoId: uuid('signature_photo_id').notNull().references(() => photos.id),
+    witnessedBy: uuid('witnessed_by').references(() => users.id),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("driver_contracts_driver_idx").on(t.driverId, t.signedAt)],
+  (t) => [index('driver_contracts_driver_idx').on(t.driverId, t.signedAt)],
 );
 
 /** Messages in an order's two conversations: seller with driver, driver with recipient. */
 export const messages = pgTable(
-  "messages",
+  'messages',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    thread: chatThreadEnum("thread").notNull(),
-    fromRole: chatRoleEnum("from_role").notNull(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    thread: chatThreadEnum('thread').notNull(),
+    fromRole: chatRoleEnum('from_role').notNull(),
     /** Null for the recipient, who has no account. */
-    fromUserId: uuid("from_user_id").references(() => users.id),
-    kind: chatKindEnum("kind").notNull(),
-    text: text("text"),
-    photoId: uuid("photo_id").references(() => photos.id),
-    lat: doublePrecision("lat"),
-    lng: doublePrecision("lng"),
+    fromUserId: uuid('from_user_id').references(() => users.id),
+    kind: chatKindEnum('kind').notNull(),
+    text: text('text'),
+    photoId: uuid('photo_id').references(() => photos.id),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
     /** A voice note: where the file is kept, and its length. */
-    voiceKey: text("voice_key"),
-    voiceSeconds: doublePrecision("voice_seconds"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    voiceKey: text('voice_key'),
+    voiceSeconds: doublePrecision('voice_seconds'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    index("messages_order_thread_idx").on(t.orderId, t.thread, t.createdAt),
-  ],
+  (t) => [index('messages_order_thread_idx').on(t.orderId, t.thread, t.createdAt)],
 );
 
 /** When each side last read a conversation, for unread counts. */
 export const chatReads = pgTable(
-  "chat_reads",
+  'chat_reads',
   {
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    thread: chatThreadEnum("thread").notNull(),
-    role: chatRoleEnum("role").notNull(),
-    readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    thread: chatThreadEnum('thread').notNull(),
+    role: chatRoleEnum('role').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.orderId, t.thread, t.role] })],
 );
@@ -548,33 +433,29 @@ export const chatReads = pgTable(
  * to zero. Balances are sums; nothing is ever edited or deleted, only corrected.
  */
 export const ledgerEntries = pgTable(
-  "ledger_entries",
+  'ledger_entries',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    txId: uuid("tx_id").notNull(),
-    kind: ledgerKindEnum("kind").notNull(),
-    account: ledgerAccountEnum("account").notNull(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    txId: uuid('tx_id').notNull(),
+    kind: ledgerKindEnum('kind').notNull(),
+    account: ledgerAccountEnum('account').notNull(),
     /** The driver or seller the account belongs to. */
-    partyId: uuid("party_id").references(() => users.id),
-    orderId: uuid("order_id").references(() => orders.id),
-    amount: integer("amount").notNull(),
-    actorId: uuid("actor_id").references(() => users.id),
+    partyId: uuid('party_id').references(() => users.id),
+    orderId: uuid('order_id').references(() => orders.id),
+    amount: integer('amount').notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
     /** A bank reference or receipt number. */
-    ref: text("ref"),
-    note: text("note"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    ref: text('ref'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index("ledger_party_idx").on(t.account, t.partyId, t.createdAt),
-    index("ledger_order_idx").on(t.orderId),
-    index("ledger_tx_idx").on(t.txId),
+    index('ledger_party_idx').on(t.account, t.partyId, t.createdAt),
+    index('ledger_order_idx').on(t.orderId),
+    index('ledger_tx_idx').on(t.txId),
     // An order's fee or delivery is posted once, however often a step is retried.
     // Adjustments and claims can repeat. Kinds are listed, so the index never names a just-added enum value.
-    uniqueIndex("ledger_order_once")
+    uniqueIndex('ledger_order_once')
       .on(t.orderId, t.kind, t.account)
       .where(
         sql`${t.orderId} is not null and ${t.kind} in ('delivery', 'transfer_received', 'transfer_refund', 'cancellation_fee', 'return_fee', 'waiting_fee', 'settlement', 'payout', 'deposit')`,
@@ -585,70 +466,60 @@ export type LedgerRow = typeof ledgerEntries.$inferSelect;
 
 /** A request for help, or a seller's claim for compensation, and its conversation with support. */
 export const supportTickets = pgTable(
-  "support_tickets",
+  'support_tickets',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    number: serial("number").notNull().unique(),
-    openerRole: chatRoleEnum("opener_role").notNull(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    number: serial('number').notNull().unique(),
+    openerRole: chatRoleEnum('opener_role').notNull(),
     /** The seller or driver it is for; null for a recipient, who has no account. */
-    userId: uuid("user_id").references(() => users.id),
+    userId: uuid('user_id').references(() => users.id),
     /** A recipient's phone, from the order. */
-    phone: text("phone"),
-    orderId: uuid("order_id").references(() => orders.id),
-    category: supportCategoryEnum("category").notNull(),
-    subject: text("subject").notNull(),
-    status: ticketStatusEnum("status").notNull().default("open"),
-    assignedTo: uuid("assigned_to").references(() => users.id),
-    claimReason: claimReasonEnum("claim_reason"),
-    claimAmount: integer("claim_amount"),
-    claimStatus: claimStatusEnum("claim_status"),
-    claimApproved: integer("claim_approved"),
-    claimPayer: claimPayerEnum("claim_payer"),
-    claimNote: text("claim_note"),
-    claimDecidedBy: uuid("claim_decided_by").references(() => users.id),
-    claimDecidedAt: timestamp("claim_decided_at", { withTimezone: true }),
+    phone: text('phone'),
+    orderId: uuid('order_id').references(() => orders.id),
+    category: supportCategoryEnum('category').notNull(),
+    subject: text('subject').notNull(),
+    status: ticketStatusEnum('status').notNull().default('open'),
+    assignedTo: uuid('assigned_to').references(() => users.id),
+    claimReason: claimReasonEnum('claim_reason'),
+    claimAmount: integer('claim_amount'),
+    claimStatus: claimStatusEnum('claim_status'),
+    claimApproved: integer('claim_approved'),
+    claimPayer: claimPayerEnum('claim_payer'),
+    claimNote: text('claim_note'),
+    claimDecidedBy: uuid('claim_decided_by').references(() => users.id),
+    claimDecidedAt: timestamp('claim_decided_at', { withTimezone: true }),
     /** Who wrote last, so the team sees whose turn it is. */
-    lastFrom: chatRoleEnum("last_from").notNull(),
-    lastMessageAt: timestamp("last_message_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    userReadAt: timestamp("user_read_at", { withTimezone: true }),
-    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    lastFrom: chatRoleEnum('last_from').notNull(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+    userReadAt: timestamp('user_read_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
-    index("support_tickets_user_idx").on(t.userId, t.lastMessageAt),
-    index("support_tickets_status_idx").on(t.status, t.lastMessageAt),
-    index("support_tickets_order_idx").on(t.orderId),
+    index('support_tickets_user_idx').on(t.userId, t.lastMessageAt),
+    index('support_tickets_status_idx').on(t.status, t.lastMessageAt),
+    index('support_tickets_order_idx').on(t.orderId),
   ],
 );
 
 export const supportMessages = pgTable(
-  "support_messages",
+  'support_messages',
   {
-    id: uuid("id")
-      .primaryKey()
-      .default(sql`gen_random_uuid()`),
-    ticketId: uuid("ticket_id")
-      .notNull()
-      .references(() => supportTickets.id, { onDelete: "cascade" }),
-    fromRole: chatRoleEnum("from_role").notNull(),
-    fromUserId: uuid("from_user_id").references(() => users.id),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    ticketId: uuid('ticket_id').notNull().references(() => supportTickets.id, { onDelete: 'cascade' }),
+    fromRole: chatRoleEnum('from_role').notNull(),
+    fromUserId: uuid('from_user_id').references(() => users.id),
     /** A note between staff; the customer never sees it. */
-    internal: boolean("internal").notNull().default(false),
-    kind: chatKindEnum("kind").notNull(),
-    text: text("text"),
-    photoId: uuid("photo_id").references(() => photos.id),
-    lat: doublePrecision("lat"),
-    lng: doublePrecision("lng"),
-    voiceKey: text("voice_key"),
-    voiceSeconds: doublePrecision("voice_seconds"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    internal: boolean('internal').notNull().default(false),
+    kind: chatKindEnum('kind').notNull(),
+    text: text('text'),
+    photoId: uuid('photo_id').references(() => photos.id),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    voiceKey: text('voice_key'),
+    voiceSeconds: doublePrecision('voice_seconds'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("support_messages_ticket_idx").on(t.ticketId, t.createdAt)],
+  (t) => [index('support_messages_ticket_idx').on(t.ticketId, t.createdAt)],
 );
 export type TicketRow = typeof supportTickets.$inferSelect;
