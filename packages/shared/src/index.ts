@@ -13,3 +13,4 @@ export * from './setup';
 export * from './dispatch';
 export * from './contract';
 export * from './tracking';
+export * from './chat';

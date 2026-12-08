@@ -117,6 +117,19 @@ export class PushService {
     this.later(() => this.toUser(order.sellerId, texts[notice], { type: 'order', orderId: order.id }, ORDER_CHANNEL));
   }
 
+  /** A new chat message: the sender and the start of the message. */
+  chat(userId: string, who: [string, string], preview: [string, string], data: { orderId: string; thread: string; code: string }) {
+    const cut = (s: string) => (s.length > 120 ? `${s.slice(0, 117)}…` : s);
+    this.later(() =>
+      this.toUser(
+        userId,
+        (lang) => ({ title: `${t(...who)(lang)} · ${data.code}`, body: cut(t(...preview)(lang)) }),
+        { type: 'chat', ...data },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** Waits for every send started so far (tests, and a clean shutdown). */
   async idle() {
     while (this.pending.size) await Promise.all([...this.pending]);

@@ -152,6 +152,12 @@ export function SellerOrderScreen({ id }: { id: string }) {
             </View>
             <Button variant="secondary" icon="phone" title={L('اتصل', 'Call')} onPress={() => Linking.openURL(`tel:${o.driver!.phone}`).catch(() => undefined)} />
           </Row>
+          <Button
+            variant={where?.unread ? 'accent' : 'secondary'}
+            icon="chat"
+            title={where?.unread ? L(`راسل السائق · ${where.unread} جديدة`, `Message the driver · ${where.unread} new`) : L('راسل السائق', 'Message the driver')}
+            onPress={() => router.push(`/orders/${o.id}/chat` as never)}
+          />
         </Card>
       ) : null}
 

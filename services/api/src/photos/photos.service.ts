@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne } from 'drizzle-orm';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { OutputInfo } from 'sharp';
 import type { PhotoKind, PhotoView } from '@wasly/shared';
@@ -98,11 +98,15 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     if (attached.length !== unique.length) throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
   }
 
-  /** Photos per order, oldest first. */
+  /** Photos per order, oldest first; photos sent in a conversation stay in the conversation. */
   async forOrders(orderIds: string[]): Promise<Map<string, PhotoView[]>> {
     const byOrder = new Map<string, PhotoView[]>();
     if (!orderIds.length) return byOrder;
-    const rows = await this.db.select().from(photos).where(inArray(photos.orderId, orderIds)).orderBy(asc(photos.createdAt));
+    const rows = await this.db
+      .select()
+      .from(photos)
+      .where(and(inArray(photos.orderId, orderIds), ne(photos.kind, 'chat')))
+      .orderBy(asc(photos.createdAt));
     for (const row of rows) {
       const list = byOrder.get(row.orderId!) ?? [];
       list.push(this.view(row));

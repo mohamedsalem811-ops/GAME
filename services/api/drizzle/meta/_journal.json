@@ -64,6 +64,13 @@
       "when": 1796698456348,
       "tag": "0008_order_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796699339299,
+      "tag": "0009_chat",
+      "breakpoints": true
     }
   ]
 }

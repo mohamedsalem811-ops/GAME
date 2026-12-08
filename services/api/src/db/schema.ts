@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   real,
   serial,
   text,
@@ -27,6 +28,9 @@ import {
   ROLES,
   SellerDeal,
   VEHICLE_TYPES,
+  CHAT_KINDS,
+  CHAT_ROLES,
+  CHAT_THREADS,
 } from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
@@ -40,6 +44,9 @@ export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
 export const photoKindEnum = pgEnum('photo_kind', PHOTO_KINDS);
 export const offerStatusEnum = pgEnum('offer_status', OFFER_STATUSES);
 export const orderEventEnum = pgEnum('order_event', ORDER_EVENTS);
+export const chatThreadEnum = pgEnum('chat_thread', CHAT_THREADS);
+export const chatRoleEnum = pgEnum('chat_role', CHAT_ROLES);
+export const chatKindEnum = pgEnum('chat_kind', CHAT_KINDS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -347,4 +354,36 @@ export const driverContracts = pgTable(
     signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('driver_contracts_driver_idx').on(t.driverId, t.signedAt)],
+);
+
+/** Messages in an order's two conversations: seller with driver, driver with recipient. */
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    thread: chatThreadEnum('thread').notNull(),
+    fromRole: chatRoleEnum('from_role').notNull(),
+    /** Null for the recipient, who has no account. */
+    fromUserId: uuid('from_user_id').references(() => users.id),
+    kind: chatKindEnum('kind').notNull(),
+    text: text('text'),
+    photoId: uuid('photo_id').references(() => photos.id),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('messages_order_thread_idx').on(t.orderId, t.thread, t.createdAt)],
+);
+
+/** When each side last read a conversation, for unread counts. */
+export const chatReads = pgTable(
+  'chat_reads',
+  {
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    thread: chatThreadEnum('thread').notNull(),
+    role: chatRoleEnum('role').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orderId, t.thread, t.role] })],
 );

@@ -59,3 +59,9 @@ label { font-weight: 600; font-size: 14px; }
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .steps li { display: flex; justify-content: space-between; gap: 12px; padding-inline-start: 18px; position: relative; }
 .steps li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }
+.chat-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+.bubble { display: flex; flex-direction: column; gap: 2px; max-width: 85%; align-self: flex-start; background: var(--surface-muted); border-radius: 14px; padding: 8px 12px; }
+.bubble.mine { align-self: flex-end; background: var(--brand-soft); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.chip { font: inherit; font-size: 14px; white-space: nowrap; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.bubble a { color: var(--brand-deep); font-weight: 600; }

@@ -11,6 +11,8 @@ import type {
   PhotoView,
   Quote,
   SellerLiveView,
+  ChatView,
+  SendMessageInput,
   QuoteRequest,
   QuoteResponse,
   SellerProfileInput,
@@ -100,6 +102,8 @@ export function useSellerApi() {
     orders: (params = '') => request<{ orders: SellerOrder[]; next: string | null }>(`/seller/orders${params}`),
     order: (id: string) => request<SellerOrder>(`/seller/orders/${id}`),
     live: (id: string) => request<SellerLiveView>(`/seller/orders/${id}/live`),
+    chat: (id: string, after?: string) => request<ChatView>(`/seller/orders/${id}/chat${after ? `?after=${encodeURIComponent(after)}` : ''}`),
+    sendChat: (id: string, body: SendMessageInput) => request<ChatView>(`/seller/orders/${id}/chat`, { method: 'POST', body: JSON.stringify(body) }),
     cancel: (id: string, reason?: string) => request<SellerOrder>(`/seller/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   };
 }

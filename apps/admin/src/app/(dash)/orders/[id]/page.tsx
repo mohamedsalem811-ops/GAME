@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { formatLibyanPhone, formatLyd } from '@wasly/shared';
+import { ChatMessage, ChatView, formatLibyanPhone, formatLyd } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { AdminOrder, EVENT_LABEL, FAIL_REASON_LABEL, PAYMENT_LABEL, PHOTO_KIND_LABEL, SIZE_LABEL, STATUS } from '@/lib/orders';
 import { backendFetch } from '@/lib/session';
@@ -17,6 +17,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const res = await backendFetch(`/admin/orders/${id}`);
   if (!res.ok) notFound();
   const o: AdminOrder = await res.json();
+  const chats: ChatView[] = await backendFetch(`/admin/orders/${id}/chat`).then((r) => (r.ok ? r.json() : []), () => []);
+  const ROLE: Record<ChatMessage['from'], [string, string]> = { seller: ['التاجر', 'Seller'], driver: ['السائق', 'Driver'], recipient: ['المستلم', 'Recipient'], staff: ['وصّلي', 'Wasly'] };
+  const when = (at: string) => new Date(at).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
   const zone = (z: { nameAr: string; nameEn: string } | null) => (z ? (lang === 'ar' ? z.nameAr : z.nameEn) : '—');
   const q = o.quote;
   const money: [string, number | undefined][] = q
@@ -130,6 +133,26 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </table>
           </section>
         )}
+        {chats.filter((c) => c.messages.length > 0).map((c) => (
+          <section className="card" key={c.thread}>
+            <h2>{c.thread === 'seller_driver' ? L('محادثة التاجر والسائق', 'Seller and driver chat') : L('محادثة السائق والمستلم', 'Driver and recipient chat')}</h2>
+            <table className="sim-table">
+              <tbody>
+                {c.messages.map((m) => (
+                  <tr key={m.id}>
+                    <td className="num" dir="ltr">{when(m.at)}</td>
+                    <td><b>{L(...ROLE[m.from])}{m.fromName ? ` · ${m.fromName}` : ''}</b></td>
+                    <td>
+                      {m.text}
+                      {m.photo && <a href={m.photo.url} target="_blank" rel="noreferrer">{L('صورة', 'Photo')}</a>}
+                      {m.location && <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noreferrer">{L('موقع', 'Location')}</a>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        ))}
       </div>
     </div>
   );

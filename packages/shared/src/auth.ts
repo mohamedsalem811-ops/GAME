@@ -79,5 +79,6 @@ export const API_ERRORS = [
   'fail_locked',
   'contract_changed',
   'cannot_rate',
+  'chat_closed',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

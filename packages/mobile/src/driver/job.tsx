@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
+import { router } from 'expo-router';
 import { DriverJobView, errorMessage, FAIL_REASONS, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
@@ -114,6 +115,21 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
             title={toSeller ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
             onPress={() => call(toSeller ? 'seller' : 'recipient')}
           />
+        </Row>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {(['seller_driver', 'driver_recipient'] as const).map((thread) => {
+            const n = job.unread[thread] ?? 0;
+            const title = thread === 'seller_driver' ? L('راسل التاجر', 'Message the seller') : L('راسل الزبون', 'Message the recipient');
+            return (
+              <Button
+                key={thread}
+                variant={n ? 'accent' : 'secondary'}
+                icon="chat"
+                title={n ? `${title} · ${n}` : title}
+                onPress={() => router.push(`/chat/${job.orderId}/${thread}` as never)}
+              />
+            );
+          })}
         </Row>
       </View>
 

@@ -2,4 +2,5 @@
 export { SellerHomeScreen, SellerOrdersScreen } from './today';
 export { SellerNewOrderScreen } from './new-order';
 export { SellerOrderScreen } from './order';
+export { SellerChatScreen } from './chat';
 export { SellerAccountScreen } from './account';

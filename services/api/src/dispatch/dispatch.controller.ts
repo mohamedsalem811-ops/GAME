@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   callSchema,
@@ -10,12 +10,19 @@ import {
   pickedUpSchema,
   releaseSchema,
   returnedSchema,
+  CHAT_THREADS,
+  ChatThread,
+  chatQuerySchema,
+  sendMessageSchema,
 } from '@wasly/shared';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { ZodPipe } from '../common/zod-pipe';
 import { DispatchService } from './dispatch.service';
 import { JobService } from './job.service';
+import { ChatService } from '../orders/chat.service';
+
+const threadPipe = new ZodPipe(z.enum(CHAT_THREADS));
 
 /** The driver app while working: online, location, offers and the current order. */
 @Controller('driver')
@@ -25,7 +32,30 @@ export class DriverWorkController {
   constructor(
     private readonly dispatch: DispatchService,
     private readonly job: JobService,
+    private readonly chat: ChatService,
   ) {}
+
+  /** The driver's conversations on an order they have (or delivered). */
+  @Get('orders/:id/chat/:thread')
+  chatRead(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('thread', threadPipe) thread: ChatThread,
+    @Query(new ZodPipe(chatQuerySchema)) q: z.output<typeof chatQuerySchema>,
+  ) {
+    return this.chat.forDriver(me.sub, id, thread, q.after);
+  }
+
+  @Post('orders/:id/chat/:thread')
+  @HttpCode(HttpStatus.OK)
+  chatSend(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('thread', threadPipe) thread: ChatThread,
+    @Body(new ZodPipe(sendMessageSchema)) body: z.output<typeof sendMessageSchema>,
+  ) {
+    return this.chat.sendDriver(me.sub, id, thread, body);
+  }
 
   @Get('work')
   async work(@CurrentUser() me: AccessPayload) {

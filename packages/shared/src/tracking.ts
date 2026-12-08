@@ -100,6 +100,9 @@ export interface TrackView {
   steps: { stage: TrackStage; at: string }[];
   rating: { stars: number; comment: string | null } | null;
   canRate: boolean;
+  /** Whether the recipient can message the driver now, and how many messages they haven't read. */
+  chatOpen: boolean;
+  chatUnread: number;
 }
 
 export const ratingSchema = z.object({
@@ -117,4 +120,6 @@ export interface SellerLiveView {
   etaMinutes: number | null;
   /** Meters left to the next stop. */
   metersLeft: number | null;
+  /** Unread messages from the driver. */
+  unread: number;
 }

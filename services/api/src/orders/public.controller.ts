@@ -1,9 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { ratingSchema, recipientLocationSchema } from '@wasly/shared';
+import { chatQuerySchema, ratingSchema, recipientLocationSchema, recipientMessageSchema } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { OrdersService } from './orders.service';
 import { TrackingService } from './tracking.service';
+import { ChatService } from './chat.service';
 
 const tokenPipe = new ZodPipe(z.string().regex(/^[A-Za-z0-9_-]{10,40}$/));
 
@@ -13,6 +14,7 @@ export class PublicController {
   constructor(
     private readonly orders: OrdersService,
     private readonly tracking: TrackingService,
+    private readonly chat: ChatService,
   ) {}
 
   @Get('locate/:token')
@@ -32,6 +34,18 @@ export class PublicController {
   @Get('track/:token')
   track(@Param('token', tokenPipe) token: string) {
     return this.tracking.byToken(token);
+  }
+
+  /** The recipient's conversation with the driver. */
+  @Get('track/:token/chat')
+  chatRead(@Param('token', tokenPipe) token: string, @Query(new ZodPipe(chatQuerySchema)) q: z.output<typeof chatQuerySchema>) {
+    return this.chat.forRecipient(token, q.after);
+  }
+
+  @Post('track/:token/chat')
+  @HttpCode(200)
+  chatSend(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(recipientMessageSchema)) body: z.output<typeof recipientMessageSchema>) {
+    return this.chat.sendRecipient(token, body);
   }
 
   @Post('track/:token/rating')

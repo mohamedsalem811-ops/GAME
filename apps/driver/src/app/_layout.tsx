@@ -3,5 +3,5 @@ import { RootStack } from '@wasly/mobile';
 import '@wasly/mobile/driver';
 
 export default function RootLayout() {
-  return <RootStack app="driver" />;
+  return <RootStack app="driver" screens={['home', 'chat/[order]/[thread]']} />;
 }

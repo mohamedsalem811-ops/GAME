@@ -7,12 +7,15 @@ import {
   ORDER_STATUSES,
   quoteRequestSchema,
   sellerProfileSchema,
+  chatQuerySchema,
+  sendMessageSchema,
 } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { PricingService } from '../pricing/pricing.service';
 import { TrackingService } from './tracking.service';
+import { ChatService } from './chat.service';
 import { OrdersService } from './orders.service';
 
 export const listQuerySchema = z.object({
@@ -33,6 +36,7 @@ export class SellerController {
     private readonly orders: OrdersService,
     private readonly pricing: PricingService,
     private readonly tracking: TrackingService,
+    private readonly chat: ChatService,
   ) {}
 
   @Get('profile')
@@ -102,6 +106,18 @@ export class SellerController {
   @Get('orders/:id/live')
   live(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
     return this.tracking.sellerLive(me.sub, id);
+  }
+
+  /** The conversation with the driver; `after` returns only newer messages, for polling. */
+  @Get('orders/:id/chat')
+  chatRead(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Query(new ZodPipe(chatQuerySchema)) q: z.output<typeof chatQuerySchema>) {
+    return this.chat.forSeller(me.sub, id, q.after);
+  }
+
+  @Post('orders/:id/chat')
+  @HttpCode(200)
+  chatSend(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(sendMessageSchema)) body: z.output<typeof sendMessageSchema>) {
+    return this.chat.sendSeller(me.sub, id, body);
   }
 
   @Post('orders/:id/cancel')

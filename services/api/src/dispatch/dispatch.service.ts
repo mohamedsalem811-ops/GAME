@@ -19,6 +19,7 @@ import { appSettings, auditLog, driverProfiles, orderEvents, orderOffers, orders
 import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
+import { ChatService } from '../orders/chat.service';
 
 export const DISPATCH_KEY = 'dispatch';
 const TICK_MS = 3000;
@@ -42,6 +43,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly photos: PhotosService,
     private readonly push: PushService,
+    private readonly chat: ChatService,
   ) {}
 
   onModuleInit() {
@@ -231,6 +233,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       needsCode: !!order.deliveryCode,
       failRules: { minCalls: s.failMinCalls, waitMinutes: s.failWaitMinutes },
       deliveryPhotoRequired: s.deliveryPhotoRequired,
+      unread: await this.chat.unread(order.id, 'driver'),
       pickup: { lat: order.pickupLat, lng: order.pickupLng, details: order.pickupDetails, zone: names.get(order.pickupZoneId) ?? null },
       seller: { name: seller?.name ?? null, shopName: seller?.shopName ?? null, phone: seller?.phone ?? '' },
       drop: {

@@ -150,6 +150,8 @@ export interface DriverJobView {
   failRules: { minCalls: number; waitMinutes: number };
   /** Whether a delivery photo is required. */
   deliveryPhotoRequired: boolean;
+  /** Unread chat messages, per conversation. */
+  unread: import('./chat').ChatUnread;
   pickup: { lat: number; lng: number; details: string | null; zone: { nameAr: string; nameEn: string } | null };
   seller: { name: string | null; shopName: string | null; phone: string };
   drop: { lat: number | null; lng: number | null; details: string | null; landmark: string | null; area: string | null; zone: { nameAr: string; nameEn: string } | null };
@@ -181,7 +183,7 @@ export const pushTokenSchema = z.object({
 export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 
 /** What a notification is about, so a tap opens the right screen. */
-export type PushData = { type: 'offer' | 'order' | 'cancelled'; orderId: string };
+export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat'; orderId: string; thread?: 'seller_driver' | 'driver_recipient' };
 /** Android channel for new offers: loud, vibrating, shown over other apps. */
 export const OFFER_CHANNEL = 'offers';
 export const ORDER_CHANNEL = 'orders';

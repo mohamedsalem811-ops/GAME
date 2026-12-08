@@ -21,6 +21,7 @@ import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles, users } from '../db/schema';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
+import { ChatService } from './chat.service';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
 const ACTIVE: OrderRow['status'][] = ['assigned', 'picked_up'];
@@ -45,6 +46,7 @@ export class TrackingService {
     @Inject(DB) private readonly db: Db,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly chat: ChatService,
   ) {}
 
   link(token: string) {
@@ -88,6 +90,8 @@ export class TrackingService {
       steps: this.steps(o),
       rating: o.ratingStars ? { stars: o.ratingStars, comment: o.ratingComment } : null,
       canRate: o.status === 'delivered' && !o.ratingStars,
+      chatOpen: active && !!o.driverId,
+      chatUnread: (await this.chat.unread(o.id, 'recipient')).driver_recipient ?? 0,
     };
   }
 
@@ -111,7 +115,7 @@ export class TrackingService {
     const o = await this.db.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.sellerId, sellerId)) });
     if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     const driver = o.driverId && ACTIVE.includes(o.status) ? await this.driver(o.driverId) : null;
-    return this.live(o, trackStage(o), driver);
+    return { ...this.live(o, trackStage(o), driver), unread: (await this.chat.unread(o.id, 'seller')).seller_driver ?? 0 };
   }
 
   /** The driver picked the parcel up: text the recipient their tracking link, once. */
@@ -134,7 +138,7 @@ export class TrackingService {
     }
   }
 
-  private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): SellerLiveView {
+  private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): Omit<SellerLiveView, 'unread'> {
     const driverAt =
       driver && driver.lastLat !== null && driver.lastLng !== null && driver.lastLocationAt
         ? { lat: driver.lastLat, lng: driver.lastLng, at: driver.lastLocationAt.toISOString() }

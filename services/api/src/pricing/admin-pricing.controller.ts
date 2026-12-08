@@ -24,6 +24,7 @@ import { auditLog, orders, sellerProfiles, users } from '../db/schema';
 import { listQuerySchema } from '../orders/seller.controller';
 import { OrdersService } from '../orders/orders.service';
 import { PricingService, zoneSummary } from './pricing.service';
+import { ChatService } from '../orders/chat.service';
 
 const simulateBodySchema = simulateSchema.extend({
   size: z.enum(PARCEL_SIZES).default('shoebox'),
@@ -42,6 +43,7 @@ export class AdminPricingController {
   constructor(
     private readonly pricing: PricingService,
     private readonly orders: OrdersService,
+    private readonly chat: ChatService,
     @Inject(DB) private readonly db: Db,
   ) {}
 
@@ -190,5 +192,12 @@ export class AdminPricingController {
   @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
   order(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.get(id);
+  }
+
+  /** Both of the order's conversations, for support. */
+  @Get('orders/:id/chat')
+  @Roles('super_admin', 'admin', 'dispatcher', 'support')
+  orderChat(@Param('id', ParseUUIDPipe) id: string) {
+    return this.chat.forStaff(id);
   }
 }

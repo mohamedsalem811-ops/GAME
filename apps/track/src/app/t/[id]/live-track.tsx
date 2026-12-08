@@ -5,6 +5,7 @@ import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { errorMessage, formatLyd, TrackStage, TrackView } from '@wasly/shared';
 import { GrowthFooter, RoadLine, ShopHeader } from '@/components/brand';
+import { ChatPanel } from './chat-panel';
 
 const POLL_MS = 5000;
 const MOVING: TrackStage[] = ['finding_driver', 'to_pickup', 'on_the_way', 'arrived'];
@@ -103,6 +104,7 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
               اتصل بالسائق
             </a>
           )}
+          {t.chatOpen && <ChatPanel token={token} unread={t.chatUnread} open={t.chatOpen} driverName={d.firstName ?? 'السائق'} />}
         </section>
       )}
 

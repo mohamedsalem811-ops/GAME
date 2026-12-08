@@ -75,7 +75,10 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const open = (data: Partial<PushData>) => {
-      if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
+      // A message opens the conversation; anything else, the order (seller) or the work screen (driver).
+      if (data.type === 'chat' && data.orderId && data.thread) {
+        router.push((app === 'seller' ? `/orders/${data.orderId}/chat` : `/chat/${data.orderId}/${data.thread}`) as never);
+      } else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
       else if (app === 'driver') router.push('/home' as never);
     };
     const received = Notifications.addNotificationReceivedListener((n) => emitPush(n.request.content.data as Partial<PushData>));
