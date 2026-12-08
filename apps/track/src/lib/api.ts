@@ -7,7 +7,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   const sent = new Headers(init.headers);
   const from = (await headers()).get('x-forwarded-for');
   if (from) sent.set('x-forwarded-for', from);
-  return apiFetch(`${path}`, { cache: 'no-store', ...init, headers: sent });
+  return fetch(`${API_URL}/api/${path.replace(/^\//, '')}`, { cache: 'no-store', ...init, headers: sent });
 }
 
 export const TOKEN_RE = /^[A-Za-z0-9_-]{10,40}$/;
