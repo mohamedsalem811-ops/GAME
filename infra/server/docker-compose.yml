@@ -1,5 +1,6 @@
-# Wasly test server. Lives in /opt/wasly next to .env (created by bootstrap.sh).
-# Deployed by GitHub Actions (.github/workflows/deploy.yml); images are loaded, not pulled.
+# Wasly server, test or production. Lives in /opt/wasly next to .env (created by bootstrap.sh),
+# whose WASLY_ENV says which one this is. Deployed by GitHub Actions (deploy-server.yml);
+# images are loaded, not pulled.
 name: wasly
 
 # Container logs rotate: at most 5 files of 10 MB per service.
@@ -16,7 +17,7 @@ services:
     environment:
       API_DOMAIN: ${API_DOMAIN}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
-      TRACK_DOMAIN: ${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      TRACK_DOMAIN: ${TRACK_DOMAIN:?set TRACK_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -28,6 +29,7 @@ services:
     logging: *logging
     environment:
       NODE_ENV: production
+      WASLY_ENV: ${WASLY_ENV:-test}
       PORT: 4000
       DATABASE_URL: postgres://wasly:${POSTGRES_PASSWORD}@postgres:5432/wasly
       REDIS_URL: redis://redis:6379
@@ -35,11 +37,12 @@ services:
       SMS_PROVIDER: ${SMS_PROVIDER:-resala}
       RESALA_API_KEY: ${RESALA_API_KEY:-}
       RESALA_SENDER: ${RESALA_SENDER:-}
+      RESALA_TEST_MODE: ${RESALA_TEST_MODE:-false}
       SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE}
       CORS_ORIGINS: https://${ADMIN_DOMAIN}
       FILES_DIR: /data/files
       PUBLIC_API_URL: https://${API_DOMAIN}
-      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-}
@@ -58,7 +61,7 @@ services:
     logging: *logging
     environment:
       API_URL: http://api:4000
-      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
     depends_on: [api]
@@ -70,7 +73,7 @@ services:
     logging: *logging
     environment:
       API_URL: http://api:4000
-      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
     depends_on: [api]

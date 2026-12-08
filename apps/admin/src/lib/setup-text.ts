@@ -106,8 +106,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   production_server: {
     ar: 'خادم الإطلاق الرسمي',
     en: 'Launch server',
-    howAr: 'خادم للتشغيل الحقيقي منفصل عن خادم الاختبار، وسجلات DNS لعناوينه (api وadmin وtrack على wasl.com.ly). يجهّزه Claude بعد أن تشتريه، ونسخ احتياطية يومية.',
-    howEn: 'A live server separate from the test one, and DNS records for its addresses (api, admin and track on wasl.com.ly). Claude sets it up, with daily backups, once you buy it.',
+    howAr: 'خادم منفصل عن خادم الاختبار (4 معالجات، 8 GB ذاكرة، 80 GB قرص)، وسجلات DNS: api.wasl.com.ly وadmin.wasl.com.ly وwasl.com.ly. خطوات التجهيز والنشر والرجوع لنسخة سابقة في docs/production.md، وجُرّبت كلها على خادم الاختبار.',
+    howEn: 'A server separate from the test one (4 vCPU, 8 GB RAM, 80 GB disk), and DNS records for api.wasl.com.ly, admin.wasl.com.ly and wasl.com.ly. Setup, deploy and rollback steps are in docs/production.md, all rehearsed on the test server.',
   },
   google_maps: {
     ar: 'مفتاح خرائط Google',

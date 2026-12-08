@@ -1,0 +1,63 @@
+name: Deploy production
+
+# Started by hand: Actions > Deploy production > Run workflow.
+#  - deploy: puts a commit that passed CI on the production server.
+#  - rollback: goes back to the version that ran before the last deploy.
+#  - rehearsal: runs every production step on the test server instead, to try them.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to deploy
+        default: claude/epic-newton-vtq3o1
+        required: true
+      action:
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      rehearsal:
+        type: boolean
+        description: Rehearsal on the test server
+        default: false
+
+concurrency:
+  # Shares the test server's queue during a rehearsal, so two deploys never overlap there.
+  group: ${{ inputs.rehearsal && 'deploy-test' || 'deploy-production' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  passed-ci:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - name: The commit passed CI
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          [ "$ACTION" = rollback ] && exit 0
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success&per_page=1" --jq '.total_count')
+          if [ "${result:-0}" -lt 1 ]; then
+            echo "Commit $sha has no green CI run. Push it and wait for CI first." >&2
+            exit 1
+          fi
+          echo "Commit $sha passed CI."
+
+  deploy:
+    needs: passed-ci
+    uses: ./.github/workflows/deploy-server.yml
+    with:
+      target: production
+      ref: ${{ needs.passed-ci.outputs.sha }}
+      action: ${{ inputs.action }}
+      rehearsal: ${{ inputs.rehearsal }}
+    secrets: inherit

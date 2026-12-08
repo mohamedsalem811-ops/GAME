@@ -24,5 +24,8 @@ COPY --from=build /repo/services/api/drizzle ./drizzle
 # The photo folder belongs to the app user, so a new volume mounted here does too.
 RUN mkdir -p /data/files && chown node:node /data/files
 USER node
+# The commit, so /api/health can say which build is live. Set last: it changes every build.
+ARG GIT_SHA=dev
+ENV GIT_SHA=$GIT_SHA
 EXPOSE 4000
 CMD ["node", "dist/main.js"]

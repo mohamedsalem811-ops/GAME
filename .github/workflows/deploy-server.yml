@@ -1,0 +1,66 @@
+name: Deploy a server
+
+# The one deploy path, shared by the test server (deploy.yml) and production
+# (deploy-production.yml). The server-side steps are in infra/server/deploy.sh.
+on:
+  workflow_call:
+    inputs:
+      target: { type: string, required: true, description: test or production }
+      ref: { type: string, required: true, description: The commit to deploy }
+      action: { type: string, default: deploy, description: deploy or rollback }
+      rehearsal: { type: boolean, default: false, description: Run the production steps on the test server }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Production secrets (DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS) live in the
+    # "production" environment, which can require an approval; the test server's are repository secrets.
+    environment: ${{ (inputs.target == 'production' && !inputs.rehearsal) && 'production' || 'test' }}
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      TARGET: ${{ inputs.target }}
+      ACTION: ${{ inputs.action }}
+      REHEARSAL: ${{ inputs.rehearsal && 'rehearsal' || '' }}
+    steps:
+      - name: Check that the server is set up
+        id: ready
+        run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "DEPLOY_HOST secret not set for $TARGET yet; skipping (see docs/server-setup.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Build images
+        if: steps.ready.outputs.go == 'true' && inputs.action == 'deploy'
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+          docker build -f services/api/Dockerfile --build-arg GIT_SHA="$sha" -t wasly-api:latest .
+          docker build -f apps/admin/Dockerfile -t wasly-admin:latest .
+          docker build -f apps/track/Dockerfile -t wasly-track:latest .
+          docker save wasly-api:latest wasly-admin:latest wasly-track:latest | gzip > images.tar.gz
+      - name: SSH access
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Upload
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          files="infra/server/docker-compose.yml infra/server/Caddyfile infra/server/backup.sh infra/server/restore-test.sh infra/server/deploy.sh infra/server/production-check.sh infra/server/smoke.sh"
+          [ "$ACTION" = deploy ] && files="images.tar.gz $files"
+          scp $files "wasly@$DEPLOY_HOST:/opt/wasly/"
+          ssh "wasly@$DEPLOY_HOST" 'chmod +x /opt/wasly/*.sh'
+      - name: ${{ inputs.action == 'rollback' && 'Roll back' || 'Deploy' }}
+        if: steps.ready.outputs.go == 'true'
+        run: ssh "wasly@$DEPLOY_HOST" "/opt/wasly/deploy.sh $ACTION $TARGET ${SHA:--} $REHEARSAL"
+      - name: Smoke test the public sites
+        if: steps.ready.outputs.go == 'true'
+        run: ssh "wasly@$DEPLOY_HOST" /opt/wasly/smoke.sh

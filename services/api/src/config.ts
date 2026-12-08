@@ -2,6 +2,10 @@ import { z } from 'zod';
 
 const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** Which server this is. The test server also runs NODE_ENV=production; this tells them apart. */
+  WASLY_ENV: z.enum(['local', 'test', 'production']).default('local'),
+  /** The commit this build came from, shown by /api/health so a deploy can check what is live. */
+  GIT_SHA: z.string().default('dev'),
   PORT: z.coerce.number().default(4000),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
@@ -48,7 +52,27 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (config.NODE_ENV === 'production' && config.SMS_PROVIDER === 'console') {
     throw new Error('Invalid configuration:\nSMS_PROVIDER=console is for testing only; use resala in production');
   }
+  const unsafe = productionProblems(config);
+  if (unsafe.length) throw new Error(`Invalid configuration for the production server:\n${unsafe.join('\n')}`);
   return config;
+}
+
+/** What must be true before real customers use the server. Empty unless WASLY_ENV=production. */
+export function productionProblems(c: AppConfig): string[] {
+  if (c.WASLY_ENV !== 'production') return [];
+  const problems: string[] = [];
+  const isPublicHttps = (u: string) => /^https:\/\//.test(u) && !/localhost|127\.0\.0\.1|-test\./.test(u);
+  if (c.NODE_ENV !== 'production') problems.push('NODE_ENV must be production');
+  if (c.RESALA_TEST_MODE) problems.push('RESALA_TEST_MODE must be off: login codes would not be sent');
+  if (!c.RESALA_SENDER) problems.push('RESALA_SENDER is required');
+  if (!c.SUPER_ADMIN_PHONE) problems.push('SUPER_ADMIN_PHONE is required');
+  if (!isPublicHttps(c.PUBLIC_API_URL)) problems.push('PUBLIC_API_URL must be the public https address, not a test one');
+  if (!isPublicHttps(c.PUBLIC_TRACK_URL)) problems.push('PUBLIC_TRACK_URL must be the public https address, not a test one');
+  const origins = c.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
+  if (!origins.length || origins.some((o) => o === '*' || !isPublicHttps(o))) problems.push('CORS_ORIGINS must list the dashboard’s https address only');
+  if (c.JWT_ACCESS_SECRET.length < 48) problems.push('JWT_ACCESS_SECRET must be at least 48 characters');
+  if (c.REFRESH_TOKEN_TTL_DAYS > 60) problems.push('REFRESH_TOKEN_TTL_DAYS must be 60 or less');
+  return problems;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

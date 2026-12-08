@@ -69,7 +69,7 @@ describeDb('auth flow (e2e)', () => {
   });
 
   it('reports health', async () => {
-    await http().get('/api/health').expect(200, { status: 'ok', service: 'wasly-api' });
+    expect((await http().get('/api/health').expect(200)).body).toMatchObject({ status: 'ok', service: 'wasly-api', env: 'local' });
   });
 
   it('rejects an invalid phone', async () => {

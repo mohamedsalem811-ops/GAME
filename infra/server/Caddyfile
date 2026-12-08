@@ -1,15 +1,35 @@
 # HTTPS certificates are issued automatically once DNS points here.
-{$API_DOMAIN} {
+
+(common) {
 	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}
+
+{$API_DOMAIN} {
+	import common
 	reverse_proxy api:4000
 }
 
 {$ADMIN_DOMAIN} {
-	encode gzip
+	import common
+	header {
+		# The dashboard is never shown inside another site.
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+	}
 	reverse_proxy admin:3000
 }
 
 {$TRACK_DOMAIN} {
-	encode gzip
+	import common
+	header {
+		X-Frame-Options DENY
+		# Tracking links carry a secret in the path: other sites (map tiles) see only the domain.
+		Referrer-Policy strict-origin
+	}
 	reverse_proxy track:3001
 }
