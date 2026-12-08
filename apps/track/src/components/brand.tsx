@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { BRAND_COLORS, MARK_PATHS } from '@wasly/shared';
 
 /** The Waw Wheel: the و of وصّلي as a wheel in motion. */
@@ -43,7 +44,7 @@ export function GrowthFooter({ home = false }: { home?: boolean }) {
     <footer className="footer-growth">
       <Mark size={36} />
       <p className="small muted">عندك متجر على فيسبوك أو إنستغرام؟ وصّل طلباتك في طرابلس مع وصّلي.</p>
-      {home ? null : <a className="btn btn-ghost" href="/">تعرّف على وصّلي</a>}
+      {home ? null : <Link className="btn btn-ghost" href="/">تعرّف على وصّلي</Link>}
     </footer>
   );
 }

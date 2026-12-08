@@ -128,7 +128,7 @@ export function SupportDesk({ lang, me, initial }: { lang: Language; me: { id: s
                 {m.text && <p>{m.text}</p>}
                 {m.photo && (
                   <a href={m.photo.url} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    { }
                     <img src={m.photo.url} alt={L('صورة', 'Photo')} className="msg-photo" />
                   </a>
                 )}
@@ -225,7 +225,7 @@ export function SupportDesk({ lang, me, initial }: { lang: Language; me: { id: s
             <section className="card">
               <h2>{L('المتابعة', 'Follow-up')}</h2>
               <p className="muted small" style={{ margin: 0 }}>
-                {L('المسؤول:', 'Handled by:')} <b>{t.assignee?.name ?? L('لا أحد', 'Nobody')}</b>
+                {L('المسؤول:', 'Handled by:')} <b>{t.assignee ? <bdi>{t.assignee.name}</bdi> : L('لا أحد', 'Nobody')}</b>
               </p>
               <div className="actions">
                 {t.assignee?.id !== me.id && (

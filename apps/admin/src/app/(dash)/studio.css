@@ -185,3 +185,16 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .share-bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--brand); vertical-align: middle; margin-inline-end: 8px; }
 [dir='rtl'] .share-bar { border-radius: 4px 0 0 4px; }
 .link-btn { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+
+/* Phones: nothing may push the page wider than the screen. */
+.studio { min-width: 0; }
+.studio > *, .studio-top > *, .report-grid > *, .support-grid > * { min-width: 0; }
+@media (max-width: 760px) {
+  .seg { display: flex; max-width: 100%; overflow-x: auto; }
+  .seg button, .seg a { white-space: nowrap; flex: none; }
+  .money-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .report-grid { grid-template-columns: 1fr; }
+  .studio-head { flex-wrap: wrap; }
+  .studio .card { padding: 16px; }
+}
+.quick-links { display: flex; flex-wrap: wrap; gap: 10px; }

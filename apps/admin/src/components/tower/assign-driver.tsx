@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { distanceMeters, errorMessage, formatLibyanPhone, Language, TowerDriver, TowerView } from '@wasly/shared';
+import { distanceMeters, errorMessage, formatLibyanPhone, Language, ltrIsolate, TowerDriver, TowerView } from '@wasly/shared';
 import { api, makeL, VEHICLE_LABEL } from '@/lib/text';
 
 interface Props {
@@ -59,7 +59,7 @@ export function AssignDriver({ lang, order, drivers: given, onDone }: Props) {
   }
 
   const label = (o: (typeof options)[number]) => {
-    const parts = [o.d.name ?? formatLibyanPhone(o.d.phone)];
+    const parts = [o.d.name ?? ltrIsolate(formatLibyanPhone(o.d.phone))];
     if (o.km != null) parts.push(`${o.km.toFixed(1)} ${L('كم', 'km')}`);
     if (o.d.vehicle && !o.fits) parts.push(L(...VEHICLE_LABEL[o.d.vehicle]));
     if (o.d.orderId) parts.push(L('معه طلب', 'on an order'));

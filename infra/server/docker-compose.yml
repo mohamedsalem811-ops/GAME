@@ -41,6 +41,8 @@ services:
       PUBLIC_API_URL: https://${API_DOMAIN}
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-}
     volumes:
       - files:/data/files
     depends_on:
@@ -54,6 +56,8 @@ services:
     environment:
       API_URL: http://api:4000
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
     depends_on: [api]
 
   # Recipient pages (pin link, tracking): no login, talks to the API from the server side.
@@ -64,6 +68,8 @@ services:
     environment:
       API_URL: http://api:4000
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
     depends_on: [api]
 
   postgres:

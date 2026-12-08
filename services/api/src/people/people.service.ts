@@ -172,13 +172,19 @@ export class PeopleService {
       else if (phone) id = (await this.db.select({ id: users.id }).from(users).where(eq(users.phone, phone)))[0]?.id ?? id;
       where.push(eq(auditLog.targetId, id));
     }
-    if (q.before) where.push(lt(auditLog.createdAt, new Date(q.before)));
+    if (q.before) {
+      where.push(
+        q.before.includes('T')
+          ? lt(auditLog.createdAt, new Date(q.before))
+          : sql`(${auditLog.createdAt}, ${auditLog.id}) < (select a.created_at, a.id from audit_log a where a.id = ${q.before})`,
+      );
+    }
     const rows = await this.db
       .select({ log: auditLog, name: users.name, phone: users.phone, role: users.role })
       .from(auditLog)
       .leftJoin(users, eq(users.id, auditLog.actorId))
       .where(where.length ? and(...where) : undefined)
-      .orderBy(desc(auditLog.createdAt))
+      .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
       .limit(q.limit + 1);
     const page = rows.slice(0, q.limit);
 
@@ -216,7 +222,7 @@ export class PeopleService {
         target: target(log.targetId),
         data: log.data,
       })),
-      next: rows.length > q.limit ? page[page.length - 1].log.createdAt.toISOString() : null,
+      next: rows.length > q.limit ? page[page.length - 1].log.id : null,
     };
   }
 

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { isRtl } from '@wasly/shared';
+import { isRtl, MAP_TILES_META, mapTilesFromEnv } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
@@ -15,6 +15,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { lang } = await getT();
   return (
     <html lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'} className={plex.variable}>
+      <head>
+        <meta name={MAP_TILES_META} content={JSON.stringify(mapTilesFromEnv(process.env))} />
+      </head>
       <body>{children}</body>
     </html>
   );

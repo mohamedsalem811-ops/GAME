@@ -110,7 +110,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 // Signed links from the API; they work for about an hour, so reload the page for fresh ones.
                 <figure key={p.id} style={{ margin: 0 }}>
                   <a href={p.url} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    { }
                     <img src={p.url} alt={`${PHOTO_KIND_LABEL(L, p.kind)} ${n + 1}`} width={120} height={Math.round((120 * p.height) / p.width)} loading="lazy" />
                   </a>
                   <figcaption className="small muted">{PHOTO_KIND_LABEL(L, p.kind)}</figcaption>

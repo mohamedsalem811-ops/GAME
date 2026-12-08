@@ -7,6 +7,7 @@ import { currentUser } from '@/lib/session';
 import { Mark } from '@/components/mark';
 import { setupStatus } from '@/lib/setup';
 import { SearchPalette } from '@/components/search-palette';
+import { SidebarNav } from '@/components/sidebar-nav';
 import { TOWER_ROLES } from '@/lib/tower';
 import { MANAGE_ROLES } from '@/lib/people';
 import { SUPPORT_ROLES } from '@/lib/support';
@@ -28,6 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="shell">
       <aside className="sidebar">
         <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
+        <SidebarNav label={L('القائمة', 'Menu')} badge={setupLeft + supportDue}>
         <SearchPalette lang={lang} />
         <Link href="/">{t('nav.overview')}</Link>
         {TOWER_ROLES.includes(user.role) && <Link href="/tower">{L('برج المراقبة', 'Control tower')}</Link>}
@@ -58,6 +60,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="muted">{t(`role.${user.role}` as MessageKey)}</div>
         <LanguageToggle to={lang === 'ar' ? 'en' : 'ar'} label={t('lang.switch')} />
         <LogoutButton label={t('auth.logout')} />
+        </SidebarNav>
       </aside>
       <main className="main">
         {setupLeft > 0 && (

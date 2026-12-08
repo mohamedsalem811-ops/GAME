@@ -1,5 +1,8 @@
 import Link from 'next/link';
-import { formatLibyanPhone, formatLyd, ltrIsolate, MessageKey, ReportView } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, MessageKey, ReportView } from '@wasly/shared';
+import { TOWER_ROLES } from '@/lib/tower';
+import { SUPPORT_ROLES } from '@/lib/support';
+import { MONEY_ROLES } from '@/lib/money';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { makeL } from '@/lib/text';
@@ -16,11 +19,20 @@ export default async function OverviewPage() {
     : null;
   return (
     <div className="studio">
-      <section className="card">
-        <h1>{t('dash.overview.title')}</h1>
-        <p>{t('home.loggedInAs', { phone: ltrIsolate(formatLibyanPhone(user.phone)) })}</p>
-        <p style={{ margin: 0 }}>{t('home.role', { role: t(`role.${user.role}` as MessageKey) })}</p>
-      </section>
+      <header className="studio-head">
+        <div>
+          <h1>{user.name ? L(`مرحبًا، ${user.name}`, `Hello, ${user.name}`) : t('dash.overview.title')}</h1>
+          <p className="muted">
+            {t(`role.${user.role}` as MessageKey)} · <bdi dir="ltr">{formatLibyanPhone(user.phone)}</bdi>
+          </p>
+        </div>
+      </header>
+      <nav className="quick-links" aria-label={L('اختصارات', 'Shortcuts')}>
+        {TOWER_ROLES.includes(user.role) && <Link className="button-link" href="/tower">{L('برج المراقبة', 'Control tower')}</Link>}
+        <Link className="button-link" href="/orders">{L('الطلبات', 'Orders')}</Link>
+        {SUPPORT_ROLES.includes(user.role) && <Link className="button-link" href="/support">{L('الدعم', 'Support')}</Link>}
+        {MONEY_ROLES.includes(user.role) && <Link className="button-link" href="/money/desk">{L('خزينة النقد', 'Cash desk')}</Link>}
+      </nav>
       {r && (
         <section className="card">
           <div className="grid-head">

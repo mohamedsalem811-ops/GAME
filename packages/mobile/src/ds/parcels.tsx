@@ -1,7 +1,7 @@
 import Svg, { Path, Rect } from 'react-native-svg';
 import { svgA11y } from './svg-a11y';
 
-/** Parcel sizes as pictograms instead of words. Limits are checked by the API in step 3. */
+/** Parcel sizes as pictograms instead of words. The API checks the limits. */
 import type { ParcelSize } from '@wasly/shared';
 export { PARCEL_SIZES, type ParcelSize } from '@wasly/shared';
 

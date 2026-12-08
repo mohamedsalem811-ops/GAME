@@ -15,7 +15,7 @@ import {
 export const ORDER_STATUSES = [
   /** Waiting for the recipient to drop a pin through their link. */
   'awaiting_location',
-  /** Priced and waiting for a driver (dispatch arrives in step 4). */
+  /** Priced and waiting for a driver. */
   'pending',
   'assigned',
   'picked_up',

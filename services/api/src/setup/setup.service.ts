@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { AUTO_SETUP_ITEMS, SETUP_ITEMS, SetupItem, setupPhase, SetupStatus } from '@wasly/shared';
 import { readFinanceSettings } from '../money/finance-settings';
 import { APP_CONFIG, AppConfig } from '../config';
@@ -28,6 +28,8 @@ export class SetupService {
       cash_point: Boolean(finance.cashPoint.address && finance.cashPoint.hours),
       bank_account: Boolean(finance.bank.bankName && finance.bank.accountName && (finance.bank.accountNumber || finance.bank.iban)),
       google_maps: Boolean(this.config.GOOGLE_MAPS_API_KEY),
+      map_tiles: Boolean(this.config.MAP_TILE_URL),
+      offsite_backups: Boolean(this.config.RCLONE_CONFIG_OFFSITE_TYPE),
     };
     return SETUP_ITEMS.map((key) => {
       const isAuto = AUTO_SETUP_ITEMS.includes(key);
@@ -43,14 +45,20 @@ export class SetupService {
 
   async mark(actorId: string, key: SetupItem, done: boolean): Promise<SetupStatus[]> {
     if (AUTO_SETUP_ITEMS.includes(key)) return this.status();
-    const marked = await this.marked();
-    if (done) marked[key] = { at: new Date().toISOString(), by: actorId };
-    else delete marked[key];
+    // Changes only this item inside the stored list, so two people marking different items at once both count.
+    const entry = { [key]: { at: new Date().toISOString(), by: actorId } };
     await this.db.transaction(async (tx) => {
       await tx
         .insert(appSettings)
-        .values({ key: SETUP_DONE_KEY, value: marked, updatedBy: actorId })
-        .onConflictDoUpdate({ target: appSettings.key, set: { value: marked, updatedBy: actorId, updatedAt: new Date() } });
+        .values({ key: SETUP_DONE_KEY, value: done ? entry : {}, updatedBy: actorId })
+        .onConflictDoUpdate({
+          target: appSettings.key,
+          set: {
+            value: done ? sql`${appSettings.value} || ${JSON.stringify(entry)}::jsonb` : sql`${appSettings.value} - ${key}::text`,
+            updatedBy: actorId,
+            updatedAt: new Date(),
+          },
+        });
       await tx.insert(auditLog).values({ actorId, action: 'setup.mark', data: { key, done } });
     });
     return this.status();

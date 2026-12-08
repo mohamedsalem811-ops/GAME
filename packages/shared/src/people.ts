@@ -81,7 +81,8 @@ export const auditQuerySchema = z.object({
   action: z.string().trim().max(60).optional(),
   actor: z.string().uuid().optional(),
   target: z.string().trim().max(80).optional(),
-  before: z.string().datetime().optional(),
+  /** The `next` of the page before: the last entry's id. */
+  before: z.union([z.string().uuid(), z.string().datetime()]).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 

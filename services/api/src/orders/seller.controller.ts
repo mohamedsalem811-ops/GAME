@@ -23,7 +23,8 @@ import { FinanceService } from '../money/finance.service';
 
 export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
-  before: z.string().datetime().optional(),
+  /** The `next` of the page before: the last order's id (older apps send its time). */
+  before: z.union([z.string().uuid(), z.string().datetime()]).optional(),
   status: z
     .string()
     .optional()

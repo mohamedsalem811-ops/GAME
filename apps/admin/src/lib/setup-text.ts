@@ -115,6 +115,24 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howAr: 'لدبابيس الخريطة داخل التطبيق. أرسله إلى Claude عبر النموذج الآمن، لا في المحادثة. يُعلَّم تلقائيًا حين يُضاف على الخادم.',
     howEn: 'For map pins inside the app. Send it to Claude through the secure form, not in the chat. Marked done automatically once it is on the server.',
   },
+  map_tiles: {
+    ar: 'مزوّد صور الخريطة',
+    en: 'Map picture provider',
+    howAr: 'الخرائط تستخدم الآن صور CARTO المجانية، وهي للتجربة فقط. أنشئ حسابًا لدى مزوّد بأسماء عربية (مثل MapTiler أو Stadia Maps) وأرسل رابط الصور ومفتاحه إلى Claude عبر النموذج الآمن. يُعلَّم تلقائيًا حين يُضاف على الخادم.',
+    howEn: "The maps use CARTO's free pictures for now, which are for testing only. Open an account with a provider that has Arabic labels (such as MapTiler or Stadia Maps) and send its tile address and key to Claude through the secure form. Marked done automatically once it is on the server.",
+  },
+  offsite_backups: {
+    ar: 'نسخ احتياطية خارج الخادم',
+    en: 'Backups off the server',
+    howAr: 'النسخ اليومية محفوظة الآن على الخادم نفسه فقط. افتح مساحة تخزين (مثل Backblaze B2 أو Cloudflare R2) وأرسل بيانات الدخول إليها إلى Claude عبر النموذج الآمن. يُعلَّم تلقائيًا حين تُضاف على الخادم.',
+    howEn: 'Daily backups are only on the server itself for now. Open a storage account (such as Backblaze B2 or Cloudflare R2) and send its access details to Claude through the secure form. Marked done automatically once they are on the server.',
+  },
+  push_apple: {
+    ar: 'إشعارات آيفون (مفتاح Apple)',
+    en: 'iPhone notifications (Apple key)',
+    howAr: 'من حساب Apple Developer: أنشئ مفتاح APNs وارفعه في expo.dev ضمن بيانات اعتماد iOS للتطبيقين. لا ترسله في المحادثة. علّمه كمنجز بعد رفعه.',
+    howEn: 'In the Apple Developer account: create an APNs key and upload it at expo.dev under the iOS credentials of both apps. Do not send it in the chat. Mark it done once uploaded.',
+  },
   track_dns: {
     ar: 'سجل DNS لصفحة الزبون',
     en: "DNS record for the customer's page",

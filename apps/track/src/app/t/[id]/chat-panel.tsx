@@ -151,7 +151,7 @@ function Bubble({ m }: { m: ChatMessage }) {
       {!m.mine && <span className="small muted">{m.fromName ?? 'السائق'}</span>}
       {m.photo && (
         <a href={m.photo.url} target="_blank" rel="noreferrer">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
+          { }
           <img src={m.photo.url} alt="صورة من السائق" style={{ maxWidth: '100%', borderRadius: 12 }} />
         </a>
       )}

@@ -86,7 +86,7 @@ export function ControlTower({ lang, canAssign }: { lang: Language; canAssign: b
         <button type="button" className={`board-card${o.id === selectedId ? ' is-selected' : ''}`} onClick={() => setSelectedId(o.id)}>
           <span className="row between"><b dir="ltr">{o.code}</b><span className="muted small">{ago(L, o.createdAt, now)}</span></span>
           <span className="small">{o.seller.shopName ?? o.seller.name ?? '—'} → {o.recipient.name}</span>
-          <span className="muted small">{d ? (d.name ?? formatLibyanPhone(d.phone)) : L(`جولة ${o.dispatchRound}`, `Round ${o.dispatchRound}`)}</span>
+          <span className="muted small">{d ? <bdi>{d.name ?? formatLibyanPhone(d.phone)}</bdi> : L(`جولة ${o.dispatchRound}`, `Round ${o.dispatchRound}`)}</span>
         </button>
       </li>
     );
@@ -122,7 +122,7 @@ export function ControlTower({ lang, canAssign }: { lang: Language; canAssign: b
                     <span className="muted small">
                       {o ? <bdi dir="ltr">{o.code}</bdi> : null}
                       {o && d ? ' · ' : null}
-                      {d ? (d.name ?? formatLibyanPhone(d.phone)) : null} · {ago(L, a.since, now)}
+                      {d ? <bdi>{d.name ?? formatLibyanPhone(d.phone)}</bdi> : null} · {ago(L, a.since, now)}
                     </span>
                   </>
                 );

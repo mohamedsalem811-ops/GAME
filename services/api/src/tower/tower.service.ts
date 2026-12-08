@@ -167,7 +167,8 @@ export class TowerService {
         avgPickup: sql<number | null>`round(avg(extract(epoch from (${orders.pickedUpAt} - ${orders.createdAt})) / 60) filter (where ${orders.pickedUpAt} >= ${dayStart}))::int`,
       })
       .from(orders)
-      .where(sql`${orders.createdAt} >= ${new Date(dayStart.getTime() - 24 * 3600_000)}`);
+      // Counted by when it happened today, whenever the order was created.
+      .where(sql`${orders.deliveredAt} >= ${dayStart} or ${orders.pickedUpAt} >= ${dayStart}`);
 
     const online = drivers.filter((d) => d.online);
     return {

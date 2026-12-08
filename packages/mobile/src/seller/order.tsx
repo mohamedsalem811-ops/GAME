@@ -68,6 +68,7 @@ export function SellerOrderScreen({ id }: { id: string }) {
   const link = o.status === 'awaiting_location' && o.locationToken ? pinLink(o.locationToken) : null;
   const canCancel = FREE_CANCEL_STATUSES.includes(o.status) || PAID_CANCEL_STATUSES.includes(o.status);
   const paidCancel = PAID_CANCEL_STATUSES.includes(o.status);
+  const cancelFee = o.cancelFeeNow ?? null;
   const message = link
     ? L(`مرحبًا ${o.recipient.name}، حدّد موقعك ليصلك طلبك: ${link}`, `Hi ${o.recipient.name}, drop your pin so we can deliver your order: ${link}`)
     : '';
@@ -352,7 +353,9 @@ export function SellerOrderScreen({ id }: { id: string }) {
             <Txt variant="bodyStrong">{L('إلغاء هذا الطلب؟', 'Cancel this order?')}</Txt>
             <Txt variant="small" tone="muted">
               {paidCancel
-                ? L('السائق في الطريق إليك، لذلك تُخصم رسوم الإلغاء.', 'A driver is on the way to you, so the cancellation fee applies.')
+                ? cancelFee != null
+                  ? L(`السائق في الطريق إليك، لذلك تُخصم رسوم إلغاء ${toLyd(cancelFee)} د.ل.`, `A driver is on the way to you, so a cancellation fee of LYD ${toLyd(cancelFee)} applies.`)
+                  : L('السائق في الطريق إليك، لذلك تُخصم رسوم الإلغاء.', 'A driver is on the way to you, so the cancellation fee applies.')
                 : L('مجاني، لم يقبله سائق بعد.', 'Free: no driver has accepted it yet.')}
             </Txt>
             {error ? <Txt tone="danger">{errorMessage(lang, error)}</Txt> : null}
@@ -370,7 +373,13 @@ export function SellerOrderScreen({ id }: { id: string }) {
             variant="ghost"
             icon="close"
             title={L('ألغِ الطلب', 'Cancel the order')}
-            hint={paidCancel ? L('تُخصم رسوم الإلغاء', 'The cancellation fee applies') : L('مجاني قبل أن يقبله سائق', 'Free until a driver accepts')}
+            hint={
+              paidCancel
+                ? cancelFee != null
+                  ? L(`رسوم الإلغاء ${toLyd(cancelFee)} د.ل`, `Cancellation fee LYD ${toLyd(cancelFee)}`)
+                  : L('تُخصم رسوم الإلغاء', 'The cancellation fee applies')
+                : L('مجاني قبل أن يقبله سائق', 'Free until a driver accepts')
+            }
             onPress={() => setConfirmCancel(true)}
           />
         )

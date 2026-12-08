@@ -20,3 +20,4 @@ export * from './people';
 export * from './support';
 export * from './reports';
 export * from './office';
+export * from './map-tiles';

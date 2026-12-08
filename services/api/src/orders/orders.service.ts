@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, lt, SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomBytes, randomInt } from 'node:crypto';
 import {
@@ -298,17 +298,23 @@ export class OrdersService {
 
   async list(where: SQL | undefined, opts: { limit: number; before?: string }) {
     const ctx = await this.pricing.context();
-    const conds = [where, opts.before ? lt(orders.createdAt, new Date(opts.before)) : undefined].filter(Boolean) as SQL[];
+    // Time and id together, so orders created in the same instant are never skipped or repeated.
+    const after = !opts.before
+      ? undefined
+      : opts.before.includes('T')
+        ? lt(orders.createdAt, new Date(opts.before))
+        : sql`(${orders.createdAt}, ${orders.id}) < (select o.created_at, o.id from orders o where o.id = ${opts.before})`;
+    const conds = [where, after].filter(Boolean) as SQL[];
     const rows = await this.db
       .select()
       .from(orders)
       .where(conds.length ? and(...conds) : undefined)
-      .orderBy(desc(orders.createdAt))
+      .orderBy(desc(orders.createdAt), desc(orders.id))
       .limit(opts.limit + 1);
     const page = rows.slice(0, opts.limit);
     return {
       orders: await this.views(page, ctx),
-      next: rows.length > opts.limit ? page[page.length - 1].createdAt.toISOString() : null,
+      next: rows.length > opts.limit ? page[page.length - 1].id : null,
     };
   }
 
@@ -321,7 +327,10 @@ export class OrdersService {
       where: sellerId ? and(eq(orders.id, id), eq(orders.sellerId, sellerId)) : eq(orders.id, id),
     });
     if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    return { ...(await this.view(row, await this.pricing.context())), events: await eventsFor(this.db, row.id) };
+    const ctx = await this.pricing.context();
+    // What cancelling now would cost, so the app can say it before the seller confirms.
+    const cancelFeeNow = PAID_CANCEL_STATUSES.includes(row.status) ? ctx.settings.cancellationFee : FREE_CANCEL_STATUSES.includes(row.status) ? 0 : null;
+    return { ...(await this.view(row, ctx)), cancelFeeNow, events: await eventsFor(this.db, row.id) };
   }
 
   /** Free until a driver accepts; after that the cancellation fee applies; after pickup it is too late. */

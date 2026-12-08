@@ -18,8 +18,11 @@ export const SETUP_ITEMS = [
   'login_sms',
   'street_test',
   'money_test_day',
+  'offsite_backups',
   // Before the official launch
   'google_maps',
+  'map_tiles',
+  'push_apple',
   'privacy_terms',
   'name_legal',
   'app_stores',
@@ -28,11 +31,11 @@ export const SETUP_ITEMS = [
 export type SetupItem = (typeof SETUP_ITEMS)[number];
 
 export type SetupPhase = 'pilot' | 'launch';
-export const SETUP_LAUNCH_ITEMS: readonly SetupItem[] = ['google_maps', 'privacy_terms', 'name_legal', 'app_stores', 'production_server'];
+export const SETUP_LAUNCH_ITEMS: readonly SetupItem[] = ['google_maps', 'map_tiles', 'push_apple', 'privacy_terms', 'name_legal', 'app_stores', 'production_server'];
 export const setupPhase = (key: SetupItem): SetupPhase => (SETUP_LAUNCH_ITEMS.includes(key) ? 'launch' : 'pilot');
 
 /** Items the system checks itself; the others are confirmed by the super admin. */
-export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'cash_point', 'bank_account', 'google_maps'];
+export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'cash_point', 'bank_account', 'google_maps', 'map_tiles', 'offsite_backups'];
 
 export interface SetupStatus {
   key: SetupItem;

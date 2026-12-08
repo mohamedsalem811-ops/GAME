@@ -59,7 +59,21 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: start; padding: 10px; border-block-end: 1px solid var(--border); }
 td.ltr { direction: ltr; text-align: end; }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
-@media (max-width: 760px) { .shell { grid-template-columns: 1fr; } }
+.nav-links { display: contents; }
+.nav-toggle { display: none; }
+@media (max-width: 760px) {
+  .shell { grid-template-columns: 1fr; align-content: start; }
+  /* The sidebar becomes a bar across the top; its links open from the Menu button. */
+  .sidebar { padding: 10px 16px; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20; }
+  .sidebar .brand { margin: 0; font-size: 18px; }
+  .nav-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: transparent; color: #fff; font: inherit; cursor: pointer; }
+  .nav-links { display: none; }
+  .nav-links.open { display: flex; flex-direction: column; gap: 4px; flex-basis: 100%; padding-block: 8px; max-height: calc(100vh - 70px); overflow-y: auto; }
+  .nav-links.open .spacer { display: none; }
+  .main { padding: 16px; min-width: 0; }
+  /* Wide tables scroll sideways inside the page instead of widening it. */
+  .main table { display: block; overflow-x: auto; white-space: nowrap; }
+}
 .auth-card .brand { display: flex; align-items: center; gap: 10px; color: var(--text); }
 
 .sms-switch { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-block-end: 20px; }

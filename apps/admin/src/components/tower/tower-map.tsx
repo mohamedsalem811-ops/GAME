@@ -1,9 +1,9 @@
 'use client';
 
+import { readMapTiles, type TowerDriver, type TowerOrder } from '@wasly/shared';
 import { useEffect, useRef } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { TowerDriver, TowerOrder } from '@wasly/shared';
 
 const TRIPOLI: [number, number] = [32.86, 13.19];
 
@@ -101,7 +101,8 @@ export function TowerMap(props: Props) {
       const L = (mod as unknown as { default: typeof Leaflet }).default ?? mod;
       lf.current = L;
       const m = L.map(el.current).setView(TRIPOLI, 12);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+      const tiles = readMapTiles();
+      L.tileLayer(tiles.url, { maxZoom: tiles.maxZoom, attribution: tiles.attribution, subdomains: tiles.subdomains }).addTo(m);
       layer.current = L.layerGroup().addTo(m);
       map.current = m;
       draw();
@@ -111,7 +112,7 @@ export function TowerMap(props: Props) {
       map.current?.remove();
       map.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   useEffect(draw);

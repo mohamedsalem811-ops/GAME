@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { GrowthFooter, Mark } from '@/components/brand';
 import { SHOW_PROTOTYPES } from '@/lib/proto';
 
@@ -22,8 +23,8 @@ export default function TrackHome() {
       {SHOW_PROTOTYPES ? (
         <section className="card">
           <strong>نماذج الخطوة 2 (بيانات تجريبية)</strong>
-          <a href="/p/WS-4830">حدّد موقعك</a>
-          <a href="/t/WS-4830">تتبّع طلبك</a>
+          <Link href="/p/WS-4830">حدّد موقعك</Link>
+          <Link href="/t/WS-4830">تتبّع طلبك</Link>
         </section>
       ) : null}
       <GrowthFooter home />

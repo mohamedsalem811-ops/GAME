@@ -132,7 +132,7 @@ export function useOrder(id: string | undefined): ProtoOrder | undefined {
 let next = 4830;
 export const newOrderId = () => `WS-${next++}`;
 
-/** Delivery price by parcel size; the real price studio arrives in step 3. */
+/** Delivery price by parcel size, for the clickable prototypes only (real prices come from the price studio). */
 export const PRICE: Record<ParcelSize, number> = { envelope: 12, shoebox: 15, suitcase: 18, fridge: 35, pallet: 60 };
 
 /**

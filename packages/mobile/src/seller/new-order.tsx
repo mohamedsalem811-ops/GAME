@@ -214,7 +214,14 @@ export function SellerNewOrderScreen() {
             <Txt tone="danger" accessibilityLiveRegion="polite">
               {errorMessage(lang, quoteError)}
             </Txt>
-          ) : null}
+          ) : (
+            // Why the button below can't be pressed yet.
+            <Txt variant="small" tone="muted" accessibilityLiveRegion="polite">
+              {!placeOk
+                ? L('اختر منطقة التوصيل، أو اطلب من الزبون تحديد موقعه، لنعرض السعر.', 'Choose the delivery area, or ask the customer for their pin, to see the price.')
+                : L('نحسب السعر…', 'Working out the price…')}
+            </Txt>
+          )}
           {error ? (
             <Txt tone="danger" accessibilityLiveRegion="polite">
               {error === 'photos_failed'

@@ -90,6 +90,8 @@ export interface SellerOrder {
   cancelledAt: string | null;
   cancelReason: string | null;
   cancellationFee: number;
+  /** What cancelling now would cost (dirhams); null once it can't be cancelled. Only on a single order. */
+  cancelFeeNow?: number | null;
   driver: AssignedDriver | null;
   assignedAt: string | null;
   pickedUpAt: string | null;
