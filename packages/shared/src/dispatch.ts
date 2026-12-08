@@ -18,6 +18,12 @@ export const dispatchSettingsSchema = z.object({
   maxRadiusKm: z.number().min(0.5).max(100),
   /** After this many minutes without a driver, the order shows as an alert in the dashboard. */
   alertAfterMinutes: z.number().int().min(1).max(120),
+  /** A failed delivery (no answer, wrong address) unlocks only after this many calls to the recipient… */
+  failMinCalls: z.number().int().min(0).max(10),
+  /** …and this many minutes waiting at the drop-off. */
+  failWaitMinutes: z.number().int().min(0).max(60),
+  /** Orders with goods worth at least this much (in dirhams) need the recipient's 4-digit code. */
+  deliveryCodeFrom: z.number().int().min(0),
 });
 export type DispatchSettings = z.infer<typeof dispatchSettingsSchema>;
 
@@ -28,6 +34,9 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   radiusStepKm: 3,
   maxRadiusKm: 15,
   alertAfterMinutes: 5,
+  failMinCalls: 3,
+  failWaitMinutes: 10,
+  deliveryCodeFrom: 300_000,
 };
 
 /** A location older than this does not count: the driver's phone has stopped reporting. */
@@ -69,12 +78,69 @@ export interface OfferView {
   photoUrl: string | null;
 }
 
+/** Why a delivery failed. Refused in person needs no waiting or calls; the others do. */
+export const FAIL_REASONS = ['no_answer', 'wrong_address', 'refused', 'unsafe', 'other'] as const;
+export type FailReason = (typeof FAIL_REASONS)[number];
+export const FAIL_REASONS_NEEDING_WAIT: readonly FailReason[] = ['no_answer', 'wrong_address'];
+
+/** Why a driver gives an order back before pickup. Recorded against the driver. */
+export const RELEASE_REASONS = ['vehicle_problem', 'too_far', 'seller_not_ready', 'emergency', 'other'] as const;
+export type ReleaseReason = (typeof RELEASE_REASONS)[number];
+
+const photoIds = z.array(z.string().uuid()).min(1).max(3);
+export const pickedUpSchema = z.object({ photoIds });
+export const deliveredSchema = z.object({
+  photoIds,
+  /** The driver confirms collecting the exact cash; required when there is cash to collect. */
+  cashConfirmed: z.boolean().default(false),
+  code: z.string().regex(/^\d{4}$/).optional(),
+});
+export const failedSchema = z.object({ reason: z.enum(FAIL_REASONS), note: z.string().trim().max(300).optional(), photoIds });
+export const returnedSchema = z.object({ photoIds });
+export const releaseSchema = z.object({ reason: z.enum(RELEASE_REASONS), note: z.string().trim().max(300).optional() });
+export const callSchema = z.object({ to: z.enum(['seller', 'recipient']) });
+
+export const ORDER_EVENTS = [
+  'created',
+  'located',
+  'assigned',
+  'released',
+  'arrived_pickup',
+  'picked_up',
+  'arrived_drop',
+  'call',
+  'delivered',
+  'failed',
+  'returned',
+  'cancelled',
+] as const;
+export type OrderEventType = (typeof ORDER_EVENTS)[number];
+
+export interface OrderEventView {
+  type: OrderEventType;
+  at: string;
+  /** Who did it: the driver's or staff member's name, when known. */
+  by: string | null;
+  data: Record<string, unknown> | null;
+}
+
 /** The order a driver is working on, once accepted. */
 export interface DriverJobView {
   orderId: string;
   code: string;
-  status: 'assigned' | 'picked_up';
+  /** Failed: the parcel is still with the driver, on its way back to the seller. */
+  status: 'assigned' | 'picked_up' | 'failed';
   assignedAt: string;
+  arrivedPickupAt: string | null;
+  pickedUpAt: string | null;
+  arrivedDropAt: string | null;
+  failedAt: string | null;
+  /** Calls to the recipient since arriving at the drop-off. */
+  recipientCalls: number;
+  /** Whether the recipient's 4-digit code is needed to deliver. */
+  needsCode: boolean;
+  /** What unlocks a failed delivery, from the settings. */
+  failRules: { minCalls: number; waitMinutes: number };
   pickup: { lat: number; lng: number; details: string | null; zone: { nameAr: string; nameEn: string } | null };
   seller: { name: string | null; shopName: string | null; phone: string };
   drop: { lat: number | null; lng: number | null; details: string | null; landmark: string | null; area: string | null; zone: { nameAr: string; nameEn: string } | null };
@@ -83,7 +149,7 @@ export interface DriverJobView {
   cashToCollect: Dirhams;
   parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
   notes: string | null;
-  photos: { id: string; url: string }[];
+  photos: { id: string; kind: string; url: string }[];
 }
 
 /** The driver assigned to an order, as the seller and staff see them. */

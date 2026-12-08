@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   DEFAULT_OFFICE,
@@ -13,7 +13,8 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, users } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, orders, users } from '../db/schema';
+import { releaseCounts } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 
 export const OFFICE_KEY = 'office';
@@ -121,7 +122,14 @@ export class DriversService {
       createdAt: d.createdAt.toISOString(),
       documents,
       missing: missingForActivation({ ...d, documents }),
+      releases: (await releaseCounts(this.db, [id])).get(id) ?? 0,
+      delivered: await this.deliveredCount(id),
     };
+  }
+
+  private async deliveredCount(id: string) {
+    const [r] = await this.db.select({ n: count() }).from(orders).where(and(eq(orders.driverId, id), eq(orders.status, 'delivered')));
+    return r?.n ?? 0;
   }
 
   async updateDetails(actorId: string, id: string, input: z.output<typeof driverDetailsSchema>) {

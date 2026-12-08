@@ -29,6 +29,7 @@ import { AdminDriversController, DriverController } from './drivers/drivers.cont
 import { SetupController } from './setup/setup.controller';
 import { AdminDispatchController, DriverWorkController } from './dispatch/dispatch.controller';
 import { DispatchService } from './dispatch/dispatch.service';
+import { JobService } from './dispatch/job.service';
 import { SetupService } from './setup/setup.service';
 
 @Global()
@@ -77,7 +78,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
       controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService],
     };
   }
 

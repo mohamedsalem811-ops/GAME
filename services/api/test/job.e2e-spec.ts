@@ -1,0 +1,272 @@
+import 'reflect-metadata';
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { Pool } from 'pg';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_DISPATCH_SETTINGS, lyd } from '@wasly/shared';
+import { AppModule } from '../src/app.module';
+import { loadConfig } from '../src/config';
+import { MemoryKvStore } from '../src/common/kv-store';
+import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
+import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
+import { DispatchService } from '../src/dispatch/dispatch.service';
+import sharp from 'sharp';
+
+const DATABASE_URL = process.env.TEST_DATABASE_URL;
+const describeDb = DATABASE_URL ? describe : describe.skip;
+const site = (nameEn: string) => {
+  const s = TRIPOLI_SITES.find((x) => x.nameEn === nameEn)!;
+  return { lat: s.lat, lng: s.lng };
+};
+/** About `m` metres north of a place. */
+const north = (p: { lat: number; lng: number }, m: number) => ({ lat: p.lat + m / 111_000, lng: p.lng });
+
+describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)', () => {
+  let app: INestApplication;
+  let pool: Pool;
+  let dispatch: DispatchService;
+  const kv = new MemoryKvStore();
+  const filesDir = mkdtempSync(join(tmpdir(), 'wasly-files-'));
+  const http = () => request(app.getHttpServer());
+  let admin: string;
+  let seller: string;
+  const d: Record<string, { auth: string; id: string }> = {};
+
+  async function login(phone: string, appName: string) {
+    const e164 = `+218${phone.slice(1)}`;
+    await kv.del(`otp:cooldown:${e164}`);
+    await http().post('/api/auth/otp/request').send({ phone, app: appName }).expect(200);
+    const entries = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e));
+    const code = entries.reverse().find((e: { phone: string }) => e.phone === e164).message.match(/(\d{6})/)[1];
+    const res = await http().post('/api/auth/otp/verify').send({ phone, app: appName, code }).expect(200);
+    return { auth: `Bearer ${res.body.accessToken}`, id: res.body.user.id as string };
+  }
+
+  /** A registered driver, online at a place. */
+  async function driver(key: string, phone: string, vehicle: string, at: { lat: number; lng: number }) {
+    d[key] = await login(phone, 'driver');
+    await pool.query(`update users set status = 'active', name = $2 where id = $1`, [d[key].id, key]);
+    await pool.query(`update driver_profiles set vehicle_type = $2 where user_id = $1`, [d[key].id, vehicle]);
+    await http().put('/api/driver/online').set('Authorization', d[key].auth).send({ online: true }).expect(200);
+    await http().post('/api/driver/location').set('Authorization', d[key].auth).send({ ...at, accuracy: 8 }).expect(204);
+  }
+
+  const work = async (key: string) => (await http().get('/api/driver/work').set('Authorization', d[key].auth).expect(200)).body;
+
+  async function newOrder(vehicle = 'motorbike', goods = lyd(100)) {
+    const [address] = (await http().get('/api/seller/addresses').set('Authorization', seller)).body;
+    const res = await http()
+      .post('/api/seller/orders')
+      .set('Authorization', seller)
+      .send({
+        pickup: { addressId: address.id },
+        drop: { point: site('Ben Ashour') },
+        parcel: { size: vehicle === 'car' ? 'suitcase' : 'shoebox' },
+        vehicle,
+        paymentMethod: 'cash',
+        feePayer: 'recipient',
+        goodsAmount: goods,
+        recipient: { name: 'Sara', phone: '0925551234' },
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as { id: string; code: string; deliveryCode: string | null };
+  }
+
+  /** Offers this order went to, by driver name. */
+  async function offeredTo(orderId: string, status?: string) {
+    const { rows } = await pool.query(
+      `select u.name from order_offers f join users u on u.id = f.driver_id where f.order_id = $1 ${status ? 'and f.status = $2' : ''} order by f.distance_meters`,
+      status ? [orderId, status] : [orderId],
+    );
+    return rows.map((r) => r.name);
+  }
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: DATABASE_URL });
+    await pool.query('drop schema if exists public cascade; drop schema if exists drizzle cascade; create schema public;');
+    const config = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL,
+      REDIS_URL: 'redis://unused:6379',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      JWT_REFRESH_SECRET: 'b'.repeat(32),
+      SUPER_ADMIN_PHONE: '0910000000',
+      FILES_DIR: filesDir,
+    });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config, kv)] }).compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    await app.init();
+    dispatch = app.get(DispatchService);
+    admin = (await login('0910000000', 'admin')).auth;
+    await http().post('/api/admin/zones/load-draft').set('Authorization', admin).expect(201);
+    seller = (await login('0921111111', 'seller')).auth;
+    await http().post('/api/seller/addresses').set('Authorization', seller).send({ label: 'Shop', ...site('Dahra') }).expect(201);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await pool?.end();
+    rmSync(filesDir, { recursive: true, force: true });
+  });
+
+  let jpeg: Buffer;
+  async function photo(key: string, kind: string) {
+    const res = await http()
+      .post('/api/photos')
+      .set('Authorization', d[key].auth)
+      .field('kind', kind)
+      .attach('photo', jpeg, { filename: 'p.jpg', contentType: 'image/jpeg' })
+      .expect(201);
+    return res.body.id as string;
+  }
+  const step = (key: string, path: string, body: object = {}) =>
+    http().post(`/api/driver/job/${path}`).set('Authorization', d[key].auth).send(body);
+  const sellerOrder = async (id: string) => (await http().get(`/api/seller/orders/${id}`).set('Authorization', seller).expect(200)).body;
+
+  /** A new order, offered to and accepted by this driver. */
+  async function assigned(key: string, goods?: number) {
+    const order = await newOrder('motorbike', goods);
+    await dispatch.tick();
+    const offer = (await work(key)).offer;
+    expect(offer?.orderId).toBe(order.id);
+    await http().post(`/api/driver/offers/${offer.id}/accept`).set('Authorization', d[key].auth).expect(200);
+    return order;
+  }
+
+  it('takes a parcel from pickup to delivery, with fresh camera photos at each step', async () => {
+    jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#808080' } }).jpeg().toBuffer();
+    await driver('A', '0930000101', 'motorbike', north(site('Dahra'), 300));
+    const order = await assigned('A');
+    expect(order.deliveryCode).toBeNull();
+
+    // Steps can't be skipped.
+    expect((await step('A', 'delivered', { photoIds: [await photo('A', 'delivery')], cashConfirmed: true }).expect(409)).body.error).toBe('wrong_step');
+
+    const arrived = (await step('A', 'arrived').expect(200)).body;
+    expect(arrived.arrivedPickupAt).toBeTruthy();
+    expect(arrived.status).toBe('assigned');
+
+    // A photo is required, and an old one won't do.
+    await step('A', 'picked-up', { photoIds: [] }).expect(400);
+    const old = await photo('A', 'pickup');
+    await pool.query(`update photos set created_at = now() - interval '1 hour' where id = $1`, [old]);
+    expect((await step('A', 'picked-up', { photoIds: [old] }).expect(422)).body.error).toBe('invalid_photo');
+    // Nor a photo of another kind.
+    expect((await step('A', 'picked-up', { photoIds: [await photo('A', 'delivery')] }).expect(422)).body.error).toBe('invalid_photo');
+
+    const picked = (await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200)).body;
+    expect(picked.status).toBe('picked_up');
+    expect(picked.photos.map((p: { kind: string }) => p.kind)).toContain('pickup');
+    // Too late to give it back now.
+    expect((await step('A', 'release', { reason: 'too_far' }).expect(409)).body.error).toBe('wrong_step');
+
+    expect((await step('A', 'arrived').expect(200)).body.arrivedDropAt).toBeTruthy();
+    // Cash on delivery: the driver confirms collecting it.
+    const deliveryPhoto = await photo('A', 'delivery');
+    expect((await step('A', 'delivered', { photoIds: [deliveryPhoto] }).expect(422)).body.error).toBe('cash_not_confirmed');
+    const done = (await step('A', 'delivered', { photoIds: [deliveryPhoto], cashConfirmed: true }).expect(200)).body;
+    expect(done.status).toBe('delivered');
+    expect(done.cashCollected).toBeGreaterThan(lyd(100));
+
+    expect((await work('A')).job).toBeNull();
+    const seen = await sellerOrder(order.id);
+    expect(seen.status).toBe('delivered');
+    expect(seen.deliveredAt).toBeTruthy();
+    expect(seen.cashCollected).toBe(done.cashCollected);
+    expect(seen.events.map((e: { type: string }) => e.type)).toEqual(['created', 'assigned', 'arrived_pickup', 'picked_up', 'arrived_drop', 'delivered']);
+    expect(seen.events[1].by).toBe('A');
+    expect(seen.photos.map((p: { kind: string }) => p.kind).sort()).toEqual(['delivery', 'pickup']);
+  });
+
+  it('asks for the recipient code on valuable orders, and limits wrong guesses', async () => {
+    const order = await assigned('A', lyd(500));
+    expect(order.deliveryCode).toMatch(/^\d{4}$/);
+    expect((await work('A')).job.needsCode).toBe(true);
+
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    const wrong = order.deliveryCode === '0000' ? '1111' : '0000';
+    const photoId = await photo('A', 'delivery');
+    expect((await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true }).expect(422)).body.error).toBe('wrong_code');
+    expect((await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true, code: wrong }).expect(422)).body.error).toBe('wrong_code');
+    const done = await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true, code: order.deliveryCode }).expect(200);
+    expect(done.body.status).toBe('delivered');
+    // Hidden once delivered.
+    expect((await sellerOrder(order.id)).deliveryCode).toBeNull();
+
+    // Five wrong codes lock the order until the office steps in.
+    const next = await assigned('A', lyd(500));
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    const p2 = await photo('A', 'delivery');
+    const bad = next.deliveryCode === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 5; i++) await step('A', 'delivered', { photoIds: [p2], cashConfirmed: true, code: bad }).expect(422);
+    await step('A', 'delivered', { photoIds: [p2], cashConfirmed: true, code: next.deliveryCode }).expect(429);
+    await pool.query(`update orders set status = 'delivered' where id = $1`, [next.id]); // the office settles it
+  });
+
+  it('unlocks a failed delivery only after waiting and calling, then the parcel goes back to the seller', async () => {
+    const order = await assigned('A');
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    const attempt = await photo('A', 'attempt');
+
+    // Not arrived yet.
+    expect((await step('A', 'failed', { reason: 'no_answer', photoIds: [attempt] }).expect(409)).body.error).toBe('fail_locked');
+    await step('A', 'arrived').expect(200);
+    // Arrived, but no calls and no waiting.
+    expect((await step('A', 'failed', { reason: 'no_answer', photoIds: [attempt] }).expect(409)).body.error).toBe('fail_locked');
+    for (let i = 0; i < 3; i++) await step('A', 'call', { to: 'recipient' }).expect(204);
+    await step('A', 'call', { to: 'seller' }).expect(204);
+    let job = (await work('A')).job;
+    expect(job.recipientCalls).toBe(3);
+    expect(job.failRules).toEqual({ minCalls: 3, waitMinutes: 10 });
+    // Calls made, but the wait isn't over.
+    await step('A', 'failed', { reason: 'no_answer', photoIds: [attempt] }).expect(409);
+    await pool.query(`update orders set arrived_drop_at = now() - interval '11 minutes' where id = $1`, [order.id]);
+    await pool.query(`update order_events set at = now() - interval '5 minutes' where order_id = $1 and type = 'call'`, [order.id]);
+    job = (await step('A', 'failed', { reason: 'no_answer', note: 'Phone off', photoIds: [attempt] }).expect(200)).body;
+    expect(job.status).toBe('failed');
+
+    // Still carrying the parcel: no new offers until it is back.
+    await newOrder();
+    await dispatch.tick();
+    expect((await work('A')).offer).toBeNull();
+
+    await step('A', 'returned', { photoIds: [await photo('A', 'pickup')] }).expect(422);
+    expect((await step('A', 'returned', { photoIds: [await photo('A', 'return')] }).expect(200)).body.status).toBe('returned');
+    const seen = await sellerOrder(order.id);
+    expect(seen).toMatchObject({ status: 'returned', failReason: 'no_answer' });
+    expect(seen.events.find((e: { type: string }) => e.type === 'failed').data).toEqual({ reason: 'no_answer', note: 'Phone off' });
+    expect((await work('A')).job).toBeNull();
+  });
+
+  it('fails at once when the recipient refuses in person', async () => {
+    // Clear the order left waiting by the last test, so the next one goes to A.
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    await assigned('A');
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    await step('A', 'failed', { reason: 'refused', photoIds: [await photo('A', 'attempt')] }).expect(200);
+    await step('A', 'returned', { photoIds: [await photo('A', 'return')] }).expect(200);
+  });
+
+  it('lets a driver give an order back before pickup: it goes to another driver, and it is counted', async () => {
+    await driver('B', '0930000102', 'motorbike', north(site('Dahra'), 600));
+    const order = await assigned('A');
+    await step('A', 'arrived').expect(200);
+    await step('A', 'release', { reason: 'vehicle_problem' }).expect(204);
+    expect((await work('A')).job).toBeNull();
+    const back = await sellerOrder(order.id);
+    expect(back).toMatchObject({ status: 'pending', driver: null, arrivedPickupAt: null });
+
+    await dispatch.tick();
+    expect((await work('A')).offer).toBeNull(); // never offered to the same driver again
+    expect((await work('B')).offer?.orderId).toBe(order.id);
+
+    const detail = (await http().get(`/api/admin/drivers/${d.A.id}`).set('Authorization', admin).expect(200)).body;
+    expect(detail.releases).toBe(1);
+    expect(detail.delivered).toBe(3);
+    expect((await sellerOrder(order.id)).events.map((e: { type: string }) => e.type)).toContain('released');
+  });
+});

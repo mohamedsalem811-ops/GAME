@@ -15,14 +15,15 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, orderOffers, orders, OrderRow, sellerProfiles, users, zones } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, orderEvents, orderOffers, orders, OrderRow, sellerProfiles, users, zones } from '../db/schema';
+import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 
 export const DISPATCH_KEY = 'dispatch';
 const TICK_MS = 3000;
 /** A tap that lands just as the timer ends still counts. */
 const ACCEPT_GRACE_MS = 2000;
-const ACTIVE_JOB = ['assigned', 'picked_up'] as const;
+export const ACTIVE_JOB = ['assigned', 'picked_up', 'failed'] as const;
 
 /**
  * Finds drivers for orders. Every few seconds, each order still looking for a driver
@@ -76,7 +77,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   /* ---- The driver's side ---- */
 
   async setOnline(driverId: string, online: boolean) {
-    await this.activeDriver(driverId);
+    await this.requireActive(driverId);
     await this.db
       .update(driverProfiles)
       .set({ online, onlineSince: online ? new Date() : null, updatedAt: new Date() })
@@ -92,7 +93,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   async updateLocation(driverId: string, loc: DriverLocationInput) {
-    await this.activeDriver(driverId);
+    await this.requireActive(driverId);
     await this.db
       .update(driverProfiles)
       .set({ lastLat: loc.lat, lastLng: loc.lng, lastAccuracy: loc.accuracy ?? null, lastLocationAt: new Date() })
@@ -147,7 +148,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
    * waiting and has no driver, so when two drivers accept at once exactly one wins.
    */
   async accept(driverId: string, offerId: string): Promise<DriverJobView> {
-    await this.activeDriver(driverId);
+    await this.requireActive(driverId);
     if (await this.jobRow(driverId)) throw new ApiError('driver_busy', HttpStatus.CONFLICT);
     let won: OrderRow | undefined;
     try {
@@ -174,6 +175,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           .set({ status: 'taken', respondedAt: now })
           .where(and(eq(orderOffers.orderId, offer.orderId), eq(orderOffers.status, 'open')));
         await tx.insert(auditLog).values({ actorId: driverId, action: 'order.accept', targetId: order.id });
+        await recordEvent(tx, order.id, 'assigned', driverId, { round: offer.round }, now);
         return order;
       });
     } catch (e) {
@@ -210,11 +212,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       .where(eq(users.id, order.sellerId));
     const names = await this.zoneNames([order.pickupZoneId, order.dropZoneId]);
     const photos = (await this.photos.forOrders([order.id])).get(order.id) ?? [];
+    const s = await this.settings();
+    const iso = (d: Date | null) => d?.toISOString() ?? null;
     return {
       orderId: order.id,
       code: orderCode(order.number),
       status: order.status as DriverJobView['status'],
       assignedAt: order.assignedAt!.toISOString(),
+      arrivedPickupAt: iso(order.arrivedPickupAt),
+      pickedUpAt: iso(order.pickedUpAt),
+      arrivedDropAt: iso(order.arrivedDropAt),
+      failedAt: iso(order.failedAt),
+      recipientCalls: await this.recipientCalls(order.id, order.arrivedDropAt),
+      needsCode: !!order.deliveryCode,
+      failRules: { minCalls: s.failMinCalls, waitMinutes: s.failWaitMinutes },
       pickup: { lat: order.pickupLat, lng: order.pickupLng, details: order.pickupDetails, zone: names.get(order.pickupZoneId) ?? null },
       seller: { name: seller?.name ?? null, shopName: seller?.shopName ?? null, phone: seller?.phone ?? '' },
       drop: {
@@ -230,8 +241,25 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       cashToCollect: order.quote?.driverCollects ?? 0,
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg, description: order.description },
       notes: order.notes,
-      photos: photos.map((p) => ({ id: p.id, url: p.url })),
+      photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
     };
+  }
+
+  /** Calls to the recipient since the driver arrived at the drop-off. */
+  async recipientCalls(orderId: string, since: Date | null): Promise<number> {
+    if (!since) return 0;
+    const [r] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orderEvents)
+      .where(
+        and(
+          eq(orderEvents.orderId, orderId),
+          eq(orderEvents.type, 'call'),
+          sql`${orderEvents.data}->>'to' = 'recipient'`,
+          sql`${orderEvents.at} >= ${since}`,
+        ),
+      );
+    return r?.n ?? 0;
   }
 
   /** Online state for the driver's home screen. */
@@ -302,8 +330,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         where u.role = 'driver' and u.status = 'active' and dp.online
           and dp.vehicle_type = ${order.vehicle}
           and dp.last_location_at > ${new Date(now.getTime() - LOCATION_FRESH_SECONDS * 1000)}
-          and not exists (select 1 from orders j where j.driver_id = u.id and j.status in ('assigned', 'picked_up'))
-          and not exists (select 1 from order_offers f where f.driver_id = u.id and (f.status = 'open' or f.order_id = ${order.id}))
+          and not exists (select 1 from orders j where j.driver_id = u.id and j.status in ('assigned', 'picked_up', 'failed'))
+          -- Not offered this order since its search (re)started; one who gave it back, never again.
+          and not exists (select 1 from order_offers f where f.driver_id = u.id and (f.status = 'open'
+            or (f.order_id = ${order.id} and (f.sent_at >= ${started} or f.status = 'accepted'))))
       ) c
       where dist <= ${radiusM}
       order by dist
@@ -336,7 +366,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
   /* ---- Helpers ---- */
 
-  private async activeDriver(driverId: string) {
+  async requireActive(driverId: string) {
     const [u] = await this.db.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, driverId));
     if (u?.role !== 'driver' || u.status !== 'active') throw new ApiError('driver_not_active', HttpStatus.FORBIDDEN);
   }

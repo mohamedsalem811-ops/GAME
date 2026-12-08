@@ -1,17 +1,31 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { dispatchSettingsSchema, driverLocationSchema, driverOnlineSchema } from '@wasly/shared';
+import {
+  callSchema,
+  deliveredSchema,
+  dispatchSettingsSchema,
+  driverLocationSchema,
+  driverOnlineSchema,
+  failedSchema,
+  pickedUpSchema,
+  releaseSchema,
+  returnedSchema,
+} from '@wasly/shared';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { ZodPipe } from '../common/zod-pipe';
 import { DispatchService } from './dispatch.service';
+import { JobService } from './job.service';
 
 /** The driver app while working: online, location, offers and the current order. */
 @Controller('driver')
 @UseGuards(AuthGuard)
 @Roles('driver')
 export class DriverWorkController {
-  constructor(private readonly dispatch: DispatchService) {}
+  constructor(
+    private readonly dispatch: DispatchService,
+    private readonly job: JobService,
+  ) {}
 
   @Get('work')
   async work(@CurrentUser() me: AccessPayload) {
@@ -40,6 +54,50 @@ export class DriverWorkController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async reject(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
     await this.dispatch.reject(me.sub, id);
+  }
+
+  /* ---- Steps of the current order ---- */
+
+  @Post('job/arrived')
+  @HttpCode(HttpStatus.OK)
+  arrived(@CurrentUser() me: AccessPayload) {
+    return this.job.arrived(me.sub);
+  }
+
+  @Post('job/picked-up')
+  @HttpCode(HttpStatus.OK)
+  pickedUp(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(pickedUpSchema)) body: z.output<typeof pickedUpSchema>) {
+    return this.job.pickedUp(me.sub, body);
+  }
+
+  @Post('job/call')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async call(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(callSchema)) body: z.output<typeof callSchema>) {
+    await this.job.call(me.sub, body.to);
+  }
+
+  @Post('job/delivered')
+  @HttpCode(HttpStatus.OK)
+  delivered(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(deliveredSchema)) body: z.output<typeof deliveredSchema>) {
+    return this.job.delivered(me.sub, body);
+  }
+
+  @Post('job/failed')
+  @HttpCode(HttpStatus.OK)
+  failed(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(failedSchema)) body: z.output<typeof failedSchema>) {
+    return this.job.failed(me.sub, body);
+  }
+
+  @Post('job/returned')
+  @HttpCode(HttpStatus.OK)
+  returned(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(returnedSchema)) body: z.output<typeof returnedSchema>) {
+    return this.job.returned(me.sub, body);
+  }
+
+  @Post('job/release')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async release(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(releaseSchema)) body: z.output<typeof releaseSchema>) {
+    await this.job.release(me.sub, body);
   }
 }
 

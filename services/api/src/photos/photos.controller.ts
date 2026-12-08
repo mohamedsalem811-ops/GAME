@@ -8,13 +8,13 @@ import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { PhotosService } from './photos.service';
 
-/** Which photos each role takes. Drivers' kinds open in step 4. */
+/** Which photos each role takes. */
 const KINDS_BY_ROLE: Partial<Record<Role, PhotoKind[]>> = {
   seller: ['parcel'],
-  driver: ['pickup', 'delivery', 'attempt'],
+  driver: ['pickup', 'delivery', 'attempt', 'return'],
 };
 
-const uploadSchema = z.object({ kind: z.enum(['parcel', 'pickup', 'delivery', 'attempt']) });
+const uploadSchema = z.object({ kind: z.enum(['parcel', 'pickup', 'delivery', 'attempt', 'return']) });
 const fileQuerySchema = z.object({ e: z.coerce.number().int(), s: z.string().max(64) });
 
 @Controller('photos')

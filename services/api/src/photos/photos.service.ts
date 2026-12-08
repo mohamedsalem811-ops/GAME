@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { OutputInfo } from 'sharp';
 import type { PhotoKind, PhotoView } from '@wasly/shared';
@@ -11,7 +11,9 @@ import { PhotoRow, photos, users } from '../db/schema';
 import { FILE_STORE, FileStore } from './file-store';
 
 /** Photos a driver takes on a delivery: only an active driver takes them. */
-const DRIVER_WORK_KINDS: readonly PhotoKind[] = ['pickup', 'delivery', 'attempt'];
+const DRIVER_WORK_KINDS: readonly PhotoKind[] = ['pickup', 'delivery', 'attempt', 'return'];
+/** A step photo must be taken at the step, not saved up from earlier. */
+export const STEP_PHOTO_MAX_AGE_MINUTES = 30;
 
 /** Longest side after resizing: sharp enough to read a label, small enough for slow networks. */
 export const PHOTO_MAX_SIDE = 1600;
@@ -84,13 +86,14 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Attaches the uploader's own unattached photos of this kind to an order, inside the order's transaction. */
-  async attach(tx: Tx, orderId: string, userId: string, kind: PhotoKind, ids: string[]) {
+  async attach(tx: Tx, orderId: string, userId: string, kind: PhotoKind, ids: string[], maxAgeMinutes?: number) {
     const unique = [...new Set(ids)];
     if (!unique.length) return;
+    const fresh = maxAgeMinutes ? gt(photos.createdAt, new Date(Date.now() - maxAgeMinutes * 60_000)) : undefined;
     const attached = await tx
       .update(photos)
       .set({ orderId })
-      .where(and(inArray(photos.id, unique), eq(photos.uploadedBy, userId), eq(photos.kind, kind), isNull(photos.orderId)))
+      .where(and(inArray(photos.id, unique), eq(photos.uploadedBy, userId), eq(photos.kind, kind), isNull(photos.orderId), fresh))
       .returning({ id: photos.id });
     if (attached.length !== unique.length) throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
   }

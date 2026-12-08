@@ -74,4 +74,7 @@ export interface DriverView {
   createdAt: string;
   documents: PhotoView[];
   missing: string[];
+  /** Orders given back before pickup. */
+  releases: number;
+  delivered: number;
 }

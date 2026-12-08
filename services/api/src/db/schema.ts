@@ -18,6 +18,7 @@ import {
   FEE_PAYERS,
   GeoPolygon,
   OFFER_STATUSES,
+  ORDER_EVENTS,
   ORDER_STATUSES,
   PARCEL_SIZES,
   PAYMENT_METHODS,
@@ -38,6 +39,7 @@ export const paymentMethodEnum = pgEnum('payment_method', PAYMENT_METHODS);
 export const feePayerEnum = pgEnum('fee_payer', FEE_PAYERS);
 export const photoKindEnum = pgEnum('photo_kind', PHOTO_KINDS);
 export const offerStatusEnum = pgEnum('offer_status', OFFER_STATUSES);
+export const orderEventEnum = pgEnum('order_event', ORDER_EVENTS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -212,6 +214,19 @@ export const orders = pgTable(
     dispatchRound: integer('dispatch_round').notNull().default(0),
     /** Set when no driver accepted in time; shown as an alert in the dashboard. */
     noDriverAt: timestamp('no_driver_at', { withTimezone: true }),
+
+    /** The steps of the delivery. */
+    arrivedPickupAt: timestamp('arrived_pickup_at', { withTimezone: true }),
+    pickedUpAt: timestamp('picked_up_at', { withTimezone: true }),
+    arrivedDropAt: timestamp('arrived_drop_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    failReason: text('fail_reason'),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    /** The recipient's 4-digit code, for high-value orders. */
+    deliveryCode: text('delivery_code'),
+    /** Cash the driver confirmed collecting at the door. */
+    cashCollected: integer('cash_collected'),
     ...timestamps,
   },
   (t) => [
@@ -219,7 +234,7 @@ export const orders = pgTable(
     index('orders_status_idx').on(t.status),
     index('orders_driver_idx').on(t.driverId, t.status),
     /** A driver works one order at a time, even if two accepts race. */
-    uniqueIndex('orders_one_job_per_driver').on(t.driverId).where(sql`status in ('assigned', 'picked_up')`),
+    uniqueIndex('orders_one_job_per_driver').on(t.driverId).where(sql`status in ('assigned', 'picked_up', 'failed')`),
   ],
 );
 
@@ -239,7 +254,7 @@ export const orderOffers = pgTable(
     respondedAt: timestamp('responded_at', { withTimezone: true }),
   },
   (t) => [
-    uniqueIndex('order_offers_order_driver_idx').on(t.orderId, t.driverId),
+    uniqueIndex('order_offers_order_driver_idx').on(t.orderId, t.driverId, t.round),
     index('order_offers_driver_status_idx').on(t.driverId, t.status),
     index('order_offers_open_idx').on(t.status, t.expiresAt),
     /** One open offer per driver at a time. */
@@ -279,3 +294,18 @@ export type ZoneRow = typeof zones.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
 export type AddressRow = typeof pickupAddresses.$inferSelect;
 export type PhotoRow = typeof photos.$inferSelect;
+
+/** What happened to an order and when: the timeline staff, sellers and drivers see. */
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+    type: orderEventEnum('type').notNull(),
+    actorId: uuid('actor_id').references(() => users.id),
+    data: jsonb('data').$type<Record<string, unknown>>(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('order_events_order_idx').on(t.orderId, t.at)],
+);
+export type OrderEventRow = typeof orderEvents.$inferSelect;

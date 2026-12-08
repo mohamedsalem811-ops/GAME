@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, lt, SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   AddressInput,
   allowedVehicles,
@@ -16,10 +16,13 @@ import {
   SellerProfileInput,
   PhotoView,
   AssignedDriver,
+  DEFAULT_DISPATCH_SETTINGS,
+  dispatchSettingsSchema,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { auditLog, driverProfiles, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
+import { eventsFor, recordEvent } from './events';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
 
@@ -61,6 +64,16 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     assignedAt: o.assignedAt,
     /** No driver accepted in time: shown as an alert to staff. */
     noDriverAt: o.noDriverAt,
+    arrivedPickupAt: o.arrivedPickupAt,
+    pickedUpAt: o.pickedUpAt,
+    arrivedDropAt: o.arrivedDropAt,
+    deliveredAt: o.deliveredAt,
+    failedAt: o.failedAt,
+    failReason: o.failReason,
+    returnedAt: o.returnedAt,
+    /** The recipient gives this to the driver; the seller passes it on. Hidden once delivered. */
+    deliveryCode: ['delivered', 'returned', 'cancelled'].includes(o.status) ? null : o.deliveryCode,
+    cashCollected: o.cashCollected,
   };
 }
 export type OrderView = ReturnType<typeof toOrderView>;
@@ -226,6 +239,8 @@ export class OrdersService {
     const needsPin = req.drop.askRecipient && !req.drop.point;
     const status: OrderStatus = needsPin ? 'awaiting_location' : 'pending';
     const goods = req.paymentMethod === 'prepaid' ? 0 : req.goodsAmount;
+    const codeFrom = await this.deliveryCodeFrom();
+    const deliveryCode = req.goodsAmount >= codeFrom ? String(randomInt(0, 10_000)).padStart(4, '0') : null;
 
     const [row] = await this.db.transaction(async (tx) => {
       const inserted = await tx
@@ -255,10 +270,12 @@ export class OrdersService {
           feePayer: req.feePayer,
           goodsAmount: goods,
           quote,
+          deliveryCode,
         })
         .returning();
       await this.photos.attach(tx, inserted[0].id, sellerId, 'parcel', req.photoIds);
       await tx.insert(auditLog).values({ actorId: sellerId, action: 'order.create', targetId: inserted[0].id });
+      await recordEvent(tx, inserted[0].id, 'created', sellerId);
       return inserted;
     });
     return this.view(row, ctx);
@@ -289,7 +306,7 @@ export class OrdersService {
       where: sellerId ? and(eq(orders.id, id), eq(orders.sellerId, sellerId)) : eq(orders.id, id),
     });
     if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    return this.view(row, await this.pricing.context());
+    return { ...(await this.view(row, await this.pricing.context())), events: await eventsFor(this.db, row.id) };
   }
 
   /** Free until a driver accepts; after that the cancellation fee applies; after pickup it is too late. */
@@ -312,6 +329,7 @@ export class OrdersService {
       .returning();
     if (!updated) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
     await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.cancel', targetId: id, data: { fee: updated.cancellationFee } });
+    await recordEvent(this.db, id, 'cancelled', sellerId, { fee: updated.cancellationFee, reason: reason ?? null });
     return this.view(updated, await this.pricing.context());
   }
 
@@ -331,6 +349,9 @@ export class OrdersService {
       /** The amount to prepare, once the price is known. */
       toPay: row.quote ? row.quote.recipientPays : null,
       paymentMethod: row.paymentMethod,
+      status: row.status,
+      /** The recipient reads this to the driver at the door. */
+      deliveryCode: ['assigned', 'picked_up'].includes(row.status) ? row.deliveryCode : null,
     };
   }
 
@@ -362,7 +383,14 @@ export class OrdersService {
       })
       .where(eq(orders.id, row.id))
       .returning();
+    await recordEvent(this.db, row.id, 'located', null, { moved: !!row.locationSharedAt });
     return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays };
+  }
+
+  private async deliveryCodeFrom() {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, 'dispatch') });
+    const parsed = dispatchSettingsSchema.safeParse({ ...DEFAULT_DISPATCH_SETTINGS, ...((row?.value as object) ?? {}) });
+    return parsed.success ? parsed.data.deliveryCodeFrom : DEFAULT_DISPATCH_SETTINGS.deliveryCodeFrom;
   }
 
   private async view(o: OrderRow, ctx: PriceContext) {

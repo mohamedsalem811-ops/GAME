@@ -73,5 +73,9 @@ export const API_ERRORS = [
   'offer_gone',
   'driver_busy',
   'not_online',
+  'wrong_step',
+  'wrong_code',
+  'cash_not_confirmed',
+  'fail_locked',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
