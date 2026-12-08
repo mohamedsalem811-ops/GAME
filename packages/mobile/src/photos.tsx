@@ -10,7 +10,8 @@ import { useL } from './i18n';
 import { useAuth } from './auth';
 
 /** Longest side sent from the phone: about 300 KB, quick on a weak network. */
-const UPLOAD_MAX_SIDE = 1600;
+/** Sharp enough to read a label or a house number, small enough for a weak network (about 200 KB). */
+const UPLOAD_MAX_SIDE = 1280;
 
 interface Item {
   key: string;
@@ -39,7 +40,12 @@ export function usePhotoUploads(kind: PhotoKind, max = MAX_PARCEL_PHOTOS) {
         } else {
           form.append('photo', { uri, name: 'photo.jpg', type: 'image/jpeg' } as unknown as Blob);
         }
-        const photo = await request<PhotoView>('/photos', { method: 'POST', body: form });
+        // A dropped connection gets one quiet retry; a spare upload that never gets used is cleared later.
+        const photo = await request<PhotoView>('/photos', { method: 'POST', body: form }).catch(async (e) => {
+          if ((e as { code?: string }).code !== 'network') throw e;
+          await new Promise((r) => setTimeout(r, 2000));
+          return request<PhotoView>('/photos', { method: 'POST', body: form });
+        });
         update(key, { state: 'done', photo });
       } catch (e) {
         update(key, { state: 'failed', error: (e as { code?: string }).code ?? 'network' });
@@ -56,7 +62,7 @@ export function usePhotoUploads(kind: PhotoKind, max = MAX_PARCEL_PHOTOS) {
       if (Math.max(asset.width, asset.height) > UPLOAD_MAX_SIDE) {
         ctx.resize(asset.width >= asset.height ? { width: UPLOAD_MAX_SIDE } : { height: UPLOAD_MAX_SIDE });
       }
-      const saved = await (await ctx.renderAsync()).saveAsync({ compress: 0.7, format: SaveFormat.JPEG });
+      const saved = await (await ctx.renderAsync()).saveAsync({ compress: 0.65, format: SaveFormat.JPEG });
       uri = saved.uri;
     } catch {
       // Send the original; the server shrinks it anyway.

@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from '../auth';
 import { I18nProvider } from '../i18n';
 import { ThemeProvider, useTheme, useWaslyFonts } from '../ds/theme';
 import { PushSetup } from '../push';
+import { ConnectionBar } from '../connection-bar';
 
 function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: string[] }) {
   const { user, ready } = useAuth();
@@ -28,6 +29,7 @@ function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: s
         {/* Step 2 prototypes with sample data: open to everyone, no login. */}
         <Stack.Screen name="proto" />
       </Stack>
+      <ConnectionBar />
     </>
   );
 }

@@ -191,4 +191,22 @@ describeDb('security: who can reach what (e2e)', () => {
     expect([400, 404]).toContain((await http().get('/api/public/track/..%2F..%2Fetc%2Fpasswd')).status);
     expect((await http().post('/api/auth/otp/verify').send({ phone: '0921111111', app: 'seller', code: '000000' })).status).toBeGreaterThanOrEqual(400);
   });
+  it('a repeated tap with the same key places one order, not two', async () => {
+    const list = (await http().get('/api/seller/addresses').set('Authorization', u.sellerA.auth)).body;
+    const address = Array.isArray(list) ? list[0] : list.addresses[0];
+    const body = { pickup: { addressId: address.id }, drop: { point: site('Ben Ashour') }, parcel: { size: 'shoebox' }, vehicle: 'motorbike', paymentMethod: 'cash', feePayer: 'seller', goodsAmount: 0, recipient: { name: 'Ali', phone: '0925551235' } };
+    const place = (key: string) => http().post('/api/seller/orders').set('Authorization', u.sellerA.auth).set('Idempotency-Key', key).send(body);
+    const before = (await pool.query('select count(*)::int n from orders')).rows[0].n;
+    const first = await place('tap-0000000001');
+    const again = await place('tap-0000000001');
+    expect(first.status).toBe(201);
+    expect(again.status).toBe(201);
+    expect(again.body.id).toBe(first.body.id);
+    expect((await pool.query('select count(*)::int n from orders')).rows[0].n).toBe(before + 1);
+    // Another seller using the same key gets nothing of the first.
+    const other = await http().post('/api/seller/orders').set('Authorization', u.sellerB.auth).set('Idempotency-Key', 'tap-0000000001').send(body);
+    expect(other.body.id).not.toBe(first.body.id);
+    // A new key is a new order.
+    expect((await place('tap-0000000002')).body.id).not.toBe(first.body.id);
+  });
 });

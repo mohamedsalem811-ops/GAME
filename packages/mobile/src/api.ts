@@ -8,19 +8,79 @@ export class ApiRequestError extends Error {
   }
 }
 
-export async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
-  let res: Response;
+export type CallInit = RequestInit & {
+  token?: string;
+  /** The same key on a repeat means "the same request": the server answers it once. */
+  idempotencyKey?: string;
+};
+
+/** A request that hangs is worse than one that fails: the user can try again. Photos get longer. */
+const TIMEOUT_MS = 20_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+/* ---- Whether the server can be reached, for the "no connection" bar ---- */
+let offline = false;
+const listeners = new Set<(offline: boolean) => void>();
+function setOffline(next: boolean) {
+  if (next === offline) return;
+  offline = next;
+  listeners.forEach((fn) => fn(next));
+}
+export const connection = {
+  get offline() {
+    return offline;
+  },
+  subscribe(fn: (offline: boolean) => void) {
+    listeners.add(fn);
+    return () => void listeners.delete(fn);
+  },
+};
+
+/** A fresh key for one user action, such as placing one order. */
+export function newRequestKey(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function send(path: string, init: CallInit): Promise<Response> {
+  const upload = init.body instanceof FormData;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), upload ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS);
   try {
-    res = await fetch(`${API_URL}/api${path}`, {
+    const res = await fetch(`${API_URL}/api${path}`, {
       ...init,
+      signal: abort.signal,
       headers: {
         // Uploads set their own multipart type.
-        ...(init.body instanceof FormData ? {} : { 'content-type': 'application/json' }),
+        ...(upload ? {} : { 'content-type': 'application/json' }),
         ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
+        ...(init.idempotencyKey ? { 'idempotency-key': init.idempotencyKey } : {}),
       },
     });
+    setOffline(false);
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function call<T>(path: string, init: CallInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await send(path, init);
   } catch {
-    throw new ApiRequestError('network', 0);
+    // Reading is safe to repeat: one more try after a short wait, since mobile networks drop for a moment.
+    const safe = !init.method || init.method === 'GET' || !!init.idempotencyKey;
+    if (!safe) {
+      setOffline(true);
+      throw new ApiRequestError('network', 0);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+    try {
+      res = await send(path, init);
+    } catch {
+      setOffline(true);
+      throw new ApiRequestError('network', 0);
+    }
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -23,6 +23,7 @@ import { useL } from '../i18n';
 import { useDebounced, useLoad, useSellerApi } from './data';
 import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
 import { PhotoPicker, usePhotoUploads } from '../photos';
+import { newRequestKey } from '../api';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 
@@ -52,6 +53,8 @@ export function SellerNewOrderScreen() {
   const [pasted, setPasted] = useState<'ok' | 'empty' | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  // One order per visit to this screen, however many times a weak network makes the seller press.
+  const orderKey = useRef(newRequestKey());
   const [error, setError] = useState<string | null>(null);
 
   const photos = usePhotoUploads('parcel');
@@ -164,7 +167,7 @@ export function SellerNewOrderScreen() {
         vehicle: picked.vehicle,
         notes: notes.trim() || undefined,
         photoIds: photos.ids,
-      });
+      }, orderKey.current);
       router.replace(`/orders/${order.id}` as never);
     } catch (e) {
       setError((e as { code?: string }).code ?? 'network');

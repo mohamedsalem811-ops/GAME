@@ -1,7 +1,7 @@
 import { currentPushToken, setPushToken } from './push-token';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
-import { api, ApiRequestError, call } from './api';
+import { api, ApiRequestError, call, type CallInit } from './api';
 import { storage } from './storage';
 
 const REFRESH_KEY = 'wasly.refresh';
@@ -17,7 +17,7 @@ interface AuthValue {
   logout: () => Promise<void>;
   resetPhone: () => void;
   /** Calls the API as the logged-in user, refreshing the session once if it expired. */
-  request: <T>(path: string, init?: RequestInit) => Promise<T>;
+  request: <T>(path: string, init?: CallInit) => Promise<T>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -58,7 +58,7 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
   }, [save]);
 
   const request = useCallback(
-    async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+    async <T,>(path: string, init: CallInit = {}): Promise<T> => {
       if (!access.current) await refresh();
       try {
         return await call<T>(path, { ...init, token: access.current ?? undefined });

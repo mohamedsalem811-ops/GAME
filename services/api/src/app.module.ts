@@ -14,6 +14,8 @@ import Redis from 'ioredis';
 import { normalizeLibyanPhone } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from './config';
 import { KV_STORE, KvStore, RedisKvStore } from './common/kv-store';
+import { IdempotencyInterceptor } from './common/idempotency';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { DbModule } from './db/db.module';
 import { DB, Db, runMigrations } from './db/database';
 import { LoginSmsService } from './auth/login-sms.service';
@@ -103,7 +105,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
       controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
+      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
     };
   }
 

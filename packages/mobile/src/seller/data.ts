@@ -147,10 +147,12 @@ export function useSellerApi() {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    createOrder: (body: CreateOrderInput) =>
+    /** `key` stays the same for one press of "Place order", so a repeat after a lost reply can't order twice. */
+    createOrder: (body: CreateOrderInput, key: string) =>
       request<SellerOrder>("/seller/orders", {
         method: "POST",
         body: JSON.stringify(body),
+        idempotencyKey: key,
       }),
     orders: (params = "") =>
       request<{ orders: SellerOrder[]; next: string | null }>(

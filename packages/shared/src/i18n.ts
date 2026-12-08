@@ -103,6 +103,7 @@ const ar = {
   'error.claim_too_high': 'المبلغ أكبر مما طلبه التاجر.',
   'error.order_not_returned': 'هذا الطلب لم يُرجَع.',
   'error.too_far_from_stop': 'أنت بعيد عن مكان التوقف. اقترب ثم حاول مجددًا.',
+  'error.in_progress': 'طلبك السابق ما زال قيد التنفيذ. انتظر لحظة.',
   'error.network': 'تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول مجددًا.',
   'error.unknown': 'حدث خطأ غير متوقع.',
 } as const;
@@ -206,6 +207,7 @@ const en: Record<MessageKey, string> = {
   'error.claim_too_high': 'That is more than the seller asked for.',
   'error.order_not_returned': 'This order was not returned.',
   'error.too_far_from_stop': 'You are too far from the stop. Get closer and try again.',
+  'error.in_progress': 'Your last request is still going through. Give it a moment.',
   'error.network': 'Could not reach the server. Check your connection and try again.',
   'error.unknown': 'Something went wrong.',
 };

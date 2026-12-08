@@ -56,11 +56,33 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
     try {
       return await request<T>(`/driver/job/${path}`, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
     } catch (e) {
-      setError(errorMessage(lang, (e as { code?: string }).code ?? 'network'));
+      const code = (e as { code?: string }).code ?? 'network';
+      // On a weak network the step may have gone through and only the answer was lost.
+      if (['network', 'wrong_step', 'not_found', 'in_progress'].includes(code) && (await alreadyDone(path))) return null;
+      setError(errorMessage(lang, code));
       return null;
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Reads the job again; if it moved on, shows where it is now instead of an error. */
+  async function alreadyDone(path: string): Promise<boolean> {
+    const now = await request<{ job: DriverJobView | null }>('/driver/work')
+      .then((w) => w.job)
+      .catch(() => undefined);
+    if (now === undefined) return false;
+    if (!now || now.orderId !== job.orderId) {
+      onChange(now);
+      if (path === 'delivered') onDone({ text: L('سلّمت الطلب.', 'Delivered.') });
+      if (path === 'returned') onDone({ text: L('أرجعت الطرد للتاجر. شكرًا لك.', 'The parcel is back with the seller. Thank you.') });
+      return true;
+    }
+    if (now.status !== job.status || !!now.arrivedPickupAt !== !!job.arrivedPickupAt || !!now.arrivedDropAt !== !!job.arrivedDropAt) {
+      onChange(now);
+      return true;
+    }
+    return false;
   }
 
   async function step(path: string, body?: object) {

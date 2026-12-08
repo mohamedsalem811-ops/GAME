@@ -99,5 +99,6 @@ export const API_ERRORS = [
   'claim_too_high',
   'order_not_returned',
   'too_far_from_stop',
+  'in_progress',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
