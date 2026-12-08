@@ -1,10 +1,11 @@
 import '../studio.css';
 import { redirect } from 'next/navigation';
-import type { BackupStatus, ErrorGroupView, ErrorSource } from '@wasly/shared';
+import type { BackupStatus, ErrorGroupView, ErrorSource, MonitorView } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { MANAGE_ROLES } from '@/lib/people';
 import { ResolveError } from '@/components/resolve-error';
+import { MonitorCard } from '@/components/monitor-card';
 
 const SOURCES: Record<ErrorSource, [string, string]> = {
   api: ['الخادم', 'Server'],
@@ -23,6 +24,7 @@ export default async function ErrorsPage() {
   const res = await backendFetch('/admin/errors');
   const groups: ErrorGroupView[] = res.ok ? await res.json() : [];
   const backups: BackupStatus | null = await backendFetch('/admin/errors/backups').then((r) => (r.ok ? r.json() : null), () => null);
+  const watch: MonitorView | null = await backendFetch('/admin/monitor').then((r) => (r.ok ? r.json() : null), () => null);
   const open = groups.filter((g) => !g.resolvedAt);
   const when = (iso: string) => new Date(iso).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
   const ctx = (g: ErrorGroupView) =>
@@ -33,6 +35,7 @@ export default async function ErrorsPage() {
 
   return (
     <>
+    {watch && <MonitorCard lang={lang} view={watch} canEdit={me.role === 'super_admin'} />}
     {backups && <BackupCard s={backups} L={L} when={when} />}
     <section className="card">
       <h1>{L('سجل الأخطاء', 'Error log')}</h1>

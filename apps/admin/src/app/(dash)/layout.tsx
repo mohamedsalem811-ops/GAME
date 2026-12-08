@@ -13,7 +13,7 @@ import { MANAGE_ROLES } from '@/lib/people';
 import { SUPPORT_ROLES } from '@/lib/support';
 import { REPORT_ROLES } from '@/lib/reports';
 import { backendFetch } from '@/lib/session';
-import type { SupportCounts } from '@wasly/shared';
+import type { MonitorView, SupportCounts } from '@wasly/shared';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -24,6 +24,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const support: SupportCounts | null = SUPPORT_ROLES.includes(user.role)
     ? await backendFetch('/admin/support/counts').then((r) => (r.ok ? r.json() : null), () => null)
     : null;
+  // The system watch's last run: a red line on every page while something is wrong.
+  const watch: MonitorView | null = MANAGE_ROLES.includes(user.role)
+    ? await backendFetch('/admin/monitor').then((r) => (r.ok ? r.json() : null), () => null)
+    : null;
+  const watchBad = watch?.checks.filter((c) => c.state === 'problem') ?? [];
+  const watchProblems = watchBad.length;
+  const ordersOnly = watchBad.every((c) => c.key === 'orders');
   const supportDue = support ? support.needsReply + (['super_admin', 'admin', 'finance'].includes(user.role) ? support.claimsPending : 0) : 0;
   return (
     <div className="shell">
@@ -65,6 +72,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </SidebarNav>
       </aside>
       <main className="main">
+        {watchProblems > 0 && (
+          <div className="setup-banner alert-banner" role="alert">
+            <span>⚠ {L(`مراقبة النظام: ${watchProblems} مشكلة الآن.`, `System watch: ${watchProblems} problem(s) now.`)}</span>
+            {ordersOnly ? <Link href="/tower">{L('افتح برج المراقبة', 'Open the control tower')}</Link> : <Link href="/errors">{L('افتح سجل الأخطاء', 'Open the error log')}</Link>}
+          </div>
+        )}
         {setupLeft > 0 && (
           <div className="setup-banner" role="status">
             <span>{L(`${setupLeft} بنود في قائمة التجهيز تنتظرك قبل التجربة.`, `${setupLeft} setup items are waiting for you before the pilot.`)}</span>

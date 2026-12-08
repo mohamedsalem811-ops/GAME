@@ -24,3 +24,4 @@ export * from './map-tiles';
 export * from './errors';
 export * from './privacy';
 export * from './pilot';
+export * from './monitor';

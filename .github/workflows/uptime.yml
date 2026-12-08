@@ -1,0 +1,62 @@
+# Every 10 minutes, from outside: do the sites answer? If one stops, an issue is opened
+# (GitHub emails the repository owner); when all answer again, the issue is closed.
+# The servers to watch come from the UPTIME_URLS repository variable (space separated);
+# without it, the test server is watched. Add the production addresses there at launch.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check each site
+        id: check
+        env:
+          URLS: ${{ vars.UPTIME_URLS || 'https://api-test.wasl.com.ly/api/health https://admin-test.wasl.com.ly/login https://track-test.wasl.com.ly/' }}
+        run: |
+          down=""
+          for url in $URLS; do
+            ok=no
+            # Three tries, 20 seconds apart: one slow answer is not an outage.
+            for try in 1 2 3; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$url" || true)
+              case "$code" in 2*|3*|401|403) ok=yes; break ;; esac
+              sleep 20
+            done
+            if [ $ok = yes ]; then echo "ok   $code $url"; else echo "DOWN ${code:-000} $url"; down="$down $url (${code:-000})"; fi
+          done
+          echo "down=${down# }" >> "$GITHUB_OUTPUT"
+
+      - name: Open or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOWN: ${{ steps.check.outputs.down }}
+          REPO: ${{ github.repository }}
+        run: |
+          open=$(gh api "repos/$REPO/issues?state=open&labels=outage&per_page=1" --jq '.[0].number // empty')
+          now=$(date -u +"%Y-%m-%d %H:%M UTC")
+          if [ -n "$DOWN" ]; then
+            if [ -z "$open" ]; then
+              gh api "repos/$REPO/labels" -f name=outage -f color=d73a4a -f description="A site stopped answering" >/dev/null 2>&1 || true
+              gh api "repos/$REPO/issues" -f title="Site down: $DOWN" -f body="The uptime check could not reach: $DOWN (at $now, after 3 tries). This issue closes itself when the sites answer again. Run: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" -f 'labels[]=outage' >/dev/null
+              echo "Opened an outage issue."
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh api "repos/$REPO/issues/$open/comments" -f body="All sites answer again ($now)." >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$open" -f state=closed >/dev/null
+            echo "Closed outage issue #$open."
+          fi

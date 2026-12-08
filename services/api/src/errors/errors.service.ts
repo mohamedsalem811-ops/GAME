@@ -20,6 +20,9 @@ export function scrub(text: string): string {
     .replace(/Bearer\s+[A-Za-z0-9._-]+/g, 'Bearer …');
 }
 
+/** Errors are counted in five-minute buckets for the system watch. */
+export const errorBucketKey = (at: Date) => `monitor:errors:${Math.floor(at.getTime() / 300_000)}`;
+
 /** The same error from the same place is one group, whatever ids or numbers it carries. */
 function fingerprint(source: string, message: string, stack?: string): string {
   const firstFrame = (stack ?? '').split('\n').find((l) => /^\s*at\s|@/.test(l)) ?? '';
@@ -54,6 +57,8 @@ export class ErrorsService implements OnModuleInit, OnModuleDestroy {
       const trace = stack ? scrub(stack).slice(0, 4000) : null;
       const ctx = JSON.parse(scrub(JSON.stringify(context))) as Record<string, unknown>;
       const fp = fingerprint(source, msg, trace ?? undefined);
+      // Every occurrence counts towards the system watch's spike check, even the ones not written below.
+      await this.kv.incr(errorBucketKey(new Date()), 3600).catch(() => 0);
       if ((await this.kv.incr(`errors:rate:${fp}`, 60).catch(() => 1)) > WRITES_PER_MINUTE) return;
       const now = new Date();
       await this.db

@@ -106,7 +106,7 @@ a.button-link { padding: 10px 16px; border-radius: var(--radius); background: va
 .contract-parties dt { font-weight: 600; }
 .signature-img { max-width: 280px; max-height: 120px; }
 @media print {
-  .no-print, .sidebar, .setup-banner { display: none !important; }
+  .no-print, .sidebar, .setup-banner, .alert-banner { display: none !important; }
   .shell { display: block !important; }
   .main { padding: 0 !important; max-width: none !important; }
   .contract-print { max-width: none; }

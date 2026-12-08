@@ -71,9 +71,23 @@ runs on them. To also restore the data from before the deploy, use the matching
   production environment on expo.dev holds the same two addresses (`EXPO_PUBLIC_API_URL`,
   `EXPO_PUBLIC_TRACK_URL`).
 
+## Watching it
+
+- **From outside:** the *Uptime* workflow checks the sites every 10 minutes and opens an
+  `outage` issue when one stops answering (GitHub emails the owner), then closes it on recovery.
+  It watches the test server until the `UPTIME_URLS` repository variable lists other addresses:
+  at launch set it to `https://api.wasl.com.ly/api/health https://admin.wasl.com.ly/login https://wasl.com.ly/`.
+- **From inside:** the API checks errors, stuck orders, backups, the off-server copy and the
+  restore test every two minutes. The super admin gets an SMS when one goes wrong, a reminder
+  every few hours while it stays wrong, and one when it clears. The dashboard shows a red line
+  on every page, and the Error log page holds the checks and their limits.
+- **Each week:** the Pilot targets page holds the plan's nine targets; each Saturday morning the
+  finished week is saved and the super admin gets its summary by SMS.
+
 ## On launch day
 
 1. In the dashboard, the Setup list shows no open item.
 2. `production-check.sh` says "Ready."
 3. Deploy, then log in to the dashboard with the super admin's phone.
 4. Place one real order from the seller app to yourself, and follow it to delivery.
+5. Set `UPTIME_URLS` to the production addresses (see *Watching it*).
