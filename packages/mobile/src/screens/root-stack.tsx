@@ -7,6 +7,7 @@ import { I18nProvider } from '../i18n';
 import { ThemeProvider, useTheme, useWaslyFonts } from '../ds/theme';
 import { PushSetup } from '../push';
 import { ConnectionBar } from '../connection-bar';
+import { installErrorReporting } from '../error-report';
 
 function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: string[] }) {
   const { user, ready } = useAuth();
@@ -36,6 +37,7 @@ function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: s
 
 /** The root layout both apps share: fonts, theme, language, login state, and the screens each one may open. */
 export function RootStack({ app, screens = ['home'] }: { app: Exclude<ClientApp, 'admin'>; /** Routes that need a login. */ screens?: string[] }) {
+  installErrorReporting(app);
   const fontsReady = useWaslyFonts();
   if (!fontsReady) return null;
   return (

@@ -136,6 +136,26 @@ export const refreshTokens = pgTable(
   (t) => [index('refresh_tokens_user_idx').on(t.userId)],
 );
 
+/** Errors from the API, the apps and the web pages, one row per kind of error: repeats add to its count. */
+export const errorGroups = pgTable(
+  'error_groups',
+  {
+    /** Hash of where the error came from, its message and its first stack line. */
+    fingerprint: text('fingerprint').primaryKey(),
+    source: text('source').notNull(),
+    message: text('message').notNull(),
+    /** The latest occurrence's stack and context (screen, app version, phone). */
+    stack: text('stack'),
+    context: jsonb('context').$type<Record<string, unknown>>(),
+    count: integer('count').notNull().default(1),
+    firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
+    lastAt: timestamp('last_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Marked fixed by staff; it opens again if it happens again. */
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (t) => [index('error_groups_last_idx').on(t.lastAt)],
+);
+
 export const auditLog = pgTable(
   'audit_log',
   {

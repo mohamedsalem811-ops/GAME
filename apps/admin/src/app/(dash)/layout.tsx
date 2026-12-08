@@ -54,6 +54,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Link href="/settings">{lang === 'ar' ? 'الإعدادات' : 'Settings'}</Link>
         <Link href="/staff">{t('nav.staff')}</Link>
         {MANAGE_ROLES.includes(user.role) && <Link href="/audit">{L('سجل العمليات', 'Audit log')}</Link>}
+        {MANAGE_ROLES.includes(user.role) && <Link href="/errors">{L('سجل الأخطاء', 'Error log')}</Link>}
         {user.role === 'super_admin' && <Link href="/sms-log">{t('nav.smsLog')}</Link>}
         <div className="spacer" />
         <div>{user.name ?? <bdi dir="ltr">{formatLibyanPhone(user.phone)}</bdi>}</div>

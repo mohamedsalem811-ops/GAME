@@ -1,4 +1,6 @@
 export { RootStack } from './screens/root-stack';
+export { CrashScreen as ErrorBoundary } from './screens/crash-screen';
+export { reportError } from './error-report';
 export { PhoneScreen } from './screens/phone-screen';
 export { CodeScreen } from './screens/code-screen';
 export { useAuth } from './auth';

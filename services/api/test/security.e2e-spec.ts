@@ -112,7 +112,7 @@ describeDb('security: who can reach what (e2e)', () => {
   });
 
   it('turns away every non-public route without a sign-in, and a forged one', async () => {
-    const open = /^\/api\/(auth\/(otp|refresh|logout)|public\/|health|photos\/:id\/file|voice\/)/;
+    const open = /^\/api\/(auth\/(otp|refresh|logout)|public\/|health|photos\/:id\/file|voice\/|errors$)/;
     const list = routes().filter((r) => !open.test(r.path));
     expect(list.length).toBeGreaterThan(100);
     for (const r of list) {

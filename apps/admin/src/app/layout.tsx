@@ -3,6 +3,7 @@ import { isRtl, MAP_TILES_META, mapTilesFromEnv } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
+import { ErrorReporter } from '@/components/error-reporter';
 
 const plex = IBM_Plex_Sans_Arabic({ subsets: ['arabic', 'latin'], weight: ['400', '600', '700'], variable: '--font-plex' });
 
@@ -18,7 +19,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <meta name={MAP_TILES_META} content={JSON.stringify(mapTilesFromEnv(process.env))} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ErrorReporter />
+        {children}
+      </body>
     </html>
   );
 }

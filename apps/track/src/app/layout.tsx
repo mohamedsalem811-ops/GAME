@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 import { MAP_TILES_META, mapTilesFromEnv } from '@wasly/shared';
 import './globals.css';
+import { ErrorReporter } from '@/components/error-reporter';
 
 const plex = IBM_Plex_Sans_Arabic({ subsets: ['arabic', 'latin'], weight: ['400', '600', '700'], variable: '--font-plex' });
 
@@ -15,7 +16,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <meta name={MAP_TILES_META} content={JSON.stringify(mapTilesFromEnv(process.env))} />
       </head>
-      <body>{children}</body>
+      <body>
+        <ErrorReporter />
+        {children}
+      </body>
     </html>
   );
 }
