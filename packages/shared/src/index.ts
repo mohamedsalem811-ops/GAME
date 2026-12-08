@@ -18,3 +18,4 @@ export * from './finance';
 export * from './tower';
 export * from './people';
 export * from './support';
+export * from './reports';

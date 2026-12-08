@@ -1,3 +1,5 @@
+import { ReportsController } from './reports/reports.controller';
+import { ReportsService } from './reports/reports.service';
 import { AdminSupportController, PublicSupportController, SupportController } from './support/support.controller';
 import { SupportService } from './support/support.service';
 import { PeopleController } from './people/people.controller';
@@ -98,8 +100,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService],
     };
   }
 

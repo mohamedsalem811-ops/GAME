@@ -10,6 +10,7 @@ import { SearchPalette } from '@/components/search-palette';
 import { TOWER_ROLES } from '@/lib/tower';
 import { MANAGE_ROLES } from '@/lib/people';
 import { SUPPORT_ROLES } from '@/lib/support';
+import { REPORT_ROLES } from '@/lib/reports';
 import { backendFetch } from '@/lib/session';
 import type { SupportCounts } from '@wasly/shared';
 
@@ -44,6 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
         {['super_admin', 'admin', 'finance'].includes(user.role) && <Link href="/money">{L('المال', 'Money')}</Link>}
+        {REPORT_ROLES.includes(user.role) && <Link href="/reports">{L('التقارير', 'Reports')}</Link>}
         <Link href="/sellers">{L('التجار', 'Sellers')}</Link>
         <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>

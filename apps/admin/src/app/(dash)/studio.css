@@ -165,3 +165,23 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .support-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
 .support-dl dt { color: var(--muted); }
 .support-dl dd { margin: 0; }
+.report-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.report-filters form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; }
+.tile .sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.chart { margin: 0; display: grid; gap: 8px; }
+.chart-wrap { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-base { stroke: var(--muted); stroke-width: 1; }
+.chart-axis { font-size: 12px; fill: var(--muted); }
+.chart-bar path { fill: var(--brand); }
+.chart-bar.on path { fill: var(--brand-dark); }
+.chart-bar:focus { outline: none; }
+.chart-bar:focus-visible rect { stroke: var(--brand); stroke-width: 2; }
+.chart-tip { position: absolute; top: -8px; background: var(--night); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px; display: grid; gap: 2px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.chart-tip b { font-size: 14px; }
+.chart-table summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.share-bar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--brand); vertical-align: middle; margin-inline-end: 8px; }
+[dir='rtl'] .share-bar { border-radius: 4px 0 0 4px; }
+.link-btn { display: inline-flex; align-items: center; padding: 10px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; }
