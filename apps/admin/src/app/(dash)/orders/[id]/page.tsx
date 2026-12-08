@@ -37,7 +37,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         [L('رسوم الدفع عند الاستلام', 'Cash-on-delivery fee'), q.codFee],
         [L('يدفع المستلم', 'Recipient pays'), q.recipientPays],
         [L('يحصّل السائق', 'Driver collects'), q.driverCollects],
-        [L('حصة السائق', "Driver's share"), q.driverShare],
+        [L('حصة السائق', "Driver’s share"), q.driverShare],
         [L('يسلّم السائق لوصّلي', 'Driver hands over'), q.driverHandsOver],
         [L('لوصّلي', 'Wasly keeps'), q.platformKeeps],
         [L('للتاجر', 'Seller receives'), q.sellerReceives],

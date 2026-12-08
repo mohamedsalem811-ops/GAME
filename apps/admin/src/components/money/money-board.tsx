@@ -42,7 +42,7 @@ export function MoneyBoard({ lang }: { lang: Language }) {
   const tiles: [string, string, number][] = [
     [L('في الخزينة', 'Cash desk'), L('نقد سلّمه السائقون للمكتب', 'Cash drivers handed in'), a.cashDesk],
     [L('في البنك', 'Bank'), L('تحويلات المستلمين وإيداعات المكتب', 'Recipient transfers and office deposits'), a.bank],
-    [L('مع السائقين', 'With drivers'), L('نقد جمعوه ولم يسلّموه بعد', "Cash they collected and haven't handed in"), a.driversHold],
+    [L('مع السائقين', 'With drivers'), L('نقد جمعوه ولم يسلّموه بعد', "Cash they collected and haven’t handed in"), a.driversHold],
     [L('للتجار', 'Owed to sellers'), L('ينتظر يوم الدفع', 'Waiting for payout day'), a.owedToSellers],
     [L('تحويلات قبل التسليم', 'Transfers held'), L('وصلت، والطرد لم يُسلَّم بعد', 'Arrived; parcel not yet delivered'), a.transfersHeld],
     [L('إيراد وصّلي', 'Wasly revenue'), L('بعد حصص السائقين', "After drivers' shares"), a.revenue],
@@ -72,7 +72,7 @@ export function MoneyBoard({ lang }: { lang: Language }) {
         <p className="setup-banner" role="alert">
           {L('فرق في الحسابات:', 'Difference in the books:')} {formatLyd(m.checks.total)} ·{' '}
           {m.checks.unbalanced.length > 0 && L(`${m.checks.unbalanced.length} حركة غير متوازنة · `, `${m.checks.unbalanced.length} unbalanced entries · `)}
-          {m.checks.driverMismatch.length > 0 && L(`${m.checks.driverMismatch.length} سائق رصيده لا يطابق · `, `${m.checks.driverMismatch.length} drivers whose total doesn't match · `)}
+          {m.checks.driverMismatch.length > 0 && L(`${m.checks.driverMismatch.length} سائق رصيده لا يطابق · `, `${m.checks.driverMismatch.length} drivers whose total doesn’t match · `)}
           {m.checks.unposted.length > 0 && L(`${m.checks.unposted.length} طلب مسلّم بلا قيد`, `${m.checks.unposted.length} delivered orders not posted`)}
         </p>
       )}

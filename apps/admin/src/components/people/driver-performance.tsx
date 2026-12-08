@@ -45,7 +45,7 @@ export function DriverPerformanceView({ lang, driverId, p, canSeeMoney }: { lang
         />
         <StatsCard lang={lang} title={L('منذ البداية', 'All time')} stats={p.all} />
       </div>
-      <RecentOrders lang={lang} orders={p.recent} amountLabel={L('حصة السائق', "Driver's share")} />
+      <RecentOrders lang={lang} orders={p.recent} amountLabel={L('حصة السائق', "Driver’s share")} />
     </>
   );
 }

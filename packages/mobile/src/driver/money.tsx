@@ -104,7 +104,7 @@ export function CashStrip({ money, onOpen }: { money: { owed: number; limit: num
         <View style={{ flex: 1 }}>
           <Txt variant="bodyStrong">
             {money.blocked
-              ? L('لن تصلك عروض حتى تسلّم النقد', "You won't get offers until you hand in the cash")
+              ? L('لن تصلك عروض حتى تسلّم النقد', "You won’t get offers until you hand in the cash")
               : L(`معك ${toLyd(money.owed)} د.ل لوصّلي`, `You hold ${toLyd(money.owed)} LYD for Wasly`)}
           </Txt>
           <Txt variant="small" tone="muted">

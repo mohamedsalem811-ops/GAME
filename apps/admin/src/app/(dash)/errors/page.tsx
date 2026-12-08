@@ -11,7 +11,7 @@ const SOURCES: Record<ErrorSource, [string, string]> = {
   seller: ['تطبيق التاجر', 'Seller app'],
   driver: ['تطبيق السائق', 'Driver app'],
   admin: ['لوحة التحكم', 'Dashboard'],
-  track: ['صفحة الزبون', 'Recipient page'],
+  track: ['صفحة المستلم', 'Recipient page'],
 };
 
 /** What broke, where and how often: kept 30 days, nothing personal in it. */
@@ -38,7 +38,7 @@ export default async function ErrorsPage() {
       <h1>{L('سجل الأخطاء', 'Error log')}</h1>
       <p className="muted">
         {L(
-          'كل خطأ غير متوقع في الخادم والتطبيقين ولوحة التحكم وصفحة الزبون يظهر هنا، ويُجمع المتكرر في سطر واحد. لا تُحفظ أرقام هواتف ولا روابط سرية. يُحذف بعد 30 يومًا.',
+          'كل خطأ غير متوقع في الخادم والتطبيقين ولوحة التحكم وصفحة المستلم يظهر هنا، ويُجمع المتكرر في سطر واحد. لا تُحفظ أرقام هواتف ولا روابط سرية. يُحذف بعد 30 يومًا.',
           'Every unexpected error in the server, both apps, the dashboard and the recipient page lands here; repeats are grouped in one row. No phone numbers or secret links are kept. Deleted after 30 days.',
         )}
       </p>

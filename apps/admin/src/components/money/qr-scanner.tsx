@@ -52,7 +52,7 @@ export function QrScanner({ lang, onCode, onClose }: { lang: Language; onCode: (
         }
         frame = requestAnimationFrame(tick);
       })
-      .catch(() => setError(L('لا يمكن فتح الكاميرا. اسمح بها من إعدادات المتصفح، أو اكتب رقم هاتف السائق.', "Can't open the camera. Allow it in the browser settings, or type the driver's phone number.")));
+      .catch(() => setError(L('لا يمكن فتح الكاميرا. اسمح بها من إعدادات المتصفح، أو اكتب رقم هاتف السائق.', "Can’t open the camera. Allow it in the browser settings, or type the driver’s phone number.")));
 
     return () => {
       stopped = true;

@@ -295,7 +295,7 @@ function DropStep({
             {!job.transfer.confirmed ? (
               <Txt variant="small" tone="muted">
                 {job.transfer.mustConfirm
-                  ? L('لا تسلّم الطرد ولا تأخذ نقودًا حتى يؤكد المكتب وصول التحويل. تتحدّث هذه الشاشة وحدها؛ أو اتصل بالمكتب.', "Don't hand over the parcel or take cash until the office confirms the transfer. This screen updates by itself, or call the office.")
+                  ? L('لا تسلّم الطرد ولا تأخذ نقودًا حتى يؤكد المكتب وصول التحويل. تتحدّث هذه الشاشة وحدها؛ أو اتصل بالمكتب.', "Don’t hand over the parcel or take cash until the office confirms the transfer. This screen updates by itself, or call the office.")
                   : L('لا تجمع نقودًا: الزبون يدفع بالتحويل.', 'Collect no cash: the recipient pays by transfer.')}
               </Txt>
             ) : null}

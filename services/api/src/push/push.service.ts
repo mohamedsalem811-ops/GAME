@@ -182,7 +182,7 @@ export class PushService {
       }),
       pin_expired: (l) => ({
         title: t(`أُلغي ${code}`, `${code} cancelled`)(l),
-        body: t(`لم يرسل ${order.recipientName} موقعه، فألغينا الطلب دون رسوم. أنشئه من جديد متى أراد.`, `${order.recipientName} never sent their location, so we cancelled it free. Create it again when they're ready.`)(l),
+        body: t(`لم يرسل ${order.recipientName} موقعه، فألغينا الطلب دون رسوم. أنشئه من جديد متى أراد.`, `${order.recipientName} never sent their location, so we cancelled it free. Create it again when they’re ready.`)(l),
       }),
       code_reset: (l) => ({
         title: t(`رمز استلام جديد لـ ${code}`, `New delivery code for ${code}`)(l),

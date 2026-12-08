@@ -57,7 +57,7 @@ export default async function OverviewPage() {
             </div>
             {r.money && (
               <div className="tile">
-                <p className="muted small">{L('دخل وصّلي', "Wasly's income")}</p>
+                <p className="muted small">{L('دخل وصّلي', "Wasly’s income")}</p>
                 <p className="big">{formatLyd(r.money.revenue)} {L('د.ل', 'LYD')}</p>
               </div>
             )}

@@ -51,7 +51,7 @@ export function NewTicket({ lang }: { lang: Language }) {
     <form className="card deal-form" onSubmit={submit} style={{ padding: 16 }}>
       <b>{L('اتصال جديد', 'New call')}</b>
       <label>
-        {L('هاتف المتصل', "Caller's phone")}
+        {L('هاتف المتصل', "Caller’s phone")}
         <input value={phone} onChange={(e) => setPhone(e.target.value)} dir="ltr" placeholder="09XXXXXXXX" />
       </label>
       <label>

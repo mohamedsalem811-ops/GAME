@@ -62,7 +62,7 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
       <p className="muted">
         {L(
           'حصة السائق ورسوم الإلغاء والإرجاع والانتظار في إعدادات الأسعار أعلاه. هنا: النقد مع السائقين، ودفعات التجار، وحساب التحويلات.',
-          "The driver's share and the cancellation, return and waiting fees are in the price settings above. Here: cash with drivers, seller payouts and the transfer account.",
+          "The driver’s share and the cancellation, return and waiting fees are in the price settings above. Here: cash with drivers, seller payouts and the transfer account.",
         )}
       </p>
       {!s || !nums ? (
@@ -102,7 +102,7 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
             <span className="hint">{L('عند الاستلام وعند المستلم، بعد الانتظار المجاني. يأخذ السائق حصته منها.', 'At pickup and at drop-off, after the free waiting. The driver gets their share.')}</span>
           </label>
 
-          <h3 className="sub">{L('حساب وصّلي البنكي للتحويلات', "Wasly's bank account for transfers")}</h3>
+          <h3 className="sub">{L('حساب وصّلي البنكي للتحويلات', "Wasly’s bank account for transfers")}</h3>
           <p className="hint">{L('يظهر للمستلم في صفحة الموقع وصفحة التتبع مع المبلغ ورقم الطلب كمرجع.', 'Shown to the recipient on the location and tracking pages, with the amount and the order code as reference.')}</p>
           <div className="settings-grid">
             {text('bank', 'bankName', 'المصرف', 'Bank')}

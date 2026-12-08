@@ -97,7 +97,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </div>
             {r.money && (
               <div className="card tile">
-                <p className="muted small">{L('دخل وصّلي', "Wasly's income")}</p>
+                <p className="muted small">{L('دخل وصّلي', "Wasly’s income")}</p>
                 <p className="big">{lyd(r.money.revenue)}</p>
                 <p className="sub">{L(`من توصيل بقيمة ${lyd(r.money.deliveryValue)}`, `From ${lyd(r.money.deliveryValue)} of deliveries`)}</p>
               </div>
@@ -127,9 +127,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </section>
             {r.money && (
               <section className="card">
-                <h2>{L('دخل وصّلي في اليوم', "Wasly's income per day")}</h2>
+                <h2>{L('دخل وصّلي في اليوم', "Wasly’s income per day")}</h2>
                 <BarChart
-                  title={L('دخل وصّلي في اليوم', "Wasly's income per day")}
+                  title={L('دخل وصّلي في اليوم', "Wasly’s income per day")}
                   tableLabel={L('اعرض الأرقام', 'Show the numbers')}
                   valueLabel={L('د.ل', 'LYD')}
                   bars={r.days.map((d, i) => ({
@@ -175,10 +175,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   <tr><td>{L('قيمة التوصيل للطلبات الواصلة', 'Delivery value of delivered orders')}</td><td className="num">{lyd(r.money.deliveryValue)}</td></tr>
                   <tr><td>{L('ما كسبه السائقون', 'Drivers earned')}</td><td className="num">{lyd(r.money.driverEarnings)}</td></tr>
                   <tr><td>{L('قيمة البضائع المحصّلة للتجار', 'Goods value collected for sellers')}</td><td className="num">{lyd(r.money.goodsValue)}</td></tr>
-                  <tr><td>{L('دخل وصّلي من التوصيل', "Wasly's income from deliveries")}</td><td className="num">{lyd(r.money.revenueDeliveries)}</td></tr>
-                  <tr><td>{L('دخل وصّلي من الرسوم (إلغاء، إرجاع، انتظار)', "Wasly's income from fees (cancel, return, waiting)")}</td><td className="num">{lyd(r.money.revenueFees)}</td></tr>
+                  <tr><td>{L('دخل وصّلي من التوصيل', "Wasly’s income from deliveries")}</td><td className="num">{lyd(r.money.revenueDeliveries)}</td></tr>
+                  <tr><td>{L('دخل وصّلي من الرسوم (إلغاء، إرجاع، انتظار)', "Wasly’s income from fees (cancel, return, waiting)")}</td><td className="num">{lyd(r.money.revenueFees)}</td></tr>
                   <tr><td>{L('تعويضات دفعتها وصّلي وتسويات', 'Claims Wasly paid and adjustments')}</td><td className="num">{lyd(r.money.revenueOther)}</td></tr>
-                  <tr><td><b>{L('صافي دخل وصّلي', "Wasly's net income")}</b></td><td className="num"><b>{lyd(r.money.revenue)}</b></td></tr>
+                  <tr><td><b>{L('صافي دخل وصّلي', "Wasly’s net income")}</b></td><td className="num"><b>{lyd(r.money.revenue)}</b></td></tr>
                   <tr><td className="muted">{L('تعويضات مقبولة (كل الدافعين)', 'Claims approved (all payers)')}</td><td className="num muted">{lyd(r.money.claimsApproved)}</td></tr>
                 </tbody>
               </table>

@@ -58,7 +58,7 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
       <header className="studio-head">
         <div>
           <h1>{L('خزينة النقد', 'Cash desk')}</h1>
-          <p className="muted">{L('امسح رمز السائق أو اكتب رقمه، ثم استلم النقد. يصله إيصال برسالة نصية.', "Scan the driver's code or type their number, then take the cash. They get a receipt by SMS.")}</p>
+          <p className="muted">{L('امسح رمز السائق أو اكتب رقمه، ثم استلم النقد. يصله إيصال برسالة نصية.', "Scan the driver’s code or type their number, then take the cash. They get a receipt by SMS.")}</p>
         </div>
       </header>
 
@@ -80,9 +80,9 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
               if (q.trim()) find(q);
             }}
           >
-            <button type="button" onClick={() => setScanning(true)}>{L('امسح رمز السائق', "Scan driver's code")}</button>
+            <button type="button" onClick={() => setScanning(true)}>{L('امسح رمز السائق', "Scan driver’s code")}</button>
             <span className="muted">{L('أو', 'or')}</span>
-            <input dir="ltr" inputMode="tel" placeholder="09X XXX XXXX" value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('رقم هاتف السائق', "Driver's phone number")} />
+            <input dir="ltr" inputMode="tel" placeholder="09X XXX XXXX" value={q} onChange={(e) => setQ(e.target.value)} aria-label={L('رقم هاتف السائق', "Driver’s phone number")} />
             <button type="submit" className="ghost">{L('ابحث', 'Find')}</button>
           </form>
         )}
@@ -165,7 +165,7 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
                 label={L('تصحيح', 'Adjust')}
                 confirmLabel={L('سجّل التصحيح', 'Record')}
                 fields={[
-                  { name: 'amount', label: L('المبلغ لصالح السائق (د.ل، سالب ضده)', "In the driver's favour (LYD; negative against)"), ltr: true, required: true },
+                  { name: 'amount', label: L('المبلغ لصالح السائق (د.ل، سالب ضده)', "In the driver’s favour (LYD; negative against)"), ltr: true, required: true },
                   { name: 'note', label: L('السبب', 'Reason'), required: true },
                 ]}
                 run={async (v) => {
@@ -180,7 +180,7 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
             )}
           </div>
           <h3 className="sub">{L('كشف الحساب', 'Statement')}</h3>
-          <p className="hint">{L('الموجب لصالح السائق: حصته من التوصيل والرسوم وما سلّمه.', "Positive is in the driver's favour: their share of deliveries and fees, and cash handed in.")}</p>
+          <p className="hint">{L('الموجب لصالح السائق: حصته من التوصيل والرسوم وما سلّمه.', "Positive is in the driver’s favour: their share of deliveries and fees, and cash handed in.")}</p>
           <Statement lang={lang} lines={money.lines} />
         </section>
       )}

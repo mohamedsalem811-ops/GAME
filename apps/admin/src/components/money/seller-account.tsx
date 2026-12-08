@@ -54,7 +54,7 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
           {m.account ? (
             <p>{m.account.bankName} · {m.account.accountName}<br /><b dir="ltr">{m.account.accountNumber}</b></p>
           ) : (
-            <p className="muted">{L('لم يضفه التاجر بعد. يضيفه من التطبيق.', "The seller hasn't added one yet. They add it in the app.")}</p>
+            <p className="muted">{L('لم يضفه التاجر بعد. يضيفه من التطبيق.', "The seller hasn’t added one yet. They add it in the app.")}</p>
           )}
         </div>
       </div>
@@ -98,7 +98,7 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
             confirmLabel={L('سجّل التصحيح', 'Record')}
             fields={[
               { name: 'side', label: L('الجانب', 'Side'), initial: 'cash', options: [['cash', L('نقدًا', 'Cash')], ['bank', L('تحويل', 'Bank')]] },
-              { name: 'amount', label: L('المبلغ لصالح التاجر (د.ل، سالب ضده)', "In the seller's favour (LYD; negative against)"), ltr: true, required: true },
+              { name: 'amount', label: L('المبلغ لصالح التاجر (د.ل، سالب ضده)', "In the seller’s favour (LYD; negative against)"), ltr: true, required: true },
               { name: 'note', label: L('السبب', 'Reason'), required: true },
             ]}
             run={async (v) => {
@@ -114,7 +114,7 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
         )}
       </div>
       <h3 className="sub">{L('كشف الحساب', 'Statement')}</h3>
-      <p className="hint">{L('الموجب لصالح التاجر.', "Positive is in the seller's favour.")}</p>
+      <p className="hint">{L('الموجب لصالح التاجر.', "Positive is in the seller’s favour.")}</p>
       <Statement lang={lang} lines={m.lines} showChannel />
     </section>
   );

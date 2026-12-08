@@ -135,7 +135,7 @@ export function ContractSign({ lang, driver, canEdit, onSigned }: { lang: Langua
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             {L('قرأ السائق العقد (أو قُرئ عليه) ووافق عليه', 'The driver read the contract (or had it read to them) and agrees')}
           </label>
-          <p>{L('توقيع السائق في المربع:', "The driver's signature in the box:")}</p>
+          <p>{L('توقيع السائق في المربع:', "The driver’s signature in the box:")}</p>
           <canvas
             ref={canvas}
             className="signature-pad"
