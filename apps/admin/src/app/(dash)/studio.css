@@ -138,3 +138,4 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .receipt { border-color: var(--success); background: var(--success-soft); }
 .receipt h2 { margin-block-end: 8px; }
 .inline-action select { width: auto; padding: 8px 10px; }
+.studio h2.sub { margin: 20px 0 10px; font-size: 17px; }

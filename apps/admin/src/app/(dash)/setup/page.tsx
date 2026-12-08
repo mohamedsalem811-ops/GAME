@@ -16,7 +16,7 @@ export default async function SetupPage() {
     <div className="studio">
       <header>
         <h1>{L('قائمة التجهيز', 'Setup list')}</h1>
-        <p className="muted">{L('إعدادات تحتاج يدك قبل التجربة. بعضها يُعلَّم تلقائيًا حين يكتمل، والباقي تعلّمه أنت.', 'Settings that need you before the pilot. Some tick themselves when they are complete; you tick the rest.')}</p>
+        <p className="muted">{L('كل ما يحتاج يدك قبل التجربة وقبل الإطلاق الرسمي. بعضها يُعلَّم تلقائيًا حين يكتمل، والباقي تعلّمه أنت.', 'Everything that needs you before the pilot and before the official launch. Some tick themselves when they are complete; you tick the rest.')}</p>
       </header>
       {items ? <SetupList lang={lang} initial={items} /> : <p className="error">{L('تعذّر تحميل القائمة.', 'Could not load the list.')}</p>}
     </div>

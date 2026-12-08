@@ -24,8 +24,14 @@ export function SetupList({ lang, initial }: { lang: Language; initial: SetupSta
   return (
     <section className="card">
       <p><b>{left === 0 ? L('كل شيء جاهز.', 'Everything is set.') : L(`باقٍ ${left} من ${items.length}`, `${left} of ${items.length} left`)}</b></p>
+      {(['pilot', 'launch'] as const).map((phase) => (
+      <div key={phase}>
+      <h2 className="sub">
+        {phase === 'pilot' ? L('قبل التجربة', 'Before the pilot') : L('قبل الإطلاق الرسمي', 'Before the official launch')}{' '}
+        <span className="muted small">({items.filter((i) => i.phase === phase && !i.done).length} {L('باقية', 'left')})</span>
+      </h2>
       <ul className="setup-list">
-        {items.map((i) => {
+        {items.filter((i) => i.phase === phase).map((i) => {
           const t = SETUP_TEXT[i.key];
           return (
             <li key={i.key} className={i.done ? 'done' : ''}>
@@ -48,6 +54,8 @@ export function SetupList({ lang, initial }: { lang: Language; initial: SetupSta
           );
         })}
       </ul>
+      </div>
+      ))}
       {error && <p className="error" role="alert">{error}</p>}
     </section>
   );

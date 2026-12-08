@@ -202,5 +202,17 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     const undone = await http().put('/api/admin/setup/zones_prices').set('Authorization', admin).send({ done: false }).expect(200);
     expect(undone.body.find((i: { key: string }) => i.key === 'zones_prices').done).toBe(false);
     await http().put('/api/admin/setup/nope').set('Authorization', admin).send({ done: true }).expect(400);
+
+    // Wasly's bank account and the cash point tick themselves once entered in the money settings.
+    expect(byKey.bank_account).toMatchObject({ done: false, auto: true, phase: 'pilot' });
+    expect(byKey.app_stores).toMatchObject({ done: false, auto: false, phase: 'launch' });
+    const finance = (await http().get('/api/admin/settings/finance').set('Authorization', admin).expect(200)).body;
+    await http()
+      .put('/api/admin/settings/finance')
+      .set('Authorization', admin)
+      .send({ ...finance, bank: { bankName: 'Jumhouria', accountName: 'Wasly', accountNumber: '123456', iban: '' }, cashPoint: { address: 'Dahra', hours: '9–21' } })
+      .expect(200);
+    const after = (await http().get('/api/admin/setup').set('Authorization', admin).expect(200)).body;
+    expect(after.filter((i: { key: string; done: boolean }) => ['bank_account', 'cash_point'].includes(i.key) && i.done)).toHaveLength(2);
   });
 });

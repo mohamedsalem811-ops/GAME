@@ -11,7 +11,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const user = await currentUser();
   if (!user) redirect('/login');
   const { lang, t } = await getT();
-  const setupLeft = user.role === 'super_admin' ? ((await setupStatus())?.filter((i) => !i.done).length ?? 0) : 0;
+  const setupLeft = user.role === 'super_admin' ? ((await setupStatus())?.filter((i) => !i.done && i.phase === 'pilot').length ?? 0) : 0;
   const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
   return (
     <div className="shell">
@@ -40,7 +40,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <main className="main">
         {setupLeft > 0 && (
           <div className="setup-banner" role="status">
-            <span>{L(`${setupLeft} إعدادات تنتظرك قبل التجربة.`, `${setupLeft} settings are waiting for you before the pilot.`)}</span>
+            <span>{L(`${setupLeft} بنود في قائمة التجهيز تنتظرك قبل التجربة.`, `${setupLeft} setup items are waiting for you before the pilot.`)}</span>
             <Link href="/setup">{L('افتح قائمة التجهيز', 'Open the setup list')}</Link>
           </div>
         )}

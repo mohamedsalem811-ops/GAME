@@ -1,12 +1,38 @@
 /**
- * Things only the super admin can set up by hand before the pilot.
- * Some are checked automatically; the rest the super admin marks done.
+ * Everything that needs the owner's hand before the pilot and before the
+ * official launch. Some are checked automatically; the rest the super admin marks done.
  */
-export const SETUP_ITEMS = ['office', 'zones_prices', 'fees', 'login_sms', 'google_maps', 'track_dns', 'push_firebase', 'contract'] as const;
+export const SETUP_ITEMS = [
+  // Before the pilot
+  'office',
+  'cash_point',
+  'bank_account',
+  'zones_prices',
+  'fees',
+  'money_rules',
+  'dispatch_rules',
+  'contract',
+  'staff',
+  'track_dns',
+  'push_firebase',
+  'login_sms',
+  'street_test',
+  'money_test_day',
+  // Before the official launch
+  'google_maps',
+  'privacy_terms',
+  'name_legal',
+  'app_stores',
+  'production_server',
+] as const;
 export type SetupItem = (typeof SETUP_ITEMS)[number];
 
+export type SetupPhase = 'pilot' | 'launch';
+export const SETUP_LAUNCH_ITEMS: readonly SetupItem[] = ['google_maps', 'privacy_terms', 'name_legal', 'app_stores', 'production_server'];
+export const setupPhase = (key: SetupItem): SetupPhase => (SETUP_LAUNCH_ITEMS.includes(key) ? 'launch' : 'pilot');
+
 /** Items the system checks itself; the others are confirmed by the super admin. */
-export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'login_sms', 'google_maps'];
+export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'cash_point', 'bank_account', 'google_maps'];
 
 export interface SetupStatus {
   key: SetupItem;
@@ -14,4 +40,5 @@ export interface SetupStatus {
   /** Checked by the system, so it cannot be marked by hand. */
   auto: boolean;
   doneAt: string | null;
+  phase: SetupPhase;
 }
