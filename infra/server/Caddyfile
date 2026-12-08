@@ -1,35 +1,25 @@
 # HTTPS certificates are issued automatically once DNS points here.
+# The dashboard and the tracking site send their own security headers (next.config.ts);
+# the API gets the same basic ones here.
 
-(common) {
+{$API_DOMAIN} {
 	encode gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		-Server
 	}
-}
-
-{$API_DOMAIN} {
-	import common
 	reverse_proxy api:4000
 }
 
 {$ADMIN_DOMAIN} {
-	import common
-	header {
-		# The dashboard is never shown inside another site.
-		X-Frame-Options DENY
-		Referrer-Policy same-origin
-	}
+	encode gzip
+	header -Server
 	reverse_proxy admin:3000
 }
 
 {$TRACK_DOMAIN} {
-	import common
-	header {
-		X-Frame-Options DENY
-		# Tracking links carry a secret in the path: other sites (map tiles) see only the domain.
-		Referrer-Policy strict-origin
-	}
+	encode gzip
+	header -Server
 	reverse_proxy track:3001
 }
