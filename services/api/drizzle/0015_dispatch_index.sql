@@ -1,0 +1,1 @@
+CREATE INDEX "driver_profiles_online_pos_idx" ON "driver_profiles" USING btree ("last_lat","last_lng") WHERE online;

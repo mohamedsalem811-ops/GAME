@@ -55,21 +55,24 @@ export class PushService {
 
   /** New offers, one per driver: loud, and worthless once the offer expires. */
   offers(list: { driverId: string; order: OrderRow; earnings: number; toPickupMeters: number; seconds: number }[]) {
-    this.later(async () => {
-      for (const o of list) {
-        const km = (o.toPickupMeters / 1000).toFixed(1);
-        await this.toUser(
-          o.driverId,
-          (lang) => ({
-            title: t('طلب جديد', 'New order')(lang),
-            body: t(`تربح ${toLyd(o.earnings)} د.ل · ${km} كم للاستلام`, `Earn ${toLyd(o.earnings)} LYD · ${km} km to pickup`)(lang),
-          }),
-          { type: 'offer', orderId: o.order.id },
-          OFFER_CHANNEL,
-          o.seconds,
-        );
-      }
-    });
+    // One lookup and as few requests as possible, however many drivers a round reaches.
+    this.later(() =>
+      this.toUsers(
+        list.map((o) => {
+          const km = (o.toPickupMeters / 1000).toFixed(1);
+          return {
+            userId: o.driverId,
+            text: (lang: Lang) => ({
+              title: t('طلب جديد', 'New order')(lang),
+              body: t(`تربح ${toLyd(o.earnings)} د.ل · ${km} كم للاستلام`, `Earn ${toLyd(o.earnings)} LYD · ${km} km to pickup`)(lang),
+            }),
+            data: { type: 'offer', orderId: o.order.id },
+            channelId: OFFER_CHANNEL,
+            ttl: o.seconds,
+          };
+        }),
+      ),
+    );
   }
 
   /** The seller cancelled an order the driver had accepted. */
@@ -233,15 +236,27 @@ export class PushService {
     this.pending.add(p);
   }
 
-  private async toUser(userId: string, text: Text, data: Record<string, unknown>, channelId: string, ttl?: number) {
+  private toUser(userId: string, text: Text, data: Record<string, unknown>, channelId: string, ttl?: number) {
+    return this.toUsers([{ userId, text, data, channelId, ttl }]);
+  }
+
+  private async toUsers(list: { userId: string; text: Text; data: Record<string, unknown>; channelId: string; ttl?: number }[]) {
+    if (!list.length) return;
     const tokens = await this.db
-      .select({ token: pushTokens.token, lang: pushTokens.lang })
+      .select({ userId: pushTokens.userId, token: pushTokens.token, lang: pushTokens.lang })
       .from(pushTokens)
-      .where(eq(pushTokens.userId, userId));
+      .where(inArray(pushTokens.userId, [...new Set(list.map((x) => x.userId))]));
     if (!tokens.length) return;
-    const messages: PushMessage[] = tokens.map((tk) => ({ to: tk.token, ...text(tk.lang === 'en' ? 'en' : 'ar'), data, channelId, ...(ttl ? { ttl } : {}) }));
+    const sent: string[] = [];
+    const messages: PushMessage[] = [];
+    for (const x of list) {
+      for (const tk of tokens.filter((tk) => tk.userId === x.userId)) {
+        sent.push(tk.token);
+        messages.push({ to: tk.token, ...x.text(tk.lang === 'en' ? 'en' : 'ar'), data: x.data, channelId: x.channelId, ...(x.ttl ? { ttl: x.ttl } : {}) });
+      }
+    }
     const results = await this.sender.send(messages);
-    const gone = tokens.filter((_, i) => results[i] === 'gone').map((tk) => tk.token);
+    const gone = [...new Set(sent.filter((_, i) => results[i] === 'gone'))];
     if (gone.length) await this.db.delete(pushTokens).where(inArray(pushTokens.token, gone));
   }
 }
