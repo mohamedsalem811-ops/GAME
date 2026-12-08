@@ -101,6 +101,11 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             <p className="small muted">قل هذا الرمز للسائق عندما تستلم الطرد فقط، ولا تعطه لأحد قبل ذلك.</p>
           </section>
         ) : null}
+        {info.trackToken ? (
+          <a className="btn btn-primary" href={`/t/${info.trackToken}`}>
+            تابع طلبك على الخريطة
+          </a>
+        ) : null}
         <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
           غيّر مكان الدبوس
         </button>

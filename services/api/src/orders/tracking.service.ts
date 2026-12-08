@@ -1,0 +1,192 @@
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { and, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  DEFAULT_DISPATCH_SETTINGS,
+  dispatchSettingsSchema,
+  distanceMeters,
+  etaMinutes,
+  LatLng,
+  orderCode,
+  ratingSchema,
+  SellerLiveView,
+  toLyd,
+  TrackStage,
+  trackProgress,
+  trackStage,
+  TrackView,
+} from '@wasly/shared';
+import { APP_CONFIG, AppConfig } from '../config';
+import { ApiError } from '../common/api-error';
+import { DB, Db } from '../db/database';
+import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles, users } from '../db/schema';
+import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
+
+/** The driver's number and position are shared only while the parcel is on its way. */
+const ACTIVE: OrderRow['status'][] = ['assigned', 'picked_up'];
+
+type DriverRow = {
+  name: string | null;
+  phone: string;
+  vehicleType: (typeof driverProfiles.$inferSelect)['vehicleType'];
+  vehicleModel: string | null;
+  plate: string | null;
+  lastLat: number | null;
+  lastLng: number | null;
+  lastLocationAt: Date | null;
+};
+
+/** The recipient's tracking link, the seller's live view, and the rating. */
+@Injectable()
+export class TrackingService {
+  private readonly logger = new Logger('Tracking');
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(SMS_SENDER) private readonly sms: SmsSender,
+  ) {}
+
+  link(token: string) {
+    return `${this.config.PUBLIC_TRACK_URL.replace(/\/$/, '')}/t/${token}`;
+  }
+
+  async byToken(token: string): Promise<TrackView> {
+    const o = await this.db.query.orders.findFirst({ where: eq(orders.trackToken, token) });
+    if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    const [profile, driver] = await Promise.all([
+      this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) }),
+      o.driverId ? this.driver(o.driverId) : null,
+    ]);
+    const stage = trackStage(o);
+    const active = ACTIVE.includes(o.status);
+    const live = this.live(o, stage, driver);
+    return {
+      code: orderCode(o.number),
+      shopName: profile?.shopName ?? null,
+      stage,
+      status: o.status,
+      recipientFirstName: o.recipientName.split(/\s+/)[0],
+      pinToken: o.status === 'awaiting_location' ? o.locationToken : null,
+      toPay: o.paymentMethod === 'cash' && o.quote && o.quote.recipientPays > 0 ? o.quote.recipientPays : null,
+      paymentMethod: o.paymentMethod,
+      deliveryCode: active ? o.deliveryCode : null,
+      driver: driver
+        ? {
+            firstName: driver.name?.split(/\s+/)[0] ?? null,
+            vehicleType: driver.vehicleType,
+            vehicleModel: driver.vehicleModel,
+            plate: driver.plate,
+            phone: active ? driver.phone : null,
+          }
+        : null,
+      // Before pickup the driver may be anywhere; the recipient sees them only once they carry the parcel.
+      driverAt: stage === 'on_the_way' || stage === 'arrived' ? live.driverAt : null,
+      drop: o.dropLat !== null && o.dropLng !== null ? { lat: o.dropLat, lng: o.dropLng } : null,
+      progress: live.progress,
+      etaMinutes: stage === 'on_the_way' ? live.etaMinutes : null,
+      steps: this.steps(o),
+      rating: o.ratingStars ? { stars: o.ratingStars, comment: o.ratingComment } : null,
+      canRate: o.status === 'delivered' && !o.ratingStars,
+    };
+  }
+
+  /** The recipient rates the delivery once, after it arrives. */
+  async rate(token: string, input: z.output<typeof ratingSchema>) {
+    const [row] = await this.db
+      .update(orders)
+      .set({ ratingStars: input.stars, ratingComment: input.comment || null, ratedAt: new Date() })
+      .where(and(eq(orders.trackToken, token), eq(orders.status, 'delivered'), isNull(orders.ratingStars)))
+      .returning({ id: orders.id });
+    if (!row) {
+      const exists = await this.db.query.orders.findFirst({ where: eq(orders.trackToken, token), columns: { id: true } });
+      throw exists ? new ApiError('cannot_rate', HttpStatus.CONFLICT) : new ApiError('not_found', HttpStatus.NOT_FOUND);
+    }
+    await this.db.insert(auditLog).values({ action: 'order.rated', targetId: row.id, data: { stars: input.stars } });
+    return this.byToken(token);
+  }
+
+  /** For the seller's order screen, polled while the order is moving. */
+  async sellerLive(sellerId: string, orderId: string): Promise<SellerLiveView> {
+    const o = await this.db.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.sellerId, sellerId)) });
+    if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    const driver = o.driverId && ACTIVE.includes(o.status) ? await this.driver(o.driverId) : null;
+    return this.live(o, trackStage(o), driver);
+  }
+
+  /** The driver picked the parcel up: text the recipient their tracking link, once. */
+  async sendTrackingSms(orderId: string) {
+    try {
+      if (!(await this.smsOn())) return;
+      const [o] = await this.db
+        .update(orders)
+        .set({ trackSmsAt: new Date() })
+        .where(and(eq(orders.id, orderId), isNull(orders.trackSmsAt)))
+        .returning();
+      if (!o?.trackToken) return;
+      const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
+      const shop = profile?.shopName ?? 'المتجر';
+      const cash = o.paymentMethod === 'cash' && o.quote && o.quote.recipientPays > 0 ? ` جهّز ${toLyd(o.quote.recipientPays)} د.ل.` : '';
+      await this.sms.send(o.recipientPhone, `طلبك من ${shop} في الطريق مع وصّلي.${cash} تابعه هنا: ${this.link(o.trackToken)}`);
+    } catch (e) {
+      // A missed SMS must never stop the delivery step; the seller can still share the link.
+      this.logger.warn(`Tracking SMS for ${orderId} failed: ${(e as Error).message}`);
+    }
+  }
+
+  private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): SellerLiveView {
+    const driverAt =
+      driver && driver.lastLat !== null && driver.lastLng !== null && driver.lastLocationAt
+        ? { lat: driver.lastLat, lng: driver.lastLng, at: driver.lastLocationAt.toISOString() }
+        : null;
+    const pickup: LatLng = { lat: o.pickupLat, lng: o.pickupLng };
+    const drop: LatLng | null = o.dropLat !== null && o.dropLng !== null ? { lat: o.dropLat, lng: o.dropLng } : null;
+    // Before pickup the next stop is the shop; after, the door.
+    const next = stage === 'to_pickup' ? pickup : stage === 'on_the_way' ? drop : null;
+    const metersLeft = driverAt && next ? Math.round(distanceMeters(driverAt, next)) : null;
+    return {
+      stage,
+      driverAt: ACTIVE.includes(o.status) ? driverAt : null,
+      progress: trackProgress(stage, pickup, driverAt, drop),
+      etaMinutes: metersLeft !== null ? etaMinutes(metersLeft, o.vehicle) : null,
+      metersLeft,
+    };
+  }
+
+  private steps(o: OrderRow) {
+    const steps: { stage: TrackStage; at: Date | null }[] = [
+      { stage: 'finding_driver', at: o.dispatchStartedAt },
+      { stage: 'to_pickup', at: o.assignedAt },
+      { stage: 'on_the_way', at: o.pickedUpAt },
+      { stage: 'arrived', at: o.arrivedDropAt },
+      { stage: 'delivered', at: o.deliveredAt },
+      { stage: 'not_delivered', at: o.failedAt },
+      { stage: 'cancelled', at: o.cancelledAt },
+    ];
+    return steps.filter((s): s is { stage: TrackStage; at: Date } => !!s.at).map((s) => ({ stage: s.stage, at: s.at.toISOString() }));
+  }
+
+  private async driver(id: string): Promise<DriverRow | null> {
+    const [row] = await this.db
+      .select({
+        name: users.name,
+        phone: users.phone,
+        vehicleType: driverProfiles.vehicleType,
+        vehicleModel: driverProfiles.vehicleModel,
+        plate: driverProfiles.plate,
+        lastLat: driverProfiles.lastLat,
+        lastLng: driverProfiles.lastLng,
+        lastLocationAt: driverProfiles.lastLocationAt,
+      })
+      .from(users)
+      .leftJoin(driverProfiles, eq(driverProfiles.userId, users.id))
+      .where(eq(users.id, id));
+    return row ? { ...row, vehicleType: row.vehicleType ?? null } : null;
+  }
+
+  private async smsOn() {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, 'dispatch') });
+    const parsed = dispatchSettingsSchema.safeParse({ ...DEFAULT_DISPATCH_SETTINGS, ...((row?.value as object) ?? {}) });
+    return parsed.success ? parsed.data.trackingSms : DEFAULT_DISPATCH_SETTINGS.trackingSms;
+  }
+}

@@ -22,6 +22,8 @@ const configSchema = z.object({
   FILES_DIR: z.string().default('./.data/files'),
   /** How phones and browsers reach the API, for photo links. */
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
+  /** Where recipients open their tracking links, for the SMS. */
+  PUBLIC_TRACK_URL: z.string().url().default('http://localhost:3001'),
   /** Google Maps key for map pins; only its presence is checked here, for the setup list. */
   GOOGLE_MAPS_API_KEY: z.string().optional(),
 });

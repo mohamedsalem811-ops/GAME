@@ -56,3 +56,6 @@ label { font-weight: 600; font-size: 14px; }
 .map > svg { display: block; width: 100%; height: auto; }
 .live-map { height: 320px; cursor: crosshair; }
 .pin-icon { background: none; border: none; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.steps li { display: flex; justify-content: space-between; gap: 12px; padding-inline-start: 18px; position: relative; }
+.steps li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }

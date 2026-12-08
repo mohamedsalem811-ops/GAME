@@ -1,6 +1,40 @@
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { GrowthFooter, ShopHeader } from '@/components/brand';
+import { getTrack, TOKEN_RE } from '@/lib/api';
+import { LiveTrackPage } from './live-track';
 import { TrackPage } from './track-page';
+
+export const dynamic = 'force-dynamic';
+
+/** What WhatsApp and SMS apps show when the link is shared: the shop's name, not a bare address. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const t = TOKEN_RE.test(id) ? await getTrack(id) : null;
+  const shop = t?.shopName ?? 'وصّلي';
+  const title = t ? `طلبك من ${shop} مع وصّلي` : 'تتبّع طلبك مع وصّلي';
+  const description = 'تابع السائق على الخريطة واعرف متى يصل طلبك.';
+  return { title, description, openGraph: { title, description, siteName: 'وصّلي', locale: 'ar_LY', type: 'website', images: [{ url: '/og.png', width: 1200, height: 630 }] }, robots: { index: false } };
+}
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <TrackPage id={id} />;
+  // Short sample ids (WS-1042) keep the step 2 prototype; real links carry a long token.
+  if (!TOKEN_RE.test(id)) return <TrackPage id={id} />;
+  const t = await getTrack(id);
+  if (!t) {
+    return (
+      <main>
+        <ShopHeader shop="وصّلي" initial="و" />
+        <section className="card">
+          <h1>هذا الرابط لا يعمل</h1>
+          <p className="muted">تأكد أنك نسخت الرابط كاملًا، أو تواصل مع المتجر الذي أرسله لك.</p>
+        </section>
+        <GrowthFooter />
+      </main>
+    );
+  }
+  // No pin yet: the recipient drops it first.
+  if (t.pinToken) redirect(`/p/${t.pinToken}`);
+  return <LiveTrackPage token={id} initial={t} />;
 }

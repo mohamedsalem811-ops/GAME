@@ -7,6 +7,9 @@ import { backendFetch } from '@/lib/session';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../../studio.css';
 
+/** Where recipients open their tracking links. */
+const TRACK_URL = (process.env.PUBLIC_TRACK_URL ?? 'https://track-test.wasl.com.ly').replace(/\/$/, '');
+
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { lang } = await getT();
@@ -99,6 +102,17 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
           {o.deliveryCode && <p>{L('رمز الاستلام', 'Delivery code')}: <b dir="ltr">{o.deliveryCode}</b></p>}
           {o.cashCollected ? <p>{L('جمع السائق', 'Driver collected')} <bdi dir="ltr">{formatLyd(o.cashCollected)}</bdi></p> : null}
+          {o.rating && (
+            <p>
+              {L('تقييم المستلم', 'Recipient rating')}: <span aria-label={`${o.rating.stars}/5`}>{'★'.repeat(o.rating.stars)}{'☆'.repeat(5 - o.rating.stars)}</span>
+              {o.rating.comment ? ` · «${o.rating.comment}»` : ''}
+            </p>
+          )}
+          {o.trackToken && (
+            <p>
+              <a href={`${TRACK_URL}/t/${o.trackToken}`} target="_blank" rel="noreferrer">{L('صفحة التتبع التي يراها المستلم', 'The tracking page the recipient sees')}</a>
+            </p>
+          )}
           {o.cancelledAt && <p className="muted">{L('أُلغي', 'Cancelled')}{o.cancelReason ? `: ${o.cancelReason}` : ''} · {L('رسوم الإلغاء', 'fee')} {formatLyd(o.cancellationFee)}</p>}
         </section>
         {o.events && o.events.length > 0 && (

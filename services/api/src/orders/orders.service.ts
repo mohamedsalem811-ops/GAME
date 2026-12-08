@@ -50,6 +50,8 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
       locationShared: !!o.locationSharedAt,
     },
     locationToken: o.status === 'awaiting_location' || !o.locationSharedAt ? o.locationToken : null,
+    /** The recipient's tracking link; the seller can share it. */
+    trackToken: o.trackToken,
     parcel: { size: o.parcelSize, pieces: o.pieces, weightKg: o.weightKg, description: o.description },
     photos,
     vehicle: o.vehicle,
@@ -75,6 +77,8 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     /** The recipient gives this to the driver; the seller passes it on. Hidden once delivered. */
     deliveryCode: ['delivered', 'returned', 'cancelled'].includes(o.status) ? null : o.deliveryCode,
     cashCollected: o.cashCollected,
+    /** The recipient's stars from the tracking page. */
+    rating: o.ratingStars ? { stars: o.ratingStars, comment: o.ratingComment } : null,
   };
 }
 export type OrderView = ReturnType<typeof toOrderView>;
@@ -262,6 +266,7 @@ export class OrdersService {
           dropLandmark: req.drop.landmark ?? null,
           dropArea: req.drop.area ?? null,
           locationToken: req.drop.askRecipient ? randomBytes(12).toString('base64url') : null,
+          trackToken: randomBytes(12).toString('base64url'),
           parcelSize: req.parcel.size,
           pieces: req.parcel.pieces,
           weightKg: req.parcel.weightKg,
@@ -355,6 +360,8 @@ export class OrdersService {
       status: row.status,
       /** The recipient reads this to the driver at the door. */
       deliveryCode: ['assigned', 'picked_up'].includes(row.status) ? row.deliveryCode : null,
+      /** Once the pin is in, the same recipient follows the order here. */
+      trackToken: row.trackToken,
     };
   }
 

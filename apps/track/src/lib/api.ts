@@ -16,10 +16,18 @@ export interface LocateInfo {
   status: string;
   /** For valuable orders, while the driver is on the way: read it to the driver at the door. */
   deliveryCode: string | null;
+  /** Where the recipient follows the order once the pin is in. */
+  trackToken: string | null;
 }
 
 export async function getLocate(token: string): Promise<LocateInfo | null> {
   const res = await fetch(`${API_URL}/api/public/locate/${token}`, { cache: 'no-store' }).catch(() => null);
+  if (!res?.ok) return null;
+  return res.json();
+}
+
+export async function getTrack(token: string): Promise<import('@wasly/shared').TrackView | null> {
+  const res = await fetch(`${API_URL}/api/public/track/${token}`, { cache: 'no-store' }).catch(() => null);
   if (!res?.ok) return null;
   return res.json();
 }

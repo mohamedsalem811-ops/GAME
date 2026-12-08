@@ -3,13 +3,13 @@ import { Linking, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { errorMessage, FREE_CANCEL_STATUSES, PAID_CANCEL_STATUSES, toLyd } from '@wasly/shared';
-import { Button, Card, Divider, Money, ParcelIcon, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
+import { Button, Card, Divider, Money, ParcelIcon, RoadLine, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
-import { pinLink, useLoad, useSellerApi } from './data';
+import { pinLink, trackLink, useLoad, useSellerApi } from './data';
 import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';
-import type { PhotoView } from '@wasly/shared';
+import type { PhotoView, SellerLiveView } from '@wasly/shared';
 
 export function SellerOrderScreen({ id }: { id: string }) {
   const { L, lang } = useL();
@@ -24,6 +24,28 @@ export function SellerOrderScreen({ id }: { id: string }) {
     const t = setInterval(() => reload(true), 8000);
     return () => clearInterval(t);
   }, [live, reload]);
+  // While a driver has it: where they are, every few seconds.
+  const moving = order.data && ['assigned', 'picked_up'].includes(order.data.status);
+  const [where, setWhere] = useState<SellerLiveView | null>(null);
+  useEffect(() => {
+    if (!moving) {
+      setWhere(null);
+      return;
+    }
+    let stop = false;
+    const tick = () =>
+      sellerApi
+        .live(id)
+        .then((w) => !stop && setWhere(w))
+        .catch(() => undefined);
+    tick();
+    const t = setInterval(tick, 5000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moving, id]);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +98,18 @@ export function SellerOrderScreen({ id }: { id: string }) {
         {o.status === 'pending' ? (
           <Txt tone="onHeroMuted">{L('نبحث عن سائق قريب. سنخبرك حين يقبل.', 'We’re finding a driver near you and will tell you when one accepts.')}</Txt>
         ) : null}
+        {where && (where.stage === 'to_pickup' || where.stage === 'on_the_way' || where.stage === 'arrived') ? (
+          <>
+            <RoadLine
+              onHero
+              progress={where.progress}
+              vehicle={o.vehicle === 'motorbike' ? 'scooter' : 'car'}
+              stops={[L('متجرك', 'Your shop'), L('في الطريق', 'On the way'), o.recipient.name]}
+              label={L('مكان الطلب على الطريق', 'Where the order is on the way')}
+            />
+            <Txt tone="onHeroMuted">{liveText(where, L)}</Txt>
+          </>
+        ) : null}
         {o.status === 'failed' && o.failReason ? <Txt tone="muted">{failReasonText(o.failReason, L)}</Txt> : null}
         {o.status === 'delivered' && o.cashCollected ? (
           <Txt tone="onHeroMuted">{L(`جمع السائق ${toLyd(o.cashCollected)} د.ل`, `The driver collected LYD ${toLyd(o.cashCollected)}`)}</Txt>
@@ -117,6 +151,32 @@ export function SellerOrderScreen({ id }: { id: string }) {
               </Txt>
             </View>
             <Button variant="secondary" icon="phone" title={L('اتصل', 'Call')} onPress={() => Linking.openURL(`tel:${o.driver!.phone}`).catch(() => undefined)} />
+          </Row>
+        </Card>
+      ) : null}
+
+      {o.trackToken && ['pending', 'assigned', 'picked_up'].includes(o.status) ? (
+        <Card>
+          <Txt variant="bodyStrong">{L('رابط التتبع', 'Tracking link')}</Txt>
+          <Txt variant="small" tone="muted">
+            {o.status === 'picked_up'
+              ? L(`أرسلناه إلى ${o.recipient.name} برسالة نصية عند الاستلام. يرى فيه السائق على الخريطة ووقت الوصول.`, `We texted it to ${o.recipient.name} at pickup. They see the driver on the map and the arrival time.`)
+              : L(`يتابع فيه ${o.recipient.name} الطلب على الخريطة. نرسله له برسالة نصية حين يستلم السائق الطرد.`, `${o.recipient.name} follows the order on a map there. We text it to them when the driver picks the parcel up.`)}
+          </Txt>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Button
+                variant="secondary"
+                icon="share"
+                title={L('أرسله', 'Share')}
+                onPress={() =>
+                  Share.share({ message: L(`تابع طلبك ${o.code}: ${trackLink(o.trackToken!)}`, `Follow your order ${o.code}: ${trackLink(o.trackToken!)}`) }).catch(() => undefined)
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button variant="ghost" icon="pin" title={L('افتح الخريطة', 'Open the map')} onPress={() => Linking.openURL(trackLink(o.trackToken!)).catch(() => undefined)} />
+            </View>
           </Row>
         </Card>
       ) : null}
@@ -271,4 +331,14 @@ function Line({ label, amount, note }: { label: string; amount: number; note?: s
       <Money amount={amount} lang={lang} variant="bodyStrong" />
     </Row>
   );
+}
+
+/** "The driver is 1.2 km from your shop, about 4 minutes away." */
+function liveText(w: SellerLiveView, L: (ar: string, en: string) => string) {
+  if (w.stage === 'arrived') return L('السائق عند الزبون الآن.', 'The driver is at the customer’s door.');
+  if (w.metersLeft === null || w.etaMinutes === null) return L('ننتظر موقع السائق…', 'Waiting for the driver’s location…');
+  const dist = w.metersLeft < 1000 ? L(`${Math.round(w.metersLeft / 10) * 10} م`, `${Math.round(w.metersLeft / 10) * 10} m`) : L(`${(w.metersLeft / 1000).toFixed(1)} كم`, `${(w.metersLeft / 1000).toFixed(1)} km`);
+  return w.stage === 'to_pickup'
+    ? L(`السائق على بعد ${dist} من متجرك، يصل خلال ${w.etaMinutes} د تقريبًا.`, `The driver is ${dist} from your shop, about ${w.etaMinutes} min away.`)
+    : L(`باقي ${dist} على الزبون، يصل خلال ${w.etaMinutes} د تقريبًا.`, `${dist} to go, arriving in about ${w.etaMinutes} min.`);
 }

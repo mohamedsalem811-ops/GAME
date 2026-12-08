@@ -20,6 +20,7 @@ import { recordEvent } from '../orders/events';
 import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.service';
 import { DispatchService } from './dispatch.service';
 import { PushService } from '../push/push.service';
+import { TrackingService } from '../orders/tracking.service';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Wrong codes allowed per order before the driver must call the office. */
@@ -38,6 +39,7 @@ export class JobService {
     private readonly photos: PhotosService,
     private readonly dispatch: DispatchService,
     private readonly push: PushService,
+    private readonly tracking: TrackingService,
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
@@ -61,6 +63,7 @@ export class JobService {
       photos: { kind: 'pickup', ids: input.photoIds },
     });
     this.push.seller('picked_up', job);
+    await this.tracking.sendTrackingSms(job.id);
     return this.view(driverId);
   }
 

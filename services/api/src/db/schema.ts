@@ -189,6 +189,10 @@ export const orders = pgTable(
     /** Secret part of the recipient's link to drop their pin. */
     locationToken: text('location_token').unique(),
     locationSharedAt: timestamp('location_shared_at', { withTimezone: true }),
+    /** Secret part of the recipient's tracking link. */
+    trackToken: text('track_token').unique(),
+    /** When the tracking link went to the recipient by SMS. */
+    trackSmsAt: timestamp('track_sms_at', { withTimezone: true }),
 
     parcelSize: parcelSizeEnum('parcel_size').notNull(),
     pieces: integer('pieces').notNull().default(1),
@@ -227,6 +231,10 @@ export const orders = pgTable(
     deliveryCode: text('delivery_code'),
     /** Cash the driver confirmed collecting at the door. */
     cashCollected: integer('cash_collected'),
+    /** The recipient's rating of the delivery, from the tracking page. */
+    ratingStars: integer('rating_stars'),
+    ratingComment: text('rating_comment'),
+    ratedAt: timestamp('rated_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [

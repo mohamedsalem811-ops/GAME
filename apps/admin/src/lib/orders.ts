@@ -34,6 +34,8 @@ export interface AdminOrder {
   returnedAt: string | null;
   deliveryCode: string | null;
   cashCollected: number | null;
+  trackToken: string | null;
+  rating: { stars: number; comment: string | null } | null;
   events?: OrderEventView[];
 }
 

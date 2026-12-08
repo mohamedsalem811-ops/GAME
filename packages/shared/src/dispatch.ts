@@ -26,6 +26,8 @@ export const dispatchSettingsSchema = z.object({
   deliveryCodeFrom: z.number().int().min(0),
   /** Whether the driver must photograph the parcel at handover. Off: the photo is optional. */
   deliveryPhotoRequired: z.boolean(),
+  /** Text the recipient the tracking link when the driver picks up the parcel. */
+  trackingSms: z.boolean(),
 });
 export type DispatchSettings = z.infer<typeof dispatchSettingsSchema>;
 
@@ -40,6 +42,7 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   failWaitMinutes: 10,
   deliveryCodeFrom: 300_000,
   deliveryPhotoRequired: false,
+  trackingSms: true,
 };
 
 /** A location older than this does not count: the driver's phone has stopped reporting. */

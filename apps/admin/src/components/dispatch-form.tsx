@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { DispatchSettings, errorMessage, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
-type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired'>;
+type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired' | 'trackingSms'>;
 /** scale: the API keeps money in dirhams; the form shows dinars. */
 const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string; scale?: number }[] = [
   { key: 'offerSeconds', unit: ['ثانية', 's'], ar: 'وقت قبول العرض', en: 'Time to accept', hintAr: 'كم ثانية يرى السائق العرض قبل أن ينتقل لغيره.', hintEn: 'How long a driver sees an offer before it moves on.' },
@@ -24,17 +24,19 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
   const [values, setValues] = useState<Record<Key, string> | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [photoRequired, setPhotoRequired] = useState(false);
+  const [trackingSms, setTrackingSms] = useState(true);
 
   useEffect(() => {
     api<DispatchSettings>('/admin/settings/dispatch').then((r) => {
       if (r.ok) setPhotoRequired(r.data.deliveryPhotoRequired);
+      if (r.ok) setTrackingSms(r.data.trackingSms);
       if (r.ok) setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r.data[f.key] / (f.scale ?? 1))])) as Record<Key, string>);
     });
   }, []);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired };
+    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired, trackingSms };
     const res = await api<DispatchSettings>('/admin/settings/dispatch', { method: 'PUT', body: JSON.stringify(body) });
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري على الجولة التالية.', 'Saved. It applies from the next round.') } : { ok: false, text: errorMessage(lang, res.error) });
   }
@@ -63,6 +65,11 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
             <input type="checkbox" checked={photoRequired} disabled={!canEdit} onChange={(e) => setPhotoRequired(e.target.checked)} />{' '}
             {L('صورة الطرد عند التسليم إجبارية', 'A parcel photo at delivery is required')}
             <span className="hint">{L('عند الإيقاف تبقى الصورة اختيارية للسائق. صور الاستلام والمحاولة والإرجاع إجبارية دائمًا.', 'When off, the photo is optional for the driver. Pickup, attempt and return photos are always required.')}</span>
+          </label>
+          <label className="check" style={{ marginBlockStart: 12 }}>
+            <input type="checkbox" checked={trackingSms} disabled={!canEdit} onChange={(e) => setTrackingSms(e.target.checked)} />{' '}
+            {L('أرسل للزبون رابط التتبع برسالة نصية عند الاستلام', 'Text the customer the tracking link at pickup')}
+            <span className="hint">{L('رسالة واحدة لكل طلب. عند الإيقاف يستطيع التاجر إرسال الرابط بنفسه من التطبيق.', 'One message per order. When off, the seller can still share the link from the app.')}</span>
           </label>
           {canEdit && <div className="actions" style={{ marginBlockStart: 20 }}><button type="submit">{L('حفظ', 'Save')}</button></div>}
           {message && <p className={message.ok ? 'muted' : 'error'} role="status">{message.text}</p>}

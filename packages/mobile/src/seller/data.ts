@@ -10,6 +10,7 @@ import type {
   ParcelSize,
   PhotoView,
   Quote,
+  SellerLiveView,
   QuoteRequest,
   QuoteResponse,
   SellerProfileInput,
@@ -74,6 +75,8 @@ export interface SellerOrder {
   /** The recipient's code for valuable orders; the seller passes it on. */
   deliveryCode: string | null;
   cashCollected: number | null;
+  /** The recipient's tracking link; the seller can share it. */
+  trackToken: string | null;
   /** The timeline; only on a single order. */
   events?: OrderEventView[];
 }
@@ -81,6 +84,7 @@ export interface SellerOrder {
 /** Where recipients open their pin and tracking links. */
 export const TRACK_URL = (process.env.EXPO_PUBLIC_TRACK_URL ?? 'https://track-test.wasl.com.ly').replace(/\/$/, '');
 export const pinLink = (token: string) => `${TRACK_URL}/p/${token}`;
+export const trackLink = (token: string) => `${TRACK_URL}/t/${token}`;
 
 export function useSellerApi() {
   const { request } = useAuth();
@@ -95,6 +99,7 @@ export function useSellerApi() {
     createOrder: (body: CreateOrderInput) => request<SellerOrder>('/seller/orders', { method: 'POST', body: JSON.stringify(body) }),
     orders: (params = '') => request<{ orders: SellerOrder[]; next: string | null }>(`/seller/orders${params}`),
     order: (id: string) => request<SellerOrder>(`/seller/orders/${id}`),
+    live: (id: string) => request<SellerLiveView>(`/seller/orders/${id}/live`),
     cancel: (id: string, reason?: string) => request<SellerOrder>(`/seller/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   };
 }

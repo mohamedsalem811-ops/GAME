@@ -32,6 +32,7 @@ services:
       CORS_ORIGINS: https://${ADMIN_DOMAIN}
       FILES_DIR: /data/files
       PUBLIC_API_URL: https://${API_DOMAIN}
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
     volumes:
       - files:/data/files
@@ -44,6 +45,7 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:4000
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
     depends_on: [api]
 
   # Recipient pages (pin link, tracking): no login, talks to the API from the server side.
@@ -52,6 +54,7 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:4000
+      PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
     depends_on: [api]
 
   postgres:

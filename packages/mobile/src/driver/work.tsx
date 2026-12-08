@@ -8,7 +8,7 @@ import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
 import { useL } from '../i18n';
 import { sizeLabel, zoneName } from '../seller/labels';
-import { setLocationSender, startTracking, stopTracking, TrackingResult } from './location';
+import { setLocationSender, setTrackingPace, startTracking, stopTracking, TrackingResult } from './location';
 import { JobCard } from './job';
 import { onPush } from '../push-token';
 
@@ -76,6 +76,12 @@ export function WorkPanel() {
 
   // A notification (a new offer, a cancelled order) means: check now, not at the next poll.
   useEffect(() => onPush(() => load()), [load]);
+
+  // During a delivery the position goes out more often, so the seller and recipient see the driver move.
+  const onJob = !!work?.job;
+  useEffect(() => {
+    setTrackingPace(onJob ? 'job' : 'idle');
+  }, [onJob]);
 
   // Back online after the app was closed: start sending the location again.
   useEffect(() => {

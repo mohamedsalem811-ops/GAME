@@ -13,6 +13,25 @@ export const LOCATION_TASK = 'wasly-driver-location';
 type Sender = (p: DriverLocationInput) => Promise<unknown>;
 let send: Sender | null = null;
 let watch: Location.LocationSubscription | null = null;
+let running = false;
+
+/**
+ * How often to report. While waiting for offers every 15 seconds is enough;
+ * during a delivery the seller and the recipient watch the driver move, so every 5.
+ */
+export type Pace = 'idle' | 'job';
+const PACE: Record<Pace, { timeInterval: number; distanceInterval: number }> = {
+  idle: { timeInterval: 15_000, distanceInterval: 30 },
+  job: { timeInterval: 5_000, distanceInterval: 10 },
+};
+let pace: Pace = 'idle';
+
+/** Switch pace; restarts the updates only if they are running and the pace changed. */
+export async function setTrackingPace(next: Pace) {
+  if (next === pace) return;
+  pace = next;
+  if (running) await startTracking();
+}
 
 /** Set by the signed-in app; the background task posts through it. */
 export function setLocationSender(fn: Sender | null) {
@@ -43,6 +62,7 @@ export type TrackingResult = 'background' | 'foreground' | 'denied';
 export async function startTracking(): Promise<TrackingResult> {
   const fg = await Location.requestForegroundPermissionsAsync().catch(() => null);
   if (!fg?.granted) return 'denied';
+  running = true;
 
   const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null);
   if (now && send) await send(toInput(now)).catch(() => undefined);
@@ -52,9 +72,8 @@ export async function startTracking(): Promise<TrackingResult> {
       const bg = await Location.requestBackgroundPermissionsAsync();
       if (bg.granted) {
         await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-          accuracy: Location.Accuracy.Balanced,
-          timeInterval: 15_000,
-          distanceInterval: 30,
+          accuracy: pace === 'job' ? Location.Accuracy.High : Location.Accuracy.Balanced,
+          ...PACE[pace],
           pausesUpdatesAutomatically: false,
           showsBackgroundLocationIndicator: true,
           activityType: Location.ActivityType.AutomotiveNavigation,
@@ -73,7 +92,7 @@ export async function startTracking(): Promise<TrackingResult> {
 
   watch?.remove();
   watch = await Location.watchPositionAsync(
-    { accuracy: Location.Accuracy.Balanced, timeInterval: 15_000, distanceInterval: 30 },
+    { accuracy: pace === 'job' ? Location.Accuracy.High : Location.Accuracy.Balanced, ...PACE[pace] },
     (l) => {
       send?.(toInput(l)).catch(() => undefined);
     },
@@ -82,6 +101,7 @@ export async function startTracking(): Promise<TrackingResult> {
 }
 
 export async function stopTracking() {
+  running = false;
   watch?.remove();
   watch = null;
   if (Platform.OS === 'web') return;
