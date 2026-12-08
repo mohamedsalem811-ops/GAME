@@ -220,6 +220,9 @@ export class OrdersService {
   }
 
   async create(sellerId: string, req: CreateOrder) {
+    // A suspended seller's sign-in may not have run out yet.
+    const [me] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, sellerId));
+    if (me?.status === 'suspended') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     const ctx = await this.pricing.context();
     const { pickup, pickupZone, dropZone, deal } = await this.resolve(sellerId, req, ctx);
 

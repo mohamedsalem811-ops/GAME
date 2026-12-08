@@ -8,6 +8,7 @@ import { Mark } from '@/components/mark';
 import { setupStatus } from '@/lib/setup';
 import { SearchPalette } from '@/components/search-palette';
 import { TOWER_ROLES } from '@/lib/tower';
+import { MANAGE_ROLES } from '@/lib/people';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -30,10 +31,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
         {['super_admin', 'admin', 'finance'].includes(user.role) && <Link href="/money">{L('المال', 'Money')}</Link>}
+        <Link href="/sellers">{L('التجار', 'Sellers')}</Link>
         <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>
         <Link href="/settings">{lang === 'ar' ? 'الإعدادات' : 'Settings'}</Link>
         <Link href="/staff">{t('nav.staff')}</Link>
+        {MANAGE_ROLES.includes(user.role) && <Link href="/audit">{L('سجل العمليات', 'Audit log')}</Link>}
         {user.role === 'super_admin' && <Link href="/sms-log">{t('nav.smsLog')}</Link>}
         <div className="spacer" />
         <div>{user.name ?? <bdi dir="ltr">{formatLibyanPhone(user.phone)}</bdi>}</div>

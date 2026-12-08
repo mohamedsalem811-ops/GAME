@@ -160,7 +160,7 @@ export class FinanceService {
 
   /* ---- Sellers ---- */
 
-  private async sellerBalances(sellerId: string) {
+  async sellerBalances(sellerId: string) {
     const rows = await this.db
       .select({ account: ledgerEntries.account, n: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)` })
       .from(ledgerEntries)

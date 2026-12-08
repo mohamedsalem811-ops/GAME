@@ -190,8 +190,14 @@ export class AdminPricingController {
 
   @Get('orders/:id')
   @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
-  order(@Param('id', ParseUUIDPipe) id: string) {
-    return this.orders.get(id);
+  async order(@Param('id', ParseUUIDPipe) id: string) {
+    const order = await this.orders.get(id);
+    const [seller] = await this.db
+      .select({ name: users.name, phone: users.phone, shopName: sellerProfiles.shopName })
+      .from(users)
+      .leftJoin(sellerProfiles, eq(sellerProfiles.userId, users.id))
+      .where(eq(users.id, order.sellerId));
+    return { ...order, seller: seller ?? null };
   }
 
   /** Both of the order's conversations, for support. */

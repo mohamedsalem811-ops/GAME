@@ -57,7 +57,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 <tr key={o.id}>
                   <td><Link href={`/orders/${o.id}`} className="ltr"><b>{o.code}</b></Link></td>
                   <td className="muted">{date.format(new Date(o.createdAt))}</td>
-                  <td>{o.seller?.shopName ?? o.seller?.name ?? (o.seller ? <bdi dir="ltr">{formatLibyanPhone(o.seller.phone)}</bdi> : '—')}</td>
+                  <td>{o.seller ? <Link href={`/sellers/${o.sellerId}`}>{o.seller.shopName ?? o.seller.name ?? <bdi dir="ltr">{formatLibyanPhone(o.seller.phone)}</bdi>}</Link> : '—'}</td>
                   <td>{o.recipient.name}<div className="muted small"><bdi dir="ltr">{formatLibyanPhone(o.recipient.phone)}</bdi></div></td>
                   <td>{zone(o.pickup.zone)} ← {o.drop.zone ? zone(o.drop.zone) : <span className="muted">{o.drop.area ?? L('بانتظار الموقع', 'awaiting pin')}</span>}</td>
                   <td>{L(...VEHICLE_LABEL[o.vehicle])}</td>

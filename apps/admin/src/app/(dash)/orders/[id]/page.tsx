@@ -71,6 +71,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         )}
         <section className="card">
           <h2>{L('الاستلام', 'Pickup')}</h2>
+          {o.seller && (
+            <p>
+              <Link href={`/sellers/${o.sellerId}`}><b>{o.seller.shopName ?? o.seller.name ?? '—'}</b></Link> · <a href={`tel:${o.seller.phone}`}><bdi dir="ltr">{formatLibyanPhone(o.seller.phone)}</bdi></a>
+            </p>
+          )}
           <p><b>{zone(o.pickup.zone)}</b></p>
           {o.pickup.details && <p className="muted">{o.pickup.details}</p>}
           <p className="muted small ltr">{o.pickup.lat.toFixed(5)}, {o.pickup.lng.toFixed(5)}</p>

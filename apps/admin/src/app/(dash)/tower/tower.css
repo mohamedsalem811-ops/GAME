@@ -39,6 +39,4 @@
 .tower-live .actions, .assign .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .assign { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
 .assign label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
-.btn-secondary { background: var(--card); color: var(--brand); border: 1px solid var(--border); }
-.btn-secondary:hover { background: var(--surface-muted); }
 .tower-live a.button.btn-secondary { background: var(--card); color: var(--brand); border: 1px solid var(--border); padding: 8px 14px; text-decoration: none; }

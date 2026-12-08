@@ -18,7 +18,7 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverContracts, driverProfiles, orders, photos, users } from '../db/schema';
+import { appSettings, auditLog, driverContracts, driverProfiles, orderOffers, orders, photos, users } from '../db/schema';
 import { releaseCounts } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 
@@ -276,7 +276,9 @@ export class DriversService {
     await this.row(id);
     await this.db.transaction(async (tx) => {
       await tx.update(users).set({ status: 'suspended', updatedAt: new Date() }).where(eq(users.id, id));
-      await tx.update(driverProfiles).set({ suspendedReason: reason, updatedAt: new Date() }).where(eq(driverProfiles.userId, id));
+      // Offline at once: no more offers, and open ones go to other drivers.
+      await tx.update(driverProfiles).set({ suspendedReason: reason, online: false, onlineSince: null, updatedAt: new Date() }).where(eq(driverProfiles.userId, id));
+      await tx.update(orderOffers).set({ status: 'withdrawn', respondedAt: new Date() }).where(and(eq(orderOffers.driverId, id), eq(orderOffers.status, 'open')));
       await tx.insert(auditLog).values({ actorId, action: 'driver.suspend', targetId: id, data: { reason } });
     });
     return this.get(id);

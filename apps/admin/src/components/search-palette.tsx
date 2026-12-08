@@ -47,7 +47,7 @@ export function SearchPalette({ lang }: { lang: Language }) {
       setActive(0);
       setHits([
         ...r.data.orders.map((o) => ({ href: `/orders/${o.id}`, kind: L('طلب', 'Order'), title: `${o.code} · ${o.recipientName}`, phone: o.recipientPhone, note: L(STATUS[o.status].ar, STATUS[o.status].en) })),
-        ...r.data.sellers.map((s) => ({ href: `/money/sellers/${s.id}`, kind: L('تاجر', 'Seller'), title: s.shopName ?? s.name ?? '—', phone: s.phone, note: s.name && s.shopName ? s.name : undefined })),
+        ...r.data.sellers.map((s) => ({ href: `/sellers/${s.id}`, kind: L('تاجر', 'Seller'), title: s.shopName ?? s.name ?? '—', phone: s.phone, note: s.name && s.shopName ? s.name : undefined })),
         ...r.data.drivers.map((d) => ({ href: `/drivers/${d.id}`, kind: L('سائق', 'Driver'), title: d.name ?? '—', phone: d.phone })),
       ]);
     }, 200);
