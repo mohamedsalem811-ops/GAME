@@ -112,6 +112,12 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
             <bdi dir="ltr">{formatLibyanPhone(d.phone)}</bdi> · {L(...STATUS[d.status])}
             {d.status === 'suspended' && d.suspendedReason ? ` · ${d.suspendedReason}` : ''}
           </p>
+          {d.status !== 'pending' && (
+            <p className="muted">
+              {L(`سلّم ${d.delivered} طلبًا`, `${d.delivered} delivered`)} ·{' '}
+              <span className={d.releases >= 3 ? 'error' : undefined}>{L(`أرجع ${d.releases} طلبًا قبل الاستلام`, `${d.releases} given back before pickup`)}</span>
+            </p>
+          )}
         </div>
       </header>
 

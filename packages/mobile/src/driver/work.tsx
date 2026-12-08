@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Linking, Modal, Vibration, View } from 'react-native';
+import { AppState, Image, Modal, Vibration, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
@@ -9,6 +9,7 @@ import { useAuth } from '../auth';
 import { useL } from '../i18n';
 import { sizeLabel, zoneName } from '../seller/labels';
 import { setLocationSender, startTracking, stopTracking, TrackingResult } from './location';
+import { JobCard } from './job';
 
 interface Work {
   online: boolean;
@@ -122,7 +123,14 @@ export function WorkPanel() {
   return (
     <>
       {work.job ? (
-        <JobCard job={work.job} />
+        <JobCard
+          job={work.job}
+          onChange={(job) => {
+            setNotice(null);
+            setWork((w) => (w ? { ...w, job } : w));
+          }}
+          onDone={(d) => setNotice({ ok: true, text: d.text })}
+        />
       ) : (
         <View style={{ backgroundColor: online ? colors.hero : colors.surfaceMuted, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
           <StatusBadge tone={online ? 'done' : 'waiting'} label={online ? L('متصل', 'Online') : L('غير متصل', 'Offline')} />
@@ -295,78 +303,5 @@ function Stop({ icon, title, detail, accent }: { icon: 'store' | 'pin'; title: s
         ) : null}
       </View>
     </Row>
-  );
-}
-
-/* ---- The accepted order ---- */
-
-function JobCard({ job }: { job: DriverJobView }) {
-  const { L, lang } = useL();
-  const { colors } = useTheme();
-  const goingToPickup = job.status === 'assigned';
-  const target = goingToPickup ? job.pickup : job.drop;
-  const open = (url: string) => Linking.openURL(url).catch(() => undefined);
-  const nav = target.lat != null && target.lng != null ? `${target.lat},${target.lng}` : null;
-
-  return (
-    <>
-      <View style={{ backgroundColor: colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <StatusBadge tone="info" label={goingToPickup ? L('في الطريق للاستلام', 'Going to pickup') : L('في الطريق للتسليم', 'Going to drop-off')} />
-          <Txt variant="label" tone="onHeroMuted" style={{ writingDirection: 'ltr' }}>
-            {job.code}
-          </Txt>
-        </Row>
-        <Txt variant="title" tone="onHero">
-          {goingToPickup ? job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller') : job.recipient.name}
-        </Txt>
-        <Txt tone="onHeroMuted">
-          {[zoneName(target.zone, lang), goingToPickup ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
-        </Txt>
-        <Row style={{ flexWrap: 'wrap' }}>
-          {nav ? (
-            <>
-              <Button variant="accent" icon="navigate" title={L('خرائط Google', 'Google Maps')} onPress={() => open(`https://www.google.com/maps/dir/?api=1&destination=${nav}`)} />
-              <Button variant="secondary" icon="navigate" title="Waze" onPress={() => open(`https://waze.com/ul?ll=${nav}&navigate=yes`)} />
-            </>
-          ) : null}
-          <Button
-            variant="secondary"
-            icon="phone"
-            title={goingToPickup ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
-            onPress={() => open(`tel:${goingToPickup ? job.seller.phone : job.recipient.phone}`)}
-          />
-        </Row>
-      </View>
-      <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Txt variant="label" tone="muted">
-            {L('تربح', 'You earn')}
-          </Txt>
-          <Money amount={toLyd(job.earnings)} lang={lang} variant="bodyStrong" tone="brand" />
-        </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Txt variant="label" tone="muted">
-            {L('تجمع من الزبون', 'Collect from the recipient')}
-          </Txt>
-          <Money amount={toLyd(job.cashToCollect)} lang={lang} variant="bodyStrong" />
-        </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Txt variant="label" tone="muted">
-            {L('الطرد', 'Parcel')}
-          </Txt>
-          <Txt variant="bodyStrong">
-            {sizeLabel(job.parcel.size, L)}
-            {job.parcel.pieces > 1 ? L(` · ${job.parcel.pieces} قطع`, ` · ${job.parcel.pieces} pieces`) : ''}
-          </Txt>
-        </Row>
-        {job.notes ? <Txt variant="small">{job.notes}</Txt> : null}
-      </Card>
-      <Card style={{ backgroundColor: colors.surfaceMuted }}>
-        <Txt variant="small" tone="muted">
-          {L('أزرار المراحل (وصلت، استلمت بصورة من الكاميرا، سلّمت) تصل في التحديث القادم.', 'The step buttons (arrived, picked up with a camera photo, delivered) arrive in the next update.')}
-        </Txt>
-      </Card>
-    </>
   );
 }

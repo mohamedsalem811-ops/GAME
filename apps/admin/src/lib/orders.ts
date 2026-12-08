@@ -1,4 +1,4 @@
-import type { OrderStatus, Quote } from '@wasly/shared';
+import type { OrderEventView, OrderStatus, Quote } from '@wasly/shared';
 import type { L } from './text';
 
 export interface AdminOrder {
@@ -25,6 +25,63 @@ export interface AdminOrder {
   driver: { id: string; name: string | null; phone: string; vehicleType: string | null; plate: string | null; vehicleModel: string | null } | null;
   assignedAt: string | null;
   noDriverAt: string | null;
+  arrivedPickupAt: string | null;
+  pickedUpAt: string | null;
+  arrivedDropAt: string | null;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  failReason: string | null;
+  returnedAt: string | null;
+  deliveryCode: string | null;
+  cashCollected: number | null;
+  events?: OrderEventView[];
+}
+
+export const PHOTO_KIND_LABEL = (L: L, k: string) =>
+  ({
+    parcel: L('من التاجر', 'From the seller'),
+    pickup: L('عند الاستلام', 'At pickup'),
+    delivery: L('عند التسليم', 'At delivery'),
+    attempt: L('محاولة تسليم', 'Delivery attempt'),
+    return: L('عند الإرجاع', 'At return'),
+  })[k] ?? k;
+
+export const FAIL_REASON_LABEL = (L: L, r: string) =>
+  ({
+    no_answer: L('المستلم لا يرد', 'Recipient didn’t answer'),
+    wrong_address: L('عنوان خطأ', 'Wrong address'),
+    refused: L('رفض الاستلام', 'Refused'),
+    unsafe: L('مكان غير آمن', 'Unsafe place'),
+    other: L('سبب آخر', 'Other'),
+  })[r] ?? r;
+
+const RELEASE_REASON_LABEL = (L: L, r: string) =>
+  ({
+    vehicle_problem: L('عطل في المركبة', 'Vehicle problem'),
+    too_far: L('بعيد', 'Too far'),
+    seller_not_ready: L('التاجر غير جاهز', 'Seller not ready'),
+    emergency: L('ظرف طارئ', 'Emergency'),
+    other: L('سبب آخر', 'Other'),
+  })[r] ?? r;
+
+/** One line of an order's timeline, for staff. */
+export function EVENT_LABEL(L: L, e: OrderEventView): string {
+  const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number };
+  const who = e.by ?? '';
+  switch (e.type) {
+    case 'created': return L(`أنشأه التاجر ${who}`, `Created by the seller ${who}`);
+    case 'located': return L('حدد المستلم موقعه', 'The recipient dropped a pin');
+    case 'assigned': return L(`قبله ${who}`, `Accepted by ${who}`);
+    case 'released': return L(`أرجعه ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`, `Given back by ${who}: ${RELEASE_REASON_LABEL(L, d.reason ?? '')}`);
+    case 'arrived_pickup': return L('وصل السائق للاستلام', 'Driver at pickup');
+    case 'picked_up': return L('استلم السائق الطرد', 'Picked up');
+    case 'arrived_drop': return L('وصل السائق للمستلم', 'Driver at drop-off');
+    case 'call': return d.to === 'seller' ? L('اتصل السائق بالتاجر', 'Driver called the seller') : L('اتصل السائق بالمستلم', 'Driver called the recipient');
+    case 'delivered': return L('سُلّم', 'Delivered');
+    case 'failed': return L(`تعذّر التسليم: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`, `Not delivered: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`) + (d.note ? ` — ${d.note}` : '');
+    case 'returned': return L('أُرجع للتاجر', 'Returned to the seller');
+    case 'cancelled': return L('أُلغي', 'Cancelled');
+  }
 }
 
 export const STATUS: Record<OrderStatus, { tone: string; ar: string; en: string }> = {

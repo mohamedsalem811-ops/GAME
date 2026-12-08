@@ -92,6 +92,15 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             </span>
           </section>
         ) : null}
+        {info.deliveryCode ? (
+          <section className="card" style={{ alignItems: 'center', textAlign: 'center' }}>
+            <span className="small muted">رمز الاستلام</span>
+            <span className="money" dir="ltr" style={{ letterSpacing: '0.3em' }}>
+              {info.deliveryCode}
+            </span>
+            <p className="small muted">قل هذا الرمز للسائق عندما تستلم الطرد فقط، ولا تعطه لأحد قبل ذلك.</p>
+          </section>
+        ) : null}
         <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
           غيّر مكان الدبوس
         </button>

@@ -5,13 +5,17 @@ import { DispatchSettings, errorMessage, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
 type Key = keyof DispatchSettings;
-const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string }[] = [
+/** scale: the API keeps money in dirhams; the form shows dinars. */
+const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string; scale?: number }[] = [
   { key: 'offerSeconds', unit: ['ثانية', 's'], ar: 'وقت قبول العرض', en: 'Time to accept', hintAr: 'كم ثانية يرى السائق العرض قبل أن ينتقل لغيره.', hintEn: 'How long a driver sees an offer before it moves on.' },
   { key: 'driversPerRound', unit: ['سائق', 'drivers'], ar: 'سائقون في كل جولة', en: 'Drivers per round', hintAr: 'يصلهم العرض معًا، وأول من يقبل يأخذه.', hintEn: 'They get the offer together; the first to accept gets it.' },
   { key: 'startRadiusKm', unit: ['كم', 'km'], ar: 'نطاق البحث الأول', en: 'First search radius', hintAr: 'حول مكان الاستلام.', hintEn: 'Around the pickup.' },
   { key: 'radiusStepKm', unit: ['كم', 'km'], ar: 'زيادة النطاق كل جولة', en: 'Radius grows by', hintAr: 'كلما مرّ وقت قبول دون سائق.', hintEn: 'Each time the accept time passes without a driver.' },
   { key: 'maxRadiusKm', unit: ['كم', 'km'], ar: 'أقصى نطاق', en: 'Largest radius', hintAr: '', hintEn: '' },
   { key: 'alertAfterMinutes', unit: ['دقيقة', 'min'], ar: 'تنبيه بعد', en: 'Alert after', hintAr: 'يظهر الطلب بلا سائق كتنبيه في الطلبات.', hintEn: 'An order with no driver shows as an alert in Orders.' },
+  { key: 'failMinCalls', unit: ['مكالمات', 'calls'], ar: 'مكالمات قبل إلغاء التسليم', en: 'Calls before a failed delivery', hintAr: 'إذا لم يرد المستلم أو كان العنوان خطأ، يتصل السائق هذا العدد من المرات أولًا.', hintEn: 'If the recipient doesn’t answer or the address is wrong, the driver calls this many times first.' },
+  { key: 'failWaitMinutes', unit: ['دقيقة', 'min'], ar: 'انتظار قبل إلغاء التسليم', en: 'Wait before a failed delivery', hintAr: 'دقائق ينتظرها السائق عند المستلم قبل أن يُسمح له بالإلغاء.', hintEn: 'Minutes the driver waits at the drop-off before it can be marked failed.' },
+  { key: 'deliveryCodeFrom', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'رمز الاستلام من قيمة', en: 'Delivery code from', hintAr: 'الطلبات التي قيمة بضاعتها هذا المبلغ أو أكثر تحتاج رمزًا من 4 أرقام يعطيه المستلم للسائق.', hintEn: 'Orders with goods worth this or more need a 4-digit code the recipient gives the driver.' },
 ];
 
 /** How orders reach drivers; the super admin changes it, others read it. */
@@ -22,13 +26,13 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
 
   useEffect(() => {
     api<DispatchSettings>('/admin/settings/dispatch').then((r) => {
-      if (r.ok) setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r.data[f.key])])) as Record<Key, string>);
+      if (r.ok) setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r.data[f.key] / (f.scale ?? 1))])) as Record<Key, string>);
     });
   }, []);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = Object.fromEntries(FIELDS.map((f) => [f.key, Number(values![f.key])]));
+    const body = Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))]));
     const res = await api<DispatchSettings>('/admin/settings/dispatch', { method: 'PUT', body: JSON.stringify(body) });
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري على الجولة التالية.', 'Saved. It applies from the next round.') } : { ok: false, text: errorMessage(lang, res.error) });
   }

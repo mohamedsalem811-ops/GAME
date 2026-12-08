@@ -13,6 +13,9 @@ export interface LocateInfo {
   /** Dirhams, once the price is known. */
   toPay: number | null;
   paymentMethod: 'cash' | 'transfer' | 'prepaid';
+  status: string;
+  /** For valuable orders, while the driver is on the way: read it to the driver at the door. */
+  deliveryCode: string | null;
 }
 
 export async function getLocate(token: string): Promise<LocateInfo | null> {

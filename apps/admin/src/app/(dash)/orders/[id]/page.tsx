@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { formatLibyanPhone, formatLyd } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
-import { AdminOrder, PAYMENT_LABEL, SIZE_LABEL, STATUS } from '@/lib/orders';
+import { AdminOrder, EVENT_LABEL, FAIL_REASON_LABEL, PAYMENT_LABEL, PHOTO_KIND_LABEL, SIZE_LABEL, STATUS } from '@/lib/orders';
 import { backendFetch } from '@/lib/session';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../../studio.css';
@@ -39,6 +39,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {o.noDriverAt && o.status === 'pending' && (
         <p className="setup-banner" role="alert">{L('لم يقبل أي سائق هذا الطلب بعد. اتصل بالسائقين القريبين أو بالتاجر.', 'No driver has accepted this order yet. Call nearby drivers or the seller.')}</p>
       )}
+      {o.status === 'failed' && (
+        <p className="setup-banner" role="alert">
+          {L('تعذّر التسليم', 'Delivery failed')}{o.failReason ? `: ${FAIL_REASON_LABEL(L, o.failReason)}` : ''}. {L('السائق يرجع الطرد للتاجر.', 'The driver is taking the parcel back to the seller.')}
+        </p>
+      )}
       <div className="settings-grid">
         {o.driver && (
           <section className="card">
@@ -71,10 +76,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             <div className="order-photos">
               {o.photos.map((p, n) => (
                 // Signed links from the API; they work for about an hour, so reload the page for fresh ones.
-                <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.url} alt={L(`صورة الطرد ${n + 1}`, `Parcel photo ${n + 1}`)} width={120} height={Math.round((120 * p.height) / p.width)} loading="lazy" />
-                </a>
+                <figure key={p.id} style={{ margin: 0 }}>
+                  <a href={p.url} target="_blank" rel="noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={p.url} alt={`${PHOTO_KIND_LABEL(L, p.kind)} ${n + 1}`} width={120} height={Math.round((120 * p.height) / p.width)} loading="lazy" />
+                  </a>
+                  <figcaption className="small muted">{PHOTO_KIND_LABEL(L, p.kind)}</figcaption>
+                </figure>
               ))}
             </div>
           )}
@@ -89,8 +97,25 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           ) : (
             <p className="muted">{L('يُحسب السعر حين يحدد المستلم موقعه.', 'The price is set when the recipient shares their pin.')}</p>
           )}
+          {o.deliveryCode && <p>{L('رمز الاستلام', 'Delivery code')}: <b dir="ltr">{o.deliveryCode}</b></p>}
+          {o.cashCollected ? <p>{L('جمع السائق', 'Driver collected')} <bdi dir="ltr">{formatLyd(o.cashCollected)}</bdi></p> : null}
           {o.cancelledAt && <p className="muted">{L('أُلغي', 'Cancelled')}{o.cancelReason ? `: ${o.cancelReason}` : ''} · {L('رسوم الإلغاء', 'fee')} {formatLyd(o.cancellationFee)}</p>}
         </section>
+        {o.events && o.events.length > 0 && (
+          <section className="card">
+            <h2>{L('ما حدث', 'Timeline')}</h2>
+            <table className="sim-table">
+              <tbody>
+                {o.events.map((e, n) => (
+                  <tr key={n}>
+                    <td className="num" dir="ltr">{new Date(e.at).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</td>
+                    <td>{EVENT_LABEL(L, e)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </div>
     </div>
   );

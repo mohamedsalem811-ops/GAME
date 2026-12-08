@@ -1,4 +1,4 @@
-import type { OrderStatus, ParcelSize, VehicleType } from '@wasly/shared';
+import type { FailReason, OrderEventView, OrderStatus, ParcelSize, VehicleType } from '@wasly/shared';
 import type { StatusTone } from '../ds';
 
 type L = (ar: string, en: string) => string;
@@ -16,7 +16,7 @@ export function statusText(status: OrderStatus, L: L): { tone: StatusTone; short
     case 'delivered':
       return { tone: 'done', short: L('تم التسليم', 'Delivered'), long: L('وصل الطلب إلى الزبون', 'Delivered to the customer') };
     case 'failed':
-      return { tone: 'problem', short: L('تعذّر التسليم', 'Not delivered'), long: L('تعذّر الوصول إلى الزبون', 'Couldn’t reach the customer') };
+      return { tone: 'problem', short: L('تعذّر التسليم', 'Not delivered'), long: L('تعذّر التسليم، والسائق يرجع الطرد إليك', 'Not delivered: the driver is bringing it back to you') };
     case 'returned':
       return { tone: 'info', short: L('رجع إليك', 'Returned'), long: L('رجع الطلب إليك', 'The order came back to you') };
     case 'cancelled':
@@ -33,3 +33,43 @@ export const vehicleLabel = (v: VehicleType, L: L) =>
 export const vehicleIcon = (v: VehicleType) => (v === 'motorbike' ? 'scooter' : 'car') as 'scooter' | 'car';
 
 export const zoneName = (z: { nameAr: string; nameEn: string } | null | undefined, lang: 'ar' | 'en') => (z ? (lang === 'ar' ? z.nameAr : z.nameEn) : '');
+
+export const failReasonText = (r: FailReason, L: L) =>
+  ({
+    no_answer: L('الزبون لم يرد', 'The customer didn’t answer'),
+    wrong_address: L('العنوان خطأ', 'Wrong address'),
+    refused: L('الزبون رفض الاستلام', 'The customer refused it'),
+    unsafe: L('المكان غير آمن', 'The place wasn’t safe'),
+    other: L('سبب آخر', 'Another reason'),
+  })[r];
+
+/** One line of the order's timeline. */
+export function eventText(e: OrderEventView, L: L): string {
+  const d = (e.data ?? {}) as { to?: string; reason?: string };
+  switch (e.type) {
+    case 'created':
+      return L('أنشأت الطلب', 'You created the order');
+    case 'located':
+      return L('حدد الزبون موقعه', 'The customer dropped their pin');
+    case 'assigned':
+      return L(`قبله ${e.by ?? 'سائق'}`, `${e.by ?? 'A driver'} accepted`);
+    case 'released':
+      return L('أرجعه السائق، نبحث عن سائق آخر', 'The driver gave it back; finding another');
+    case 'arrived_pickup':
+      return L('وصل السائق إليك', 'The driver reached you');
+    case 'picked_up':
+      return L('استلم السائق الطرد', 'The driver picked it up');
+    case 'arrived_drop':
+      return L('وصل السائق إلى الزبون', 'The driver reached the customer');
+    case 'call':
+      return d.to === 'seller' ? L('اتصل السائق بك', 'The driver called you') : L('اتصل السائق بالزبون', 'The driver called the customer');
+    case 'delivered':
+      return L('سُلّم الطلب', 'Delivered');
+    case 'failed':
+      return L(`تعذّر التسليم: ${failReasonText(d.reason as FailReason, L) ?? ''}`, `Not delivered: ${failReasonText(d.reason as FailReason, L) ?? ''}`);
+    case 'returned':
+      return L('رجع الطرد إليك', 'The parcel came back to you');
+    case 'cancelled':
+      return L('أُلغي الطلب', 'The order was cancelled');
+  }
+}

@@ -4,6 +4,8 @@ import type {
   AddressInput,
   AssignedDriver,
   CreateOrderInput,
+  FailReason,
+  OrderEventView,
   OrderStatus,
   ParcelSize,
   PhotoView,
@@ -64,6 +66,16 @@ export interface SellerOrder {
   cancellationFee: number;
   driver: AssignedDriver | null;
   assignedAt: string | null;
+  pickedUpAt: string | null;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  failReason: FailReason | null;
+  returnedAt: string | null;
+  /** The recipient's code for valuable orders; the seller passes it on. */
+  deliveryCode: string | null;
+  cashCollected: number | null;
+  /** The timeline; only on a single order. */
+  events?: OrderEventView[];
 }
 
 /** Where recipients open their pin and tracking links. */

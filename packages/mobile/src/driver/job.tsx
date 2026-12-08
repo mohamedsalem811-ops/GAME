@@ -1,0 +1,400 @@
+import { useEffect, useState } from 'react';
+import { Linking, View } from 'react-native';
+import { DriverJobView, errorMessage, FAIL_REASONS, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
+import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
+import { radii, space } from '../ds/tokens';
+import { useAuth } from '../auth';
+import { useL } from '../i18n';
+import { PhotoPicker, usePhotoUploads } from '../photos';
+import { sizeLabel, zoneName } from '../seller/labels';
+
+type L = ReturnType<typeof useL>['L'];
+
+export const failReasonLabel = (r: FailReason, L: L) =>
+  ({
+    no_answer: L('الزبون لا يرد', 'The recipient doesn’t answer'),
+    wrong_address: L('العنوان خطأ أو غير موجود', 'Wrong or missing address'),
+    refused: L('الزبون رفض الاستلام', 'The recipient refused it'),
+    unsafe: L('المكان غير آمن', 'The place isn’t safe'),
+    other: L('سبب آخر', 'Another reason'),
+  })[r];
+
+const releaseReasonLabel = (r: ReleaseReason, L: L) =>
+  ({
+    vehicle_problem: L('عطل في المركبة', 'Vehicle problem'),
+    too_far: L('المسافة بعيدة', 'Too far'),
+    seller_not_ready: L('التاجر غير جاهز', 'The seller isn’t ready'),
+    emergency: L('ظرف طارئ', 'An emergency'),
+    other: L('سبب آخر', 'Another reason'),
+  })[r];
+
+/** Done is the end of the job: delivered, or the parcel is back with the seller. */
+export interface JobDone {
+  text: string;
+}
+
+/**
+ * The order in hand, one step at a time. Each step is a swipe, and every
+ * proof photo comes from the camera there and then, never from the gallery.
+ */
+export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChange: (job: DriverJobView | null) => void; onDone: (d: JobDone) => void }) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const { request } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const toSeller = job.status !== 'picked_up';
+  const target = toSeller ? job.pickup : job.drop;
+  const nav = target.lat != null && target.lng != null ? `${target.lat},${target.lng}` : null;
+  const open = (url: string) => Linking.openURL(url).catch(() => undefined);
+
+  async function send<T>(path: string, body?: object): Promise<T | null> {
+    setBusy(true);
+    setError(null);
+    try {
+      return await request<T>(`/driver/job/${path}`, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
+    } catch (e) {
+      setError(errorMessage(lang, (e as { code?: string }).code ?? 'network'));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function step(path: string, body?: object) {
+    const next = await send<DriverJobView>(path, body);
+    if (next) onChange(next);
+  }
+
+  function call(to: 'seller' | 'recipient') {
+    // Logged first: calls to the recipient count towards a failed delivery.
+    request('/driver/job/call', { method: 'POST', body: JSON.stringify({ to }) })
+      .then(async () => onChange(await request<{ job: DriverJobView | null }>('/driver/work').then((w) => w.job)))
+      .catch(() => undefined);
+    open(`tel:${to === 'seller' ? job.seller.phone : job.recipient.phone}`);
+  }
+
+  const headline =
+    job.status === 'assigned'
+      ? job.arrivedPickupAt
+        ? L('عند التاجر', 'At the seller')
+        : L('في الطريق للاستلام', 'Going to pickup')
+      : job.status === 'picked_up'
+        ? job.arrivedDropAt
+          ? L('عند الزبون', 'At the recipient')
+          : L('في الطريق للتسليم', 'Going to drop-off')
+        : L('أرجع الطرد للتاجر', 'Take the parcel back to the seller');
+
+  return (
+    <>
+      <View style={{ backgroundColor: job.status === 'failed' ? colors.warningSoft : colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <StatusBadge tone={job.status === 'failed' ? 'problem' : 'info'} label={headline} />
+          <Txt variant="label" tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'} style={{ writingDirection: 'ltr' }}>
+            {job.code}
+          </Txt>
+        </Row>
+        <Txt variant="title" tone={job.status === 'failed' ? 'default' : 'onHero'}>
+          {toSeller ? (job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller')) : job.recipient.name}
+        </Txt>
+        <Txt tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'}>
+          {[zoneName(target.zone, lang), toSeller ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
+        </Txt>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {nav ? (
+            <>
+              <Button variant="accent" icon="navigate" title={L('خرائط Google', 'Google Maps')} onPress={() => open(`https://www.google.com/maps/dir/?api=1&destination=${nav}`)} />
+              <Button variant="secondary" icon="navigate" title="Waze" onPress={() => open(`https://waze.com/ul?ll=${nav}&navigate=yes`)} />
+            </>
+          ) : null}
+          <Button
+            variant="secondary"
+            icon="phone"
+            title={toSeller ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
+            onPress={() => call(toSeller ? 'seller' : 'recipient')}
+          />
+        </Row>
+      </View>
+
+      {job.status === 'assigned' ? (
+        job.arrivedPickupAt ? (
+          <PickupStep key="pickup" busy={busy} onSubmit={(photoIds) => step('picked-up', { photoIds })} />
+        ) : (
+          <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: وصلت إلى التاجر', 'Swipe: I’m at the seller')} onConfirm={() => !busy && step('arrived')} />
+        )
+      ) : null}
+
+      {job.status === 'picked_up' ? (
+        job.arrivedDropAt ? (
+          <DropStep key="drop" job={job} busy={busy} onDeliver={(body) => send<{ cashCollected: number; earnings: number }>('delivered', body).then((r) => {
+            if (r) {
+              onChange(null);
+              onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل.`, `Delivered. You earned ${toLyd(r.earnings)} LYD.`) });
+            }
+          })} onFail={(body) => step('failed', body)} />
+        ) : (
+          <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: وصلت إلى الزبون', 'Swipe: I’m at the recipient')} onConfirm={() => !busy && step('arrived')} />
+        )
+      ) : null}
+
+      {job.status === 'failed' ? (
+        <ReturnStep
+          key="return"
+          busy={busy}
+          onSubmit={(photoIds) =>
+            send('returned', { photoIds }).then((r) => {
+              if (r) {
+                onChange(null);
+                onDone({ text: L('أرجعت الطرد للتاجر. شكرًا لك.', 'The parcel is back with the seller. Thank you.') });
+              }
+            })
+          }
+        />
+      ) : null}
+
+      {error ? (
+        <Txt tone="danger" accessibilityLiveRegion="polite">
+          {error}
+        </Txt>
+      ) : null}
+
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="label" tone="muted">
+            {L('تربح', 'You earn')}
+          </Txt>
+          <Money amount={toLyd(job.earnings)} lang={lang} variant="bodyStrong" tone="brand" />
+        </Row>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="label" tone="muted">
+            {L('تجمع من الزبون', 'Collect from the recipient')}
+          </Txt>
+          <Money amount={toLyd(job.cashToCollect)} lang={lang} variant="bodyStrong" />
+        </Row>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Txt variant="label" tone="muted">
+            {L('الطرد', 'Parcel')}
+          </Txt>
+          <Txt variant="bodyStrong">
+            {sizeLabel(job.parcel.size, L)}
+            {job.parcel.pieces > 1 ? L(` · ${job.parcel.pieces} قطع`, ` · ${job.parcel.pieces} pieces`) : ''}
+          </Txt>
+        </Row>
+        {job.notes ? <Txt variant="small">{job.notes}</Txt> : null}
+      </Card>
+
+      {job.status === 'assigned' ? <ReleaseLink busy={busy} onRelease={(body) => send('release', body).then((r) => r !== null && onChange(null))} /> : null}
+    </>
+  );
+}
+
+/* ---- At the seller: photograph the parcel, then swipe ---- */
+
+function PickupStep({ busy, onSubmit }: { busy: boolean; onSubmit: (photoIds: string[]) => void }) {
+  const { L } = useL();
+  const uploads = usePhotoUploads('pickup', 3);
+  const ready = uploads.ids.length > 0 && !uploads.uploading;
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('صوّر الطرد قبل أن تستلمه', 'Photograph the parcel before you take it')}</Txt>
+      <PhotoPicker uploads={uploads} cameraOnly hint={L('من الكاميرا فقط. تأكد أن الطرد واضح وسليم.', 'Camera only. Make sure the parcel is clear and undamaged.')} />
+      {ready ? (
+        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: استلمت الطرد', 'Swipe: I have the parcel')} onConfirm={() => !busy && onSubmit(uploads.ids)} />
+      ) : null}
+    </Card>
+  );
+}
+
+/* ---- At the recipient: deliver, or report why not ---- */
+
+function DropStep({
+  job,
+  busy,
+  onDeliver,
+  onFail,
+}: {
+  job: DriverJobView;
+  busy: boolean;
+  onDeliver: (body: { photoIds: string[]; cashConfirmed: boolean; code?: string }) => void;
+  onFail: (body: { reason: FailReason; note?: string; photoIds: string[] }) => void;
+}) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const [failing, setFailing] = useState(false);
+  const uploads = usePhotoUploads('delivery', 3);
+  const [cash, setCash] = useState(false);
+  const [code, setCode] = useState('');
+  const needsCash = job.cashToCollect > 0;
+  const ready = uploads.ids.length > 0 && !uploads.uploading && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
+
+  if (failing) return <FailStep job={job} busy={busy} onFail={onFail} onBack={() => setFailing(false)} />;
+
+  return (
+    <>
+      <Card>
+        <Txt variant="bodyStrong">{L('سلّم الطرد', 'Hand over the parcel')}</Txt>
+        {needsCash ? (
+          <Toggle
+            label={L(`استلمت ${toLyd(job.cashToCollect)} د.ل نقدًا`, `I collected ${toLyd(job.cashToCollect)} LYD in cash`)}
+            detail={L('عدّ النقود أمام الزبون قبل أن تسلّمه الطرد.', 'Count the cash in front of the recipient before you hand over the parcel.')}
+            value={cash}
+            onChange={setCash}
+          />
+        ) : (
+          <Row gap={space.sm}>
+            <Icon name="check" color={colors.brand} />
+            <Txt>{L('مدفوع مسبقًا: لا تجمع أي نقود.', 'Prepaid: collect no cash.')}</Txt>
+          </Row>
+        )}
+        {job.needsCode ? (
+          <Field
+            label={L('رمز الاستلام من الزبون (4 أرقام)', 'The recipient’s 4-digit code')}
+            hint={L('اطلبه من الزبون؛ أرسله له التاجر.', 'Ask the recipient; the seller sent it to them.')}
+            value={code}
+            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 4))}
+            keyboardType="number-pad"
+            maxLength={4}
+            ltr
+          />
+        ) : null}
+        <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر الطرد عند التسليم، من الكاميرا فقط.', 'Photograph the parcel at handover, camera only.')} />
+        {ready ? (
+          <SwipeToConfirm
+            label={busy ? L('لحظة…', 'One moment…') : L('اسحب: سلّمت الطرد', 'Swipe: delivered')}
+            onConfirm={() => !busy && onDeliver({ photoIds: uploads.ids, cashConfirmed: cash, code: job.needsCode ? code : undefined })}
+          />
+        ) : (
+          <Txt variant="small" tone="muted">
+            {[
+              uploads.ids.length ? null : L('صورة التسليم', 'a delivery photo'),
+              needsCash && !cash ? L('تأكيد النقود', 'the cash confirmed') : null,
+              job.needsCode && code.length < 4 ? L('رمز الزبون', 'the recipient’s code') : null,
+            ]
+              .filter(Boolean)
+              .join(lang === 'ar' ? '، ' : ', ')
+              .replace(/^/, L('مطلوب: ', 'Still needed: '))}
+          </Txt>
+        )}
+      </Card>
+      <Button variant="ghost" icon="alert" title={L('لم أستطع التسليم', 'I couldn’t deliver')} onPress={() => setFailing(true)} />
+    </>
+  );
+}
+
+/** Minutes and seconds since a time, ticking. */
+function useSince(iso: string | null) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return iso ? Math.max(0, now - new Date(iso).getTime()) : 0;
+}
+
+function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boolean; onFail: (body: { reason: FailReason; note?: string; photoIds: string[] }) => void; onBack: () => void }) {
+  const { L } = useL();
+  const { colors } = useTheme();
+  const [reason, setReason] = useState<FailReason | null>(null);
+  const [note, setNote] = useState('');
+  const uploads = usePhotoUploads('attempt', 3);
+  const waitedMs = useSince(job.arrivedDropAt);
+  const waitMs = job.failRules.waitMinutes * 60_000;
+  const needsWait = reason ? FAIL_REASONS_NEEDING_WAIT.includes(reason) : false;
+  const callsOk = job.recipientCalls >= job.failRules.minCalls;
+  const waitOk = waitedMs >= waitMs;
+  const left = Math.max(0, waitMs - waitedMs);
+  const mmss = `${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, '0')}`;
+  const ready = !!reason && (!needsWait || (callsOk && waitOk)) && uploads.ids.length > 0 && !uploads.uploading && (reason !== 'other' || note.trim().length > 2);
+
+  const Check = ({ ok, text }: { ok: boolean; text: string }) => (
+    <Row gap={space.sm}>
+      <Icon name={ok ? 'check' : 'clock'} color={ok ? colors.brand : colors.warning} />
+      <Txt style={{ flex: 1 }}>{text}</Txt>
+    </Row>
+  );
+
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('لماذا لم يتم التسليم؟', 'Why couldn’t you deliver?')}</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {FAIL_REASONS.map((r) => (
+          <Chip key={r} label={failReasonLabel(r, L)} selected={reason === r} onPress={() => setReason(r)} />
+        ))}
+      </Row>
+      {needsWait ? (
+        <View style={{ gap: space.sm }}>
+          <Txt variant="small" tone="muted">
+            {L('قبل الإلغاء نتأكد أنك حاولت:', 'Before giving up, we check you tried:')}
+          </Txt>
+          <Check
+            ok={callsOk}
+            text={L(
+              `اتصلت بالزبون ${job.recipientCalls} من ${job.failRules.minCalls} مرات (من زر الاتصال أعلاه)`,
+              `Called the recipient ${job.recipientCalls} of ${job.failRules.minCalls} times (with the call button above)`,
+            )}
+          />
+          <Check
+            ok={waitOk}
+            text={waitOk ? L(`انتظرت ${job.failRules.waitMinutes} دقائق`, `Waited ${job.failRules.waitMinutes} minutes`) : L(`انتظر بعد ${mmss}`, `Wait ${mmss} more`)}
+          />
+        </View>
+      ) : null}
+      {reason ? (
+        <>
+          <Field label={L('ملاحظة (اختياري)', 'Note (optional)')} value={note} onChangeText={setNote} maxLength={300} />
+          <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر المكان (الباب أو المبنى) من الكاميرا.', 'Photograph the place (the door or building) with the camera.')} />
+        </>
+      ) : null}
+      <Button
+        variant="danger"
+        busy={busy}
+        disabled={!ready}
+        title={L('تأكيد: لم يتم التسليم', 'Confirm: not delivered')}
+        onPress={() => reason && onFail({ reason, note: note.trim() || undefined, photoIds: uploads.ids })}
+      />
+      <Button variant="ghost" title={L('رجوع للتسليم', 'Back to delivery')} onPress={onBack} />
+    </Card>
+  );
+}
+
+/* ---- After a failed delivery: back to the seller ---- */
+
+function ReturnStep({ busy, onSubmit }: { busy: boolean; onSubmit: (photoIds: string[]) => void }) {
+  const { L } = useL();
+  const uploads = usePhotoUploads('return', 3);
+  const ready = uploads.ids.length > 0 && !uploads.uploading;
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('سلّم الطرد للتاجر', 'Hand the parcel back to the seller')}</Txt>
+      <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر الطرد عند التاجر، من الكاميرا فقط.', 'Photograph the parcel at the seller, camera only.')} />
+      {ready ? (
+        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: أرجعت الطرد', 'Swipe: parcel returned')} onConfirm={() => !busy && onSubmit(uploads.ids)} />
+      ) : null}
+    </Card>
+  );
+}
+
+/* ---- Before pickup only: give the order back ---- */
+
+function ReleaseLink({ busy, onRelease }: { busy: boolean; onRelease: (body: { reason: ReleaseReason }) => void }) {
+  const { L } = useL();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReleaseReason | null>(null);
+  if (!open) return <Button variant="ghost" icon="undo" title={L('لا أستطيع إكمال هذا الطلب', 'I can’t do this order')} onPress={() => setOpen(true)} />;
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('إرجاع الطلب', 'Give the order back')}</Txt>
+      <Txt variant="small" tone="muted">
+        {L('يذهب الطلب لسائق آخر. كثرة الإرجاع تُسجَّل في ملفك.', 'The order goes to another driver. Giving orders back often is recorded on your profile.')}
+      </Txt>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {RELEASE_REASONS.map((r) => (
+          <Chip key={r} label={releaseReasonLabel(r, L)} selected={reason === r} onPress={() => setReason(r)} />
+        ))}
+      </Row>
+      <Button variant="danger" busy={busy} disabled={!reason} title={L('أرجع الطلب', 'Give it back')} onPress={() => reason && onRelease({ reason })} />
+      <Button variant="ghost" title={L('تراجع، سأكمله', 'Never mind, I’ll do it')} onPress={() => setOpen(false)} />
+    </Card>
+  );
+}

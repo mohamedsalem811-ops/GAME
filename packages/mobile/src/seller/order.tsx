@@ -7,7 +7,7 @@ import { Button, Card, Divider, Money, ParcelIcon, Row, Screen, StatusBadge, Top
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, useLoad, useSellerApi } from './data';
-import { sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
+import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';
 import type { PhotoView } from '@wasly/shared';
 
@@ -17,7 +17,7 @@ export function SellerOrderScreen({ id }: { id: string }) {
   const sellerApi = useSellerApi();
   const order = useLoad(() => sellerApi.order(id), [id]);
   // While the order is moving, check for news every few seconds (push notifications come later).
-  const live = order.data && ['pending', 'assigned', 'picked_up'].includes(order.data.status);
+  const live = order.data && ['pending', 'assigned', 'picked_up', 'failed'].includes(order.data.status);
   const reload = order.reload;
   useEffect(() => {
     if (!live) return;
@@ -76,9 +76,35 @@ export function SellerOrderScreen({ id }: { id: string }) {
         {o.status === 'pending' ? (
           <Txt tone="onHeroMuted">{L('نبحث عن سائق قريب. سنخبرك حين يقبل.', 'We’re finding a driver near you and will tell you when one accepts.')}</Txt>
         ) : null}
+        {o.status === 'failed' && o.failReason ? <Txt tone="muted">{failReasonText(o.failReason, L)}</Txt> : null}
+        {o.status === 'delivered' && o.cashCollected ? (
+          <Txt tone="onHeroMuted">{L(`جمع السائق ${toLyd(o.cashCollected)} د.ل`, `The driver collected LYD ${toLyd(o.cashCollected)}`)}</Txt>
+        ) : null}
       </View>
 
-      {o.driver && (o.status === 'assigned' || o.status === 'picked_up') ? (
+      {o.deliveryCode ? (
+        <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>
+          <Txt variant="label" tone="muted">
+            {L('رمز الاستلام', 'Delivery code')}
+          </Txt>
+          <Txt variant="display" selectable style={{ writingDirection: 'ltr', letterSpacing: 8 }}>
+            {o.deliveryCode}
+          </Txt>
+          <Txt variant="small" tone="muted">
+            {L('طلب ثمين: أرسل الرمز إلى الزبون. السائق لا يسلّم الطرد إلا بعد أن يسمعه منه.', 'A valuable order: send this code to the customer. The driver hands over the parcel only after hearing it from them.')}
+          </Txt>
+          <Button
+            variant="secondary"
+            icon="share"
+            title={L('أرسل الرمز للزبون', 'Send the code to the customer')}
+            onPress={() =>
+              Share.share({ message: L(`رمز استلام طلبك ${o.code} هو ${o.deliveryCode}. أعطه للسائق عند الاستلام فقط.`, `Your delivery code for ${o.code} is ${o.deliveryCode}. Give it to the driver only when you receive the parcel.`) }).catch(() => undefined)
+            }
+          />
+        </Card>
+      ) : null}
+
+      {o.driver && ['assigned', 'picked_up', 'failed'].includes(o.status) ? (
         <Card>
           <Txt variant="label" tone="muted">
             {L('السائق', 'Your driver')}
@@ -178,6 +204,22 @@ export function SellerOrderScreen({ id }: { id: string }) {
           <Txt tone="muted">{L('نحسب السعر بعد أن يحدد الزبون موقعه.', 'We set the price once the customer drops their pin.')}</Txt>
         </Card>
       )}
+
+      {o.events?.length ? (
+        <Card>
+          <Txt variant="label" tone="muted">
+            {L('ما حدث', 'What happened')}
+          </Txt>
+          {o.events.map((e, n) => (
+            <Row key={n} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Txt style={{ flex: 1 }}>{eventText(e, L)}</Txt>
+              <Txt variant="small" tone="muted" style={{ writingDirection: 'ltr' }}>
+                {new Date(e.at).toLocaleTimeString(lang === 'ar' ? 'ar-LY' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}
+              </Txt>
+            </Row>
+          ))}
+        </Card>
+      ) : null}
 
       {o.status === 'cancelled' && o.cancellationFee > 0 ? (
         <Txt tone="muted">{L(`رسوم الإلغاء: ${toLyd(o.cancellationFee)} د.ل`, `Cancellation fee: LYD ${toLyd(o.cancellationFee)}`)}</Txt>
