@@ -19,6 +19,7 @@ import { auditLog, orders, OrderRow } from '../db/schema';
 import { recordEvent } from '../orders/events';
 import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.service';
 import { DispatchService } from './dispatch.service';
+import { PushService } from '../push/push.service';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Wrong codes allowed per order before the driver must call the office. */
@@ -36,6 +37,7 @@ export class JobService {
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly photos: PhotosService,
     private readonly dispatch: DispatchService,
+    private readonly push: PushService,
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
@@ -58,6 +60,7 @@ export class JobService {
     await this.step(job, driverId, { status: 'picked_up', pickedUpAt: now, arrivedPickupAt: job.arrivedPickupAt ?? now }, 'picked_up', {
       photos: { kind: 'pickup', ids: input.photoIds },
     });
+    this.push.seller('picked_up', job);
     return this.view(driverId);
   }
 
@@ -92,6 +95,7 @@ export class JobService {
       'delivered',
       { photos: { kind: 'delivery', ids: input.photoIds }, data: cash ? { cash } : undefined },
     );
+    this.push.seller('delivered', job);
     return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, cashCollected: cash };
   }
 
@@ -116,6 +120,7 @@ export class JobService {
       'failed',
       { photos: { kind: 'attempt', ids: input.photoIds }, data: { reason: input.reason, note: input.note ?? null } },
     );
+    this.push.seller('failed', job, { reason: input.reason });
     return this.view(driverId);
   }
 
@@ -125,6 +130,7 @@ export class JobService {
     await this.step(job, driverId, { status: 'returned', returnedAt: new Date() }, 'returned', {
       photos: { kind: 'return', ids: input.photoIds },
     });
+    this.push.seller('returned', job);
     return { status: 'returned' as OrderStatus };
   }
 
@@ -153,6 +159,7 @@ export class JobService {
       await recordEvent(tx, job.id, 'released', driverId, { reason: input.reason, note: input.note ?? null }, now);
       await tx.insert(auditLog).values({ actorId: driverId, action: 'order.release', targetId: job.id, data: { reason: input.reason } });
     });
+    this.push.seller('released', job);
   }
 
   /* ---- Helpers ---- */

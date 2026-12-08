@@ -43,6 +43,13 @@
       "when": 1796693791027,
       "tag": "0005_delivery_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796695775091,
+      "tag": "0006_push_tokens",
+      "breakpoints": true
     }
   ]
 }

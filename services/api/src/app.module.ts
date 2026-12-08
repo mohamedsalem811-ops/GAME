@@ -8,6 +8,9 @@ import { DbModule } from './db/db.module';
 import { DB, Db, runMigrations } from './db/database';
 import { LoginSmsService } from './auth/login-sms.service';
 import { ConsoleSmsSender, ResalaSmsSender, SMS_SENDER } from './sms/sms-sender';
+import { ExpoPushSender, LogPushSender, PUSH_SENDER } from './push/push-sender';
+import { PushService } from './push/push.service';
+import { PushController } from './push/push.controller';
 import { OtpService } from './auth/otp.service';
 import { TokensService } from './auth/tokens.service';
 import { AuthService } from './auth/auth.service';
@@ -56,8 +59,14 @@ class CoreModule {
                 })
               : new ConsoleSmsSender(store),
         },
+        {
+          provide: PUSH_SENDER,
+          inject: [KV_STORE],
+          // Tests keep messages in a log; everywhere else they go through Expo.
+          useFactory: (store: KvStore) => (config.NODE_ENV === 'test' ? new LogPushSender(store) : new ExpoPushSender()),
+        },
       ],
-      exports: [APP_CONFIG, KV_STORE, SMS_SENDER, FILE_STORE],
+      exports: [APP_CONFIG, KV_STORE, SMS_SENDER, FILE_STORE, PUSH_SENDER],
     };
   }
 }
@@ -77,8 +86,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService],
     };
   }
 

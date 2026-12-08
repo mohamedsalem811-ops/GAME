@@ -1,3 +1,4 @@
+import { currentPushToken, setPushToken } from './push-token';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
 import { api, ApiRequestError, call } from './api';
@@ -102,6 +103,12 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
       },
       async logout() {
         const refreshToken = await storage.get(REFRESH_KEY);
+        // This phone stops getting the signed-out user's notifications.
+        const push = currentPushToken();
+        if (push) {
+          await request('/push/token/remove', { method: 'POST', body: JSON.stringify({ token: push }) }).catch(() => undefined);
+          setPushToken(null);
+        }
         if (refreshToken) await api.logout(refreshToken).catch(() => undefined);
         await storage.remove(REFRESH_KEY);
         access.current = null;

@@ -18,6 +18,7 @@ import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, orderEvents, orderOffers, orders, OrderRow, sellerProfiles, users, zones } from '../db/schema';
 import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
+import { PushService } from '../push/push.service';
 
 export const DISPATCH_KEY = 'dispatch';
 const TICK_MS = 3000;
@@ -40,6 +41,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     @Inject(KV_STORE) private readonly kv: KvStore,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly photos: PhotosService,
+    private readonly push: PushService,
   ) {}
 
   onModuleInit() {
@@ -191,6 +193,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         .where(and(eq(orderOffers.id, offerId), eq(orderOffers.status, 'open')));
       throw new ApiError('offer_gone', HttpStatus.CONFLICT);
     }
+    const [me] = await this.db.select({ name: users.name }).from(users).where(eq(users.id, driverId));
+    this.push.seller('assigned', won, { driverName: me?.name });
     return (await this.currentJob(driverId))!;
   }
 
@@ -342,6 +346,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
     const expiresAt = new Date(now.getTime() + s.offerSeconds * 1000);
     let sent = 0;
+    const notices: Parameters<PushService['offers']>[0] = [];
     for (const c of candidates.rows) {
       const inserted = await this.db
         .insert(orderOffers)
@@ -349,7 +354,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         .onConflictDoNothing()
         .returning({ id: orderOffers.id });
       sent += inserted.length;
+      if (inserted.length) {
+        notices.push({ driverId: c.driver_id, order, earnings: order.quote?.driverShare ?? 0, toPickupMeters: c.dist, seconds: s.offerSeconds });
+      }
     }
+    if (notices.length) this.push.offers(notices);
 
     const alert = !order.noDriverAt && elapsed >= s.alertAfterMinutes * 60_000;
     if (sent || !order.dispatchStartedAt || alert) {
@@ -361,6 +370,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           ...(alert ? { noDriverAt: now } : {}),
         })
         .where(eq(orders.id, order.id));
+      if (alert) this.push.seller('no_driver', order);
     }
     return sent;
   }

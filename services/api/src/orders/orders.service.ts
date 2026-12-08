@@ -25,6 +25,7 @@ import { appSettings, auditLog, driverProfiles, OrderRow, pickupAddresses, order
 import { eventsFor, recordEvent } from './events';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
+import { PushService } from '../push/push.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
@@ -84,6 +85,7 @@ export class OrdersService {
     @Inject(DB) private readonly db: Db,
     private readonly pricing: PricingService,
     private readonly photos: PhotosService,
+    private readonly push: PushService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -330,6 +332,7 @@ export class OrdersService {
     if (!updated) throw new ApiError('cannot_cancel', HttpStatus.CONFLICT);
     await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.cancel', targetId: id, data: { fee: updated.cancellationFee } });
     await recordEvent(this.db, id, 'cancelled', sellerId, { fee: updated.cancellationFee, reason: reason ?? null });
+    if (row.driverId) this.push.orderCancelled(row.driverId, row);
     return this.view(updated, await this.pricing.context());
   }
 

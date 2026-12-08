@@ -5,14 +5,16 @@ import type { ClientApp } from '@wasly/shared';
 import { AuthProvider, useAuth } from '../auth';
 import { I18nProvider } from '../i18n';
 import { ThemeProvider, useTheme, useWaslyFonts } from '../ds/theme';
+import { PushSetup } from '../push';
 
-function Routes({ screens }: { screens: string[] }) {
+function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: string[] }) {
   const { user, ready } = useAuth();
   const { colors, dark } = useTheme();
   if (!ready) return null;
   return (
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
+      {user ? <PushSetup app={app} /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         <Stack.Protected guard={!!user}>
           {screens.map((name) => (
@@ -39,7 +41,7 @@ export function RootStack({ app, screens = ['home'] }: { app: Exclude<ClientApp,
       <ThemeProvider>
         <I18nProvider>
           <AuthProvider app={app}>
-            <Routes screens={screens} />
+            <Routes app={app} screens={screens} />
           </AuthProvider>
         </I18nProvider>
       </ThemeProvider>

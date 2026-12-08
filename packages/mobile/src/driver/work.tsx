@@ -10,6 +10,7 @@ import { useL } from '../i18n';
 import { sizeLabel, zoneName } from '../seller/labels';
 import { setLocationSender, startTracking, stopTracking, TrackingResult } from './location';
 import { JobCard } from './job';
+import { onPush } from '../push-token';
 
 interface Work {
   online: boolean;
@@ -72,6 +73,9 @@ export function WorkPanel() {
       sub.remove();
     };
   }, [online, load]);
+
+  // A notification (a new offer, a cancelled order) means: check now, not at the next poll.
+  useEffect(() => onPush(() => load()), [load]);
 
   // Back online after the app was closed: start sending the location again.
   useEffect(() => {

@@ -42,4 +42,12 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howAr: 'أضف سجل track-test.wasl.com.ly يشير إلى خادم الاختبار، ثم علّمه كمنجز.',
     howEn: 'Add a record for track-test.wasl.com.ly pointing at the test server, then mark it done.',
   },
+  push_firebase: {
+    ar: 'إشعارات أندرويد (Firebase)',
+    en: 'Android notifications (Firebase)',
+    howAr:
+      'أنشئ مشروعًا مجانيًا في Firebase وأضف تطبيقي أندرويد: ly.com.wasl.driver و ly.com.wasl.seller. في expo.dev لكل تطبيق: ارفع ملف google-services.json كمتغير ملف باسم GOOGLE_SERVICES_JSON، وارفع مفتاح حساب الخدمة في Credentials ← Android ← FCM V1. لا ترسل أيًّا منهما في المحادثة. بعدها أبني نسخة أندرويد جديدة. حتى ذلك الحين تفحص التطبيقات الطلبات كل بضع ثوانٍ.',
+    howEn:
+      'Create a free Firebase project and add two Android apps: ly.com.wasl.driver and ly.com.wasl.seller. On expo.dev, for each app: upload google-services.json as a file variable named GOOGLE_SERVICES_JSON, and upload the service account key under Credentials → Android → FCM V1. Never send either in the chat. Then I build new Android apps. Until then the apps check for news every few seconds.',
+  },
 };

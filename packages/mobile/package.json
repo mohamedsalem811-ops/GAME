@@ -32,7 +32,9 @@
     "react-native-safe-area-context": "*",
     "react-native-svg": "*",
     "react-native-worklets": "*",
-    "expo-task-manager": "*"
+    "expo-task-manager": "*",
+    "expo-notifications": "*",
+    "expo-constants": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

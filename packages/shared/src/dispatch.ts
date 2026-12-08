@@ -167,3 +167,18 @@ export interface AssignedDriver {
   plate: string | null;
   vehicleModel: string | null;
 }
+
+/** A phone's Expo push address, sent by the apps after login. */
+export const pushTokenSchema = z.object({
+  token: z.string().regex(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/).max(200),
+  app: z.enum(['seller', 'driver']),
+  lang: z.enum(['ar', 'en']).default('ar'),
+  platform: z.enum(['android', 'ios']),
+});
+export const removePushTokenSchema = z.object({ token: z.string().max(200) });
+
+/** What a notification is about, so a tap opens the right screen. */
+export type PushData = { type: 'offer' | 'order' | 'cancelled'; orderId: string };
+/** Android channel for new offers: loud, vibrating, shown over other apps. */
+export const OFFER_CHANNEL = 'offers';
+export const ORDER_CHANNEL = 'orders';

@@ -14,6 +14,8 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import sharp from 'sharp';
+import { PushService } from '../src/push/push.service';
+import { DEV_PUSH_LOG_KEY } from '../src/push/push-sender';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -276,5 +278,41 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     expect(detail.releases).toBe(1);
     expect(detail.delivered).toBe(3);
     expect((await sellerOrder(order.id)).events.map((e: { type: string }) => e.type)).toContain('released');
+  });
+
+  it('sends push notifications: offers to drivers, news to the seller, cancellation to the driver', async () => {
+    const push = app.get(PushService);
+    const register = (auth: string, token: string, appName: string, lang = 'ar') =>
+      http().post('/api/push/token').set('Authorization', auth).send({ token, app: appName, lang, platform: 'android' });
+    await register(seller, 'not-a-token', 'seller').expect(400);
+    await register(seller, 'ExponentPushToken[seller1]', 'seller', 'en').expect(204);
+    await register(d.A.auth, 'ExponentPushToken[driverA]', 'driver').expect(204);
+    // A phone that changes hands belongs to the last person who signed in.
+    await register(d.B.auth, 'ExponentPushToken[shared]', 'driver').expect(204);
+    await register(d.A.auth, 'ExponentPushToken[shared]', 'driver').expect(204);
+    expect((await pool.query(`select user_id from push_tokens where token = 'ExponentPushToken[shared]'`)).rows[0].user_id).toBe(d.A.id);
+    await http().post('/api/push/token/remove').set('Authorization', d.A.auth).send({ token: 'ExponentPushToken[shared]' }).expect(204);
+
+    await kv.del(DEV_PUSH_LOG_KEY);
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    const order = await assigned('A');
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    await step('A', 'delivered', { cashConfirmed: true }).expect(200);
+    await push.idle();
+    const log = (await kv.list(DEV_PUSH_LOG_KEY)).map((e) => JSON.parse(e)).reverse();
+    const offer = log.find((m) => m.to === 'ExponentPushToken[driverA]');
+    expect(offer).toMatchObject({ title: 'طلب جديد', channelId: 'offers', ttl: 30, data: { type: 'offer', orderId: order.id } });
+    const toSeller = log.filter((m) => m.to === 'ExponentPushToken[seller1]');
+    expect(toSeller.map((m) => m.title)).toEqual(['A driver is on the way', 'Picked up', 'Delivered']);
+    expect(toSeller[0].body).toBe(`A accepted ${order.code}`);
+    expect(toSeller[2].data).toEqual({ type: 'order', orderId: order.id });
+
+    // The seller cancels after a driver accepted: the driver is told.
+    await kv.del(DEV_PUSH_LOG_KEY);
+    const second = await assigned('A');
+    await http().post(`/api/seller/orders/${second.id}/cancel`).set('Authorization', seller).send({}).expect(200);
+    await push.idle();
+    const cancelled = (await kv.list(DEV_PUSH_LOG_KEY)).map((e) => JSON.parse(e)).find((m) => m.data.type === 'cancelled');
+    expect(cancelled).toMatchObject({ to: 'ExponentPushToken[driverA]', title: 'أُلغي الطلب' });
   });
 });

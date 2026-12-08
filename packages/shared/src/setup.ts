@@ -2,7 +2,7 @@
  * Things only the super admin can set up by hand before the pilot.
  * Some are checked automatically; the rest the super admin marks done.
  */
-export const SETUP_ITEMS = ['office', 'zones_prices', 'fees', 'login_sms', 'google_maps', 'track_dns'] as const;
+export const SETUP_ITEMS = ['office', 'zones_prices', 'fees', 'login_sms', 'google_maps', 'track_dns', 'push_firebase'] as const;
 export type SetupItem = (typeof SETUP_ITEMS)[number];
 
 /** Items the system checks itself; the others are confirmed by the super admin. */

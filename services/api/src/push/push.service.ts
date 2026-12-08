@@ -1,0 +1,145 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { and, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import { FailReason, OFFER_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
+import { DB, Db } from '../db/database';
+import { OrderRow, pushTokens } from '../db/schema';
+import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
+
+type Lang = 'ar' | 'en';
+type Text = (lang: Lang) => { title: string; body: string };
+const t = (ar: string, en: string) => (lang: Lang) => (lang === 'ar' ? ar : en);
+
+/** What the seller hears about their order. */
+export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'no_driver';
+
+const FAIL_TEXT: Record<FailReason, [string, string]> = {
+  no_answer: ['الزبون لم يرد', 'The customer didn’t answer'],
+  wrong_address: ['العنوان خطأ', 'Wrong address'],
+  refused: ['الزبون رفض الاستلام', 'The customer refused it'],
+  unsafe: ['المكان غير آمن', 'The place wasn’t safe'],
+  other: ['سبب آخر', 'Another reason'],
+};
+
+/**
+ * Push notifications to the seller and driver apps. Sending never holds up the
+ * request that caused it, and a failure only means the app finds out on its next check.
+ */
+@Injectable()
+export class PushService {
+  private readonly logger = new Logger('Push');
+  private readonly pending = new Set<Promise<void>>();
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(PUSH_SENDER) private readonly sender: PushSender,
+  ) {}
+
+  /** A phone signed in: it now belongs to this user (and no one else). */
+  async register(userId: string, input: z.output<typeof pushTokenSchema>) {
+    const now = new Date();
+    await this.db
+      .insert(pushTokens)
+      .values({ token: input.token, userId, app: input.app, lang: input.lang, platform: input.platform, seenAt: now })
+      .onConflictDoUpdate({ target: pushTokens.token, set: { userId, app: input.app, lang: input.lang, platform: input.platform, seenAt: now } });
+  }
+
+  /** Signing out: the phone stops getting this user's notifications. */
+  async remove(userId: string, token: string) {
+    await this.db.delete(pushTokens).where(and(eq(pushTokens.token, token), eq(pushTokens.userId, userId)));
+  }
+
+  /* ---- What gets sent ---- */
+
+  /** New offers, one per driver: loud, and worthless once the offer expires. */
+  offers(list: { driverId: string; order: OrderRow; earnings: number; toPickupMeters: number; seconds: number }[]) {
+    this.later(async () => {
+      for (const o of list) {
+        const km = (o.toPickupMeters / 1000).toFixed(1);
+        await this.toUser(
+          o.driverId,
+          (lang) => ({
+            title: t('طلب جديد', 'New order')(lang),
+            body: t(`تربح ${toLyd(o.earnings)} د.ل · ${km} كم للاستلام`, `Earn ${toLyd(o.earnings)} LYD · ${km} km to pickup`)(lang),
+          }),
+          { type: 'offer', orderId: o.order.id },
+          OFFER_CHANNEL,
+          o.seconds,
+        );
+      }
+    });
+  }
+
+  /** The seller cancelled an order the driver had accepted. */
+  orderCancelled(driverId: string, order: OrderRow) {
+    const code = orderCode(order.number);
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({ title: t('أُلغي الطلب', 'Order cancelled')(lang), body: t(`ألغى التاجر الطلب ${code}. لا تذهب للاستلام.`, `The seller cancelled ${code}. Don’t go to the pickup.`)(lang) }),
+        { type: 'cancelled', orderId: order.id },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** News about an order, for its seller. */
+  seller(notice: SellerNotice, order: OrderRow, extra: { driverName?: string | null; reason?: FailReason } = {}) {
+    const code = orderCode(order.number);
+    const who = extra.driverName ?? null;
+    const texts: Record<SellerNotice, Text> = {
+      assigned: (l) => ({
+        title: t('السائق في الطريق إليك', 'A driver is on the way')(l),
+        body: t(`${who ?? 'سائق'} قبل طلبك ${code}`, `${who ?? 'A driver'} accepted ${code}`)(l),
+      }),
+      picked_up: (l) => ({
+        title: t('استلم السائق الطرد', 'Picked up')(l),
+        body: t(`${code} في الطريق إلى ${order.recipientName}`, `${code} is on its way to ${order.recipientName}`)(l),
+      }),
+      delivered: (l) => ({
+        title: t('سُلّم الطلب', 'Delivered')(l),
+        body: t(`وصل ${code} إلى ${order.recipientName}`, `${code} reached ${order.recipientName}`)(l),
+      }),
+      failed: (l) => ({
+        title: t(`تعذّر تسليم ${code}`, `${code} not delivered`)(l),
+        body: `${extra.reason ? t(...FAIL_TEXT[extra.reason])(l) : ''}. ${t('السائق يرجع الطرد إليك.', 'The driver is bringing it back to you.')(l)}`,
+      }),
+      returned: (l) => ({ title: t('رجع الطرد إليك', 'Parcel returned')(l), body: t(`أعاد السائق ${code} إليك.`, `The driver brought ${code} back to you.`)(l) }),
+      released: (l) => ({
+        title: t('نبحث عن سائق آخر', 'Finding another driver')(l),
+        body: t(`السائق لم يستطع إكمال ${code}، ونبحث عن غيره الآن.`, `The driver couldn’t do ${code}; we’re finding another now.`)(l),
+      }),
+      no_driver: (l) => ({
+        title: t('لم يقبل سائق طلبك بعد', 'No driver yet')(l),
+        body: t(`ما زلنا نبحث عن سائق لـ ${code}. فريقنا يتابعه.`, `We’re still looking for a driver for ${code}. Our team is on it.`)(l),
+      }),
+    };
+    this.later(() => this.toUser(order.sellerId, texts[notice], { type: 'order', orderId: order.id }, ORDER_CHANNEL));
+  }
+
+  /** Waits for every send started so far (tests, and a clean shutdown). */
+  async idle() {
+    while (this.pending.size) await Promise.all([...this.pending]);
+  }
+
+  /* ---- Sending ---- */
+
+  private later(job: () => Promise<void>) {
+    const p = job()
+      .catch((e) => this.logger.warn(`push not sent: ${e}`))
+      .finally(() => this.pending.delete(p));
+    this.pending.add(p);
+  }
+
+  private async toUser(userId: string, text: Text, data: Record<string, unknown>, channelId: string, ttl?: number) {
+    const tokens = await this.db
+      .select({ token: pushTokens.token, lang: pushTokens.lang })
+      .from(pushTokens)
+      .where(eq(pushTokens.userId, userId));
+    if (!tokens.length) return;
+    const messages: PushMessage[] = tokens.map((tk) => ({ to: tk.token, ...text(tk.lang === 'en' ? 'en' : 'ar'), data, channelId, ...(ttl ? { ttl } : {}) }));
+    const results = await this.sender.send(messages);
+    const gone = tokens.filter((_, i) => results[i] === 'gone').map((tk) => tk.token);
+    if (gone.length) await this.db.delete(pushTokens).where(inArray(pushTokens.token, gone));
+  }
+}
