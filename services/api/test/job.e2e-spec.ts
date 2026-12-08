@@ -192,7 +192,15 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     const photoId = await photo('A', 'delivery');
     expect((await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true }).expect(422)).body.error).toBe('wrong_code');
     expect((await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true, code: wrong }).expect(422)).body.error).toBe('wrong_code');
-    const done = await step('A', 'delivered', { photoIds: [photoId], cashConfirmed: true, code: order.deliveryCode }).expect(200);
+    // When the super admin requires it, a delivery photo is needed; by default it is optional.
+    const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
+    expect(settings.deliveryPhotoRequired).toBe(false);
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, deliveryPhotoRequired: true }).expect(200);
+    expect((await work('A')).job.deliveryPhotoRequired).toBe(true);
+    expect((await step('A', 'delivered', { cashConfirmed: true, code: order.deliveryCode }).expect(422)).body.error).toBe('invalid_photo');
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
+    const done = await step('A', 'delivered', { cashConfirmed: true, code: order.deliveryCode }).expect(200);
+    expect((await sellerOrder(order.id)).photos.map((p: { kind: string }) => p.kind)).toEqual(['pickup']);
     expect(done.body.status).toBe('delivered');
     // Hidden once delivered.
     expect((await sellerOrder(order.id)).deliveryCode).toBeNull();

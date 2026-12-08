@@ -70,6 +70,9 @@ export class JobService {
   async delivered(driverId: string, input: z.output<typeof deliveredSchema>) {
     const job = await this.job(driverId, ['picked_up']);
     const cash = job.quote?.driverCollects ?? 0;
+    if (!input.photoIds.length && (await this.dispatch.settings()).deliveryPhotoRequired) {
+      throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     if (cash > 0 && !input.cashConfirmed) throw new ApiError('cash_not_confirmed', HttpStatus.UNPROCESSABLE_ENTITY);
     if (job.deliveryCode) {
       const triesKey = `job:code-tries:${job.id}`;

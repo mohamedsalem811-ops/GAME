@@ -24,6 +24,8 @@ export const dispatchSettingsSchema = z.object({
   failWaitMinutes: z.number().int().min(0).max(60),
   /** Orders with goods worth at least this much (in dirhams) need the recipient's 4-digit code. */
   deliveryCodeFrom: z.number().int().min(0),
+  /** Whether the driver must photograph the parcel at handover. Off: the photo is optional. */
+  deliveryPhotoRequired: z.boolean(),
 });
 export type DispatchSettings = z.infer<typeof dispatchSettingsSchema>;
 
@@ -37,6 +39,7 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   failMinCalls: 3,
   failWaitMinutes: 10,
   deliveryCodeFrom: 300_000,
+  deliveryPhotoRequired: false,
 };
 
 /** A location older than this does not count: the driver's phone has stopped reporting. */
@@ -90,7 +93,8 @@ export type ReleaseReason = (typeof RELEASE_REASONS)[number];
 const photoIds = z.array(z.string().uuid()).min(1).max(3);
 export const pickedUpSchema = z.object({ photoIds });
 export const deliveredSchema = z.object({
-  photoIds,
+  /** Optional unless the super admin requires it in the settings. */
+  photoIds: z.array(z.string().uuid()).max(3).default([]),
   /** The driver confirms collecting the exact cash; required when there is cash to collect. */
   cashConfirmed: z.boolean().default(false),
   code: z.string().regex(/^\d{4}$/).optional(),
@@ -141,6 +145,8 @@ export interface DriverJobView {
   needsCode: boolean;
   /** What unlocks a failed delivery, from the settings. */
   failRules: { minCalls: number; waitMinutes: number };
+  /** Whether a delivery photo is required. */
+  deliveryPhotoRequired: boolean;
   pickup: { lat: number; lng: number; details: string | null; zone: { nameAr: string; nameEn: string } | null };
   seller: { name: string | null; shopName: string | null; phone: string };
   drop: { lat: number | null; lng: number | null; details: string | null; landmark: string | null; area: string | null; zone: { nameAr: string; nameEn: string } | null };

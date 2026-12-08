@@ -226,7 +226,8 @@ function DropStep({
   const [cash, setCash] = useState(false);
   const [code, setCode] = useState('');
   const needsCash = job.cashToCollect > 0;
-  const ready = uploads.ids.length > 0 && !uploads.uploading && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
+  const photoOk = !job.deliveryPhotoRequired || uploads.ids.length > 0;
+  const ready = photoOk && !uploads.uploading && !uploads.failed && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
 
   if (failing) return <FailStep job={job} busy={busy} onFail={onFail} onBack={() => setFailing(false)} />;
 
@@ -258,7 +259,11 @@ function DropStep({
             ltr
           />
         ) : null}
-        <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر الطرد عند التسليم، من الكاميرا فقط.', 'Photograph the parcel at handover, camera only.')} />
+        <PhotoPicker uploads={uploads} cameraOnly hint={
+            job.deliveryPhotoRequired
+              ? L('صوّر الطرد عند التسليم، من الكاميرا فقط.', 'Photograph the parcel at handover, camera only.')
+              : L('صورة التسليم اختيارية، من الكاميرا فقط.', 'A handover photo is optional, camera only.')
+          } />
         {ready ? (
           <SwipeToConfirm
             label={busy ? L('لحظة…', 'One moment…') : L('اسحب: سلّمت الطرد', 'Swipe: delivered')}
@@ -267,7 +272,7 @@ function DropStep({
         ) : (
           <Txt variant="small" tone="muted">
             {[
-              uploads.ids.length ? null : L('صورة التسليم', 'a delivery photo'),
+              photoOk ? null : L('صورة التسليم', 'a delivery photo'),
               needsCash && !cash ? L('تأكيد النقود', 'the cash confirmed') : null,
               job.needsCode && code.length < 4 ? L('رمز الزبون', 'the recipient’s code') : null,
             ]

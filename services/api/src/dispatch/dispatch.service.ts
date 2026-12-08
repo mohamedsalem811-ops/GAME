@@ -226,6 +226,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       recipientCalls: await this.recipientCalls(order.id, order.arrivedDropAt),
       needsCode: !!order.deliveryCode,
       failRules: { minCalls: s.failMinCalls, waitMinutes: s.failWaitMinutes },
+      deliveryPhotoRequired: s.deliveryPhotoRequired,
       pickup: { lat: order.pickupLat, lng: order.pickupLng, details: order.pickupDetails, zone: names.get(order.pickupZoneId) ?? null },
       seller: { name: seller?.name ?? null, shopName: seller?.shopName ?? null, phone: seller?.phone ?? '' },
       drop: {
