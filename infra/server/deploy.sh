@@ -78,7 +78,8 @@ docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force 
 docker image prune -f >/dev/null
 
 # Daily backup; every Sunday after it, a test that the newest backup restores.
-(crontab -l 2>/dev/null | grep -v -e backup.sh -e restore-test.sh
+# (grep finding nothing else to keep is fine: "|| true", or the whole schedule would be wiped.)
+(crontab -l 2>/dev/null | grep -v -e backup.sh -e restore-test.sh || true
  echo "30 3 * * * /opt/wasly/backup.sh > /opt/wasly/backups/backup.log 2>&1"
  echo "30 4 * * 0 /opt/wasly/restore-test.sh > /opt/wasly/backups/restore-test.log 2>&1") | crontab -
 
