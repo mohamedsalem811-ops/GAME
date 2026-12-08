@@ -45,8 +45,8 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
     if (initialDriver) find(`WASLY-D:${initialDriver}`);
   }, [initialDriver, find]);
 
-  async function settle(amount: number, note?: string) {
-    const r = await api<{ receipt: string; owed: number }>(`/admin/money/drivers/${driver!.id}/settle`, { method: 'POST', body: JSON.stringify({ amount, note }) });
+  async function settle(amount: number, note?: string, requestId?: string) {
+    const r = await api<{ receipt: string; owed: number }>(`/admin/money/drivers/${driver!.id}/settle`, { method: 'POST', body: JSON.stringify({ amount, note, requestId }) });
     if (!r.ok) return r.error;
     setReceipt({ code: r.data.receipt, amount, owed: r.data.owed });
     await open(driver!);
@@ -139,7 +139,7 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
                 ]}
                 run={(v) => {
                   const n = toDirhams(v.amount);
-                  return n && n > 0 ? settle(n, v.note || undefined) : Promise.resolve('bad_amount');
+                  return n && n > 0 ? settle(n, v.note || undefined, v.requestId) : Promise.resolve('bad_amount');
                 }}
               />
             )}
@@ -154,7 +154,7 @@ export function CashDesk({ lang, initialDriver, canAdjust }: { lang: Language; i
                 ]}
                 run={(v) => {
                   const n = toDirhams(v.amount);
-                  return n && n > 0 ? settle(-n, v.note || undefined) : Promise.resolve('bad_amount');
+                  return n && n > 0 ? settle(-n, v.note || undefined, v.requestId) : Promise.resolve('bad_amount');
                 }}
               />
             )}

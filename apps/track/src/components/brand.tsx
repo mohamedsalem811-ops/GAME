@@ -38,12 +38,12 @@ export function ShopHeader({ shop, initial }: { shop: string; initial: string })
 }
 
 /** Growth footer: every recipient is a possible seller. */
-export function GrowthFooter() {
+export function GrowthFooter({ home = false }: { home?: boolean }) {
   return (
     <footer className="footer-growth">
       <Mark size={36} />
       <p className="small muted">عندك متجر على فيسبوك أو إنستغرام؟ وصّل طلباتك في طرابلس مع وصّلي.</p>
-      <a className="btn btn-ghost" href="/">حمّل تطبيق وصّلي</a>
+      {home ? null : <a className="btn btn-ghost" href="/">تعرّف على وصّلي</a>}
     </footer>
   );
 }

@@ -56,11 +56,14 @@ export function WorkPanel() {
     }
   }, [request]);
 
-  // Poll while online and the app is open; also once on start.
+  // Poll while online or holding an order (the office may give one to an offline driver),
+  // and while the app is open; also once on start.
   const online = work?.online ?? false;
+  const onJob = !!work?.job;
+  const active = online || onJob;
   useEffect(() => {
     load();
-    if (!online) return;
+    if (!active) return;
     let timer: ReturnType<typeof setInterval> | null = setInterval(load, POLL_MS);
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') {
@@ -75,21 +78,22 @@ export function WorkPanel() {
       if (timer) clearInterval(timer);
       sub.remove();
     };
-  }, [online, load]);
+  }, [active, load]);
 
   // A notification (a new offer, a cancelled order) means: check now, not at the next poll.
   useEffect(() => onPush(() => load()), [load]);
 
   // During a delivery the position goes out more often, so the seller and recipient see the driver move.
-  const onJob = !!work?.job;
   useEffect(() => {
     setTrackingPace(onJob ? 'job' : 'idle');
   }, [onJob]);
 
-  // Back online after the app was closed: start sending the location again.
+  // Back online after the app was closed, or given an order while offline: send the location.
+  // Offline with nothing in hand: stop.
   useEffect(() => {
-    if (online && tracking === null) startTracking().then(setTracking);
-  }, [online, tracking]);
+    if (active && tracking === null) startTracking().then(setTracking);
+    else if (!active && work && tracking !== null) stopTracking().then(() => setTracking(null));
+  }, [active, tracking, work]);
 
   async function toggle(next: boolean) {
     setBusy(true);

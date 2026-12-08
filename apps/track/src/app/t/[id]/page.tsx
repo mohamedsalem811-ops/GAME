@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { GrowthFooter, ShopHeader } from '@/components/brand';
 import { getTrack, TOKEN_RE } from '@/lib/api';
+import { PROTO_ID, SHOW_PROTOTYPES } from '@/lib/proto';
 import { LiveTrackPage } from './live-track';
 import { TrackPage } from './track-page';
 
@@ -19,9 +20,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // Short sample ids (WS-1042) keep the step 2 prototype; real links carry a long token.
-  if (!TOKEN_RE.test(id)) return <TrackPage id={id} />;
-  const t = await getTrack(id);
+  // Sample ids (WS-1042) open the step 2 prototype, only where prototypes are switched on.
+  if (SHOW_PROTOTYPES && PROTO_ID.test(id)) return <TrackPage id={id} />;
+  const t = TOKEN_RE.test(id) ? await getTrack(id) : null;
   if (!t) {
     return (
       <main>

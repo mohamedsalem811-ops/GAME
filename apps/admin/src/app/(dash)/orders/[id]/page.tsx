@@ -8,6 +8,8 @@ import { OrderMoney } from '@/components/money/order-money';
 import { MONEY_ROLES } from '@/lib/money';
 import { AssignDriver } from '@/components/tower/assign-driver';
 import { ASSIGN_ROLES } from '@/lib/tower';
+import { OfficeTools } from '@/components/orders/office-tools';
+import { OFFICE_ORDER_ROLES } from '@wasly/shared';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../../studio.css';
 
@@ -22,6 +24,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!res.ok) notFound();
   const o: AdminOrder = await res.json();
   const me = (await currentUser())!;
+  const settings: { cancellationFee: number } | null = await backendFetch('/admin/settings/pricing').then((r) => (r.ok ? r.json() : null), () => null);
   const chats: ChatView[] = await backendFetch(`/admin/orders/${id}/chat`).then((r) => (r.ok ? r.json() : []), () => []);
   const ROLE: Record<ChatMessage['from'], [string, string]> = { seller: ['التاجر', 'Seller'], driver: ['السائق', 'Driver'], recipient: ['المستلم', 'Recipient'], staff: ['وصّلي', 'Wasly'] };
   const when = (at: string) => new Date(at).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
@@ -60,6 +63,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           <h2>{o.driver ? L('نقل الطلب', 'Move the order') : L('أعطِ الطلب لسائق', 'Give to a driver')}</h2>
           <AssignDriver lang={lang} order={{ id: o.id, status: o.status, driverId: o.driver?.id ?? null, pickup: o.pickup, vehicle: o.vehicle }} />
         </section>
+      )}
+      {(OFFICE_ORDER_ROLES as readonly string[]).includes(me.role) && (
+        <OfficeTools
+          lang={lang}
+          cancellationFee={settings?.cancellationFee ?? 0}
+          order={{ id: o.id, status: o.status, hasDriver: !!o.driver, hasCode: !!o.hasCode, recipient: o.recipient, landmark: o.drop.landmark, area: o.drop.area, notes: o.notes ?? null, drop: { lat: o.drop.lat, lng: o.drop.lng } }}
+        />
       )}
       <div className="settings-grid">
         {o.driver && (

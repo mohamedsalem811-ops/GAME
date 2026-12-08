@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { DispatchSettings, errorMessage, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
-type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired' | 'trackingSms'>;
+type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired' | 'trackingSms' | 'carsTakeMotorbikeOrders'>;
 /** scale: the API keeps money in dirhams; the form shows dinars. */
 const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string; scale?: number }[] = [
   { key: 'offerSeconds', unit: ['ثانية', 's'], ar: 'وقت قبول العرض', en: 'Time to accept', hintAr: 'كم ثانية يرى السائق العرض قبل أن ينتقل لغيره.', hintEn: 'How long a driver sees an offer before it moves on.' },
@@ -13,6 +13,10 @@ const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr
   { key: 'radiusStepKm', unit: ['كم', 'km'], ar: 'زيادة النطاق كل جولة', en: 'Radius grows by', hintAr: 'كلما مرّ وقت قبول دون سائق.', hintEn: 'Each time the accept time passes without a driver.' },
   { key: 'maxRadiusKm', unit: ['كم', 'km'], ar: 'أقصى نطاق', en: 'Largest radius', hintAr: '', hintEn: '' },
   { key: 'alertAfterMinutes', unit: ['دقيقة', 'min'], ar: 'تنبيه بعد', en: 'Alert after', hintAr: 'يظهر الطلب بلا سائق كتنبيه في الطلبات.', hintEn: 'An order with no driver shows as an alert in Orders.' },
+  { key: 'reofferMinutes', unit: ['دقيقة', 'min'], ar: 'إعادة العرض بعد', en: 'Offer again after', hintAr: 'بعد أن يصل البحث لأقصى نطاق، يُعرض الطلب من جديد على من فاتهم أو رفضوه.', hintEn: 'Once the search reaches the largest radius, drivers who missed or passed get it again.' },
+  { key: 'bikeOnlyMinutes', unit: ['دقيقة', 'min'], ar: 'للدراجات وحدها أولًا', en: 'Motorbikes alone first', hintAr: 'بعدها تصل طلبات الدراجة لسائقي السيارات أيضًا (إن كان الخيار مفعّلًا).', hintEn: 'After this, motorbike orders also go to car drivers (when switched on below).' },
+  { key: 'pinExpireHours', unit: ['ساعة', 'hours'], ar: 'إلغاء انتظار الموقع بعد', en: 'Cancel a pin wait after', hintAr: 'طلب لم يرسل زبونه موقعه يُلغى مجانًا بعد هذه المدة، ويُبلَّغ التاجر.', hintEn: 'An order whose customer never sent their pin is cancelled, free, and the seller is told.' },
+  { key: 'stopMaxMeters', unit: ['متر', 'm'], ar: 'أقصى بُعد عن نقطة التوقف', en: 'Most distance from the stop', hintAr: 'لا يستطيع السائق تسجيل الوصول أو التسليم أو التعذّر وهو أبعد من هذا. 0 يوقف الفحص.', hintEn: 'The driver can’t mark arrived, delivered or failed from farther away. 0 turns the check off.' },
   { key: 'failMinCalls', unit: ['مكالمات', 'calls'], ar: 'مكالمات قبل إلغاء التسليم', en: 'Calls before a failed delivery', hintAr: 'إذا لم يرد المستلم أو كان العنوان خطأ، يتصل السائق هذا العدد من المرات أولًا.', hintEn: 'If the recipient doesn’t answer or the address is wrong, the driver calls this many times first.' },
   { key: 'failWaitMinutes', unit: ['دقيقة', 'min'], ar: 'انتظار قبل إلغاء التسليم', en: 'Wait before a failed delivery', hintAr: 'دقائق ينتظرها السائق عند المستلم قبل أن يُسمح له بالإلغاء.', hintEn: 'Minutes the driver waits at the drop-off before it can be marked failed.' },
   { key: 'deliveryCodeFrom', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'رمز الاستلام من قيمة', en: 'Delivery code from', hintAr: 'الطلبات التي قيمة بضاعتها هذا المبلغ أو أكثر تحتاج رمزًا من 4 أرقام يعطيه المستلم للسائق.', hintEn: 'Orders with goods worth this or more need a 4-digit code the recipient gives the driver.' },
@@ -29,18 +33,20 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [photoRequired, setPhotoRequired] = useState(false);
   const [trackingSms, setTrackingSms] = useState(true);
+  const [carsTakeBikes, setCarsTakeBikes] = useState(true);
 
   useEffect(() => {
     api<DispatchSettings>('/admin/settings/dispatch').then((r) => {
       if (r.ok) setPhotoRequired(r.data.deliveryPhotoRequired);
       if (r.ok) setTrackingSms(r.data.trackingSms);
+      if (r.ok) setCarsTakeBikes(r.data.carsTakeMotorbikeOrders);
       if (r.ok) setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r.data[f.key] / (f.scale ?? 1))])) as Record<Key, string>);
     });
   }, []);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired, trackingSms };
+    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired, trackingSms, carsTakeMotorbikeOrders: carsTakeBikes };
     const res = await api<DispatchSettings>('/admin/settings/dispatch', { method: 'PUT', body: JSON.stringify(body) });
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري على الجولة التالية.', 'Saved. It applies from the next round.') } : { ok: false, text: errorMessage(lang, res.error) });
   }
@@ -74,6 +80,11 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
             <input type="checkbox" checked={trackingSms} disabled={!canEdit} onChange={(e) => setTrackingSms(e.target.checked)} />{' '}
             {L('أرسل للزبون رابط التتبع برسالة نصية عند الاستلام', 'Text the customer the tracking link at pickup')}
             <span className="hint">{L('رسالة واحدة لكل طلب. عند الإيقاف يستطيع التاجر إرسال الرابط بنفسه من التطبيق.', 'One message per order. When off, the seller can still share the link from the app.')}</span>
+          </label>
+          <label className="check" style={{ marginBlockStart: 12 }}>
+            <input type="checkbox" checked={carsTakeBikes} disabled={!canEdit} onChange={(e) => setCarsTakeBikes(e.target.checked)} />{' '}
+            {L('سائقو السيارات يأخذون طلبات الدراجات أيضًا', 'Car drivers also get motorbike orders')}
+            <span className="hint">{L('بعد أن تأخذ الدراجات وقتها وحدها. السعر يبقى سعر الدراجة.', 'After motorbikes had their minutes alone. The price stays the motorbike price.')}</span>
           </label>
           {canEdit && <div className="actions" style={{ marginBlockStart: 20 }}><button type="submit">{L('حفظ', 'Save')}</button></div>}
           {message && <p className={message.ok ? 'muted' : 'error'} role="status">{message.text}</p>}

@@ -17,7 +17,7 @@ export interface ActionField {
 
 /**
  * A button that opens a small form in place: a reference, an amount, a reason.
- * `run` gets the typed values and returns an error code, or null when done.
+ * `run` gets the typed values (and a `requestId` for this opening) and returns an error code, or null when done.
  */
 export function InlineAction({
   lang,
@@ -49,7 +49,8 @@ export function InlineAction({
         className={tone}
         disabled={disabled}
         onClick={() => {
-          setValues(Object.fromEntries(fields.map((f) => [f.name, f.initial ?? ''])));
+          // A fresh id each time the form opens: sending it twice by mistake is made only once.
+          setValues({ ...Object.fromEntries(fields.map((f) => [f.name, f.initial ?? ''])), requestId: crypto.randomUUID() });
           setError(null);
           setOpen(true);
         }}
@@ -60,6 +61,7 @@ export function InlineAction({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     const err = await run(values);
     setBusy(false);

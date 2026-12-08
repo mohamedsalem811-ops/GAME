@@ -101,13 +101,18 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
 const amount = z.number().int().refine((n) => n !== 0, 'zero');
 
 /** The cash desk: a positive amount is cash the driver hands in; negative, cash the office pays the driver. */
-export const settleSchema = z.object({ amount, note: z.string().trim().max(200).optional() });
+/** A fresh id per form: the same request sent twice (a double click, a retry) is made only once. */
+export const requestIdSchema = z.string().uuid().optional();
+export const settleSchema = z.object({ amount, note: z.string().trim().max(200).optional(), requestId: requestIdSchema });
 export const transferConfirmSchema = z.object({ ref: z.string().trim().min(1).max(80) });
 export const payoutSchema = z.object({
   sellerId: z.string().uuid(),
   channel: z.enum(PAYOUT_CHANNELS),
   amount: z.number().int().positive(),
   ref: z.string().trim().max(80).optional(),
+  requestId: requestIdSchema,
+  /** Super admin only: pay a balance below the smallest payout. */
+  belowMinimum: z.boolean().optional(),
 });
 export const depositSchema = z.object({ amount: z.number().int().positive(), ref: z.string().trim().max(80).optional() });
 /** A correction by the super admin, always with a reason; the other side is Wasly's revenue. */

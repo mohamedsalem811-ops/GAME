@@ -45,7 +45,7 @@ export const failReasonText = (r: FailReason, L: L) =>
 
 /** One line of the order's timeline. */
 export function eventText(e: OrderEventView, L: L): string {
-  const d = (e.data ?? {}) as { to?: string; reason?: string };
+  const d = (e.data ?? {}) as { to?: string; reason?: string; by?: string };
   switch (e.type) {
     case 'created':
       return L('أنشأت الطلب', 'You created the order');
@@ -70,6 +70,15 @@ export function eventText(e: OrderEventView, L: L): string {
     case 'returned':
       return L('رجع الطرد إليك', 'The parcel came back to you');
     case 'cancelled':
-      return L('أُلغي الطلب', 'The order was cancelled');
+      if (d.reason === 'pin_expired') return L('أُلغي: لم يرسل الزبون موقعه', 'Cancelled: the customer never sent their pin');
+      return d.by === 'office' ? L('ألغاه مكتب وصّلي', 'Wasly’s office cancelled it') : L('أُلغي الطلب', 'The order was cancelled');
+    case 'edited':
+      return L('عدّل مكتب وصّلي التفاصيل', 'Wasly’s office changed the details');
+    case 'code_reset':
+      return L('رمز استلام جديد: أرسله للزبون', 'New delivery code: send it to the customer');
+    case 'return_confirmed':
+      return L('أكّدت أن الطرد رجع إليك', 'You confirmed the parcel came back');
+    case 'return_disputed':
+      return L('قلت إن الطرد لم يرجع: فتحنا طلب دعم', 'You said it did not come back: we opened a support request');
   }
 }

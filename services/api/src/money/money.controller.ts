@@ -65,7 +65,7 @@ export class MoneyController {
   @Roles(...MONEY_ROLES)
   @HttpCode(HttpStatus.OK)
   settle(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(settleSchema)) body: z.output<typeof settleSchema>) {
-    return this.finance.settle(me.sub, id, body.amount, body.note);
+    return this.finance.settle(me.sub, id, body.amount, body.note, body.requestId);
   }
 
   @Get('money/sellers/:id')
@@ -78,7 +78,7 @@ export class MoneyController {
   @Roles(...MONEY_ROLES)
   @HttpCode(HttpStatus.OK)
   payout(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(payoutSchema)) body: z.output<typeof payoutSchema>) {
-    return this.finance.payout(me.sub, body);
+    return this.finance.payout(me.sub, body, me.role);
   }
 
   @Post('money/deposit')

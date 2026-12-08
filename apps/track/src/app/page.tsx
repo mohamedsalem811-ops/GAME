@@ -1,23 +1,32 @@
 import { GrowthFooter, Mark } from '@/components/brand';
+import { SHOW_PROTOTYPES } from '@/lib/proto';
 
-/** Start page of the recipient prototypes (step 2, sample data). */
+export const dynamic = 'force-dynamic';
+
+/** What someone sees who opens the customer site without a link: what Wasly is. */
 export default function TrackHome() {
   return (
     <main>
       <div className="row" style={{ justifyContent: 'center', paddingTop: 24 }}>
         <Mark size={72} />
       </div>
-      <h1 style={{ textAlign: 'center' }}>وصّلي: صفحات الزبون</h1>
-      <p className="muted" style={{ textAlign: 'center' }}>نماذج الخطوة 2 ببيانات تجريبية.</p>
-      <a className="card" href="/p/WS-4830" style={{ color: 'inherit', textDecoration: 'none' }}>
-        <strong>حدّد موقعك</strong>
-        <span className="small muted">الرابط الذي يصل الزبون في رسالة SMS ليضع الدبوس.</span>
-      </a>
-      <a className="card" href="/t/WS-4830" style={{ color: 'inherit', textDecoration: 'none' }}>
-        <strong>تتبّع طلبك</strong>
-        <span className="small muted">أين السائق، ومتى يصل، وكم تجهّز نقدًا.</span>
-      </a>
-      <GrowthFooter />
+      <h1 style={{ textAlign: 'center' }}>وصّلي: توصيل سريع في طرابلس</h1>
+      <section className="card">
+        <strong>وصلك رابط من متجر؟</strong>
+        <p className="small muted">افتح الرابط كما وصلك في الرسالة لتحدد موقعك أو تتابع طلبك. إن لم يعمل، اطلب من المتجر أن يرسله من جديد.</p>
+      </section>
+      <section className="card">
+        <strong>عندك متجر على فيسبوك أو إنستغرام؟</strong>
+        <p className="small muted">وصّلي يأخذ طلباتك من باب متجرك إلى زبونك في طرابلس، ويجمع ثمنها نقدًا ويحوّله لك. تطبيق التجار قريبًا على Google Play.</p>
+      </section>
+      {SHOW_PROTOTYPES ? (
+        <section className="card">
+          <strong>نماذج الخطوة 2 (بيانات تجريبية)</strong>
+          <a href="/p/WS-4830">حدّد موقعك</a>
+          <a href="/t/WS-4830">تتبّع طلبك</a>
+        </section>
+      ) : null}
+      <GrowthFooter home />
     </main>
   );
 }

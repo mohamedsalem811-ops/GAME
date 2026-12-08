@@ -29,7 +29,7 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, orders, zonePrices, ZoneRow, zones } from '../db/schema';
+import { appSettings, auditLog, OrderRow, orders, sellerProfiles, zonePrices, ZoneRow, zones } from '../db/schema';
 import { draftPrices, draftZones } from './tripoli-draft';
 
 const PRICING_KEY = 'pricing';
@@ -110,6 +110,24 @@ export class PricingService {
       };
     });
     return { suggested: suggestVehicle(p.size, p.weightKg, p.pieces), vehicles };
+  }
+
+  /** The order's price for its chosen vehicle with a new drop-off zone, with the seller's deal; null when none. */
+  async quoteForOrder(ctx: PriceContext, o: OrderRow, dropZoneId: string) {
+    const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
+    const { vehicles } = this.quoteAll(ctx, {
+      pickupZoneId: o.pickupZoneId,
+      dropZoneId,
+      size: o.parcelSize,
+      weightKg: o.weightKg,
+      pieces: o.pieces,
+      paymentMethod: o.paymentMethod,
+      feePayer: o.feePayer,
+      goodsAmount: o.goodsAmount,
+      deal: profile?.deal ?? null,
+    });
+    const chosen = vehicles.find((v) => v.vehicle === o.vehicle);
+    return chosen?.available ? chosen.quote : null;
   }
 
   /* ---- Zones ---- */

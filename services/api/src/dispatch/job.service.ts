@@ -17,6 +17,7 @@ import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
 import { auditLog, orders, OrderRow } from '../db/schema';
 import { recordEvent } from '../orders/events';
+import { codeTriesKey } from '../orders/office.service';
 import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.service';
 import { DispatchService } from './dispatch.service';
 import { PushService } from '../push/push.service';
@@ -87,7 +88,7 @@ export class JobService {
       throw new ApiError('transfer_not_confirmed', HttpStatus.CONFLICT);
     }
     if (job.deliveryCode) {
-      const triesKey = `job:code-tries:${job.id}`;
+      const triesKey = codeTriesKey(job.id);
       const tries = Number((await this.kv.get(triesKey)) ?? 0);
       if (tries >= MAX_CODE_TRIES) throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
       if (!input.code) throw new ApiError('wrong_code', HttpStatus.UNPROCESSABLE_ENTITY);

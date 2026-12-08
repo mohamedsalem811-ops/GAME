@@ -1,5 +1,6 @@
 import { GrowthFooter, ShopHeader } from '@/components/brand';
 import { getLocate, TOKEN_RE } from '@/lib/api';
+import { PROTO_ID, SHOW_PROTOTYPES } from '@/lib/proto';
 import { LivePinPage } from './live-pin';
 import { PinPage } from './pin-page';
 
@@ -7,9 +8,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  // Short sample ids (WS-1042) keep the step 2 prototype; real links carry a long token.
-  if (!TOKEN_RE.test(id)) return <PinPage id={id} />;
-  const info = await getLocate(id);
+  // Sample ids (WS-1042) open the step 2 prototype, only where prototypes are switched on.
+  if (SHOW_PROTOTYPES && PROTO_ID.test(id)) return <PinPage id={id} />;
+  const info = TOKEN_RE.test(id) ? await getLocate(id) : null;
   if (!info) {
     return (
       <main>

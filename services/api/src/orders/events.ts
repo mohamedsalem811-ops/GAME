@@ -1,5 +1,5 @@
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
-import type { OrderEventType, OrderEventView } from '@wasly/shared';
+import { formatLibyanPhone, STAFF_ROLES, type OrderEventType, type OrderEventView } from '@wasly/shared';
 import type { Db } from '../db/database';
 import { orderEvents, users } from '../db/schema';
 
@@ -20,12 +20,14 @@ export async function recordEvent(
 /** The order's timeline, oldest first, with who did each step. */
 export async function eventsFor(db: Db, orderId: string): Promise<OrderEventView[]> {
   const rows = await db
-    .select({ type: orderEvents.type, at: orderEvents.at, data: orderEvents.data, name: users.name, role: users.role })
+    .select({ type: orderEvents.type, at: orderEvents.at, data: orderEvents.data, name: users.name, role: users.role, phone: users.phone })
     .from(orderEvents)
     .leftJoin(users, eq(users.id, orderEvents.actorId))
     .where(eq(orderEvents.orderId, orderId))
     .orderBy(asc(orderEvents.at));
-  return rows.map((r) => ({ type: r.type, at: r.at.toISOString(), by: r.name ?? null, data: r.data ?? null }));
+  // Staff without a name on file are shown by phone number.
+  const staff = (role: string | null) => !!role && (STAFF_ROLES as readonly string[]).includes(role);
+  return rows.map((r) => ({ type: r.type, at: r.at.toISOString(), by: r.name ?? (staff(r.role) && r.phone ? formatLibyanPhone(r.phone) : null), data: r.data ?? null }));
 }
 
 /** How many times each driver gave back an order before pickup. */

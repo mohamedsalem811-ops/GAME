@@ -74,6 +74,8 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
           ? errorMessage('ar', error)
           : null;
 
+  // Once a driver has accepted, the place is fixed; only the office can move it.
+  const canMove = info.status === 'awaiting_location' || info.status === 'pending';
   if (done && !moveAgain) {
     return (
       <main>
@@ -84,7 +86,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
           </svg>
           <h1>شكرًا {info.recipientName}! وصلنا موقعك</h1>
           <p className="muted">
-            نبحث الآن عن سائق يوصل طلبك ({info.code}) من {shop}.
+            {canMove ? `نبحث الآن عن سائق يوصل طلبك (${info.code}) من ${shop}.` : `طلبك (${info.code}) من ${shop} مع السائق الآن.`}
           </p>
         </section>
         {done.transfer ? (
@@ -112,9 +114,11 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             تابع طلبك على الخريطة
           </a>
         ) : null}
-        <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
-          غيّر مكان الدبوس
-        </button>
+        {canMove ? (
+          <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
+            غيّر مكان الدبوس
+          </button>
+        ) : null}
         <GrowthFooter />
       </main>
     );

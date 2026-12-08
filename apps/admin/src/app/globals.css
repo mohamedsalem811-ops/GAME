@@ -37,6 +37,8 @@ input, select, textarea {
   border-radius: var(--radius); background: #fff;
 }
 input[inputmode="numeric"], input[type="tel"] { direction: ltr; text-align: start; }
+/* Text boxes and drop-downs the same height, so a row of fields lines up. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select { box-sizing: border-box; min-height: 44px; }
 label { display: block; font-weight: 600; margin-block-end: 6px; }
 .field { margin-block-end: 16px; }
 .error { color: var(--danger); margin-block: 8px; }

@@ -197,7 +197,7 @@ export class AdminPricingController {
       .from(users)
       .leftJoin(sellerProfiles, eq(sellerProfiles.userId, users.id))
       .where(eq(users.id, order.sellerId));
-    return { ...order, seller: seller ?? null };
+    return { ...order, seller: seller ?? null, hasCode: !!order.deliveryCode };
   }
 
   /** Both of the order's conversations, for support. */

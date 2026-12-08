@@ -11,7 +11,9 @@ type Text = (lang: Lang) => { title: string; body: string };
 const t = (ar: string, en: string) => (lang: Lang) => (lang === 'ar' ? ar : en);
 
 /** What the seller hears about their order. */
-export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'no_driver';
+export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'no_driver' | 'cancelled_by_office' | 'code_reset' | 'pin_expired';
+/** What the office changed on a driver's order. */
+export type DriverNotice = 'return' | 'done' | 'code' | 'edited';
 
 const FAIL_TEXT: Record<FailReason, [string, string]> = {
   no_answer: ['الزبون لم يرد', 'The customer didn’t answer'],
@@ -71,12 +73,13 @@ export class PushService {
   }
 
   /** The seller cancelled an order the driver had accepted. */
-  orderCancelled(driverId: string, order: OrderRow) {
+  orderCancelled(driverId: string, order: OrderRow, by: 'seller' | 'office' = 'seller') {
     const code = orderCode(order.number);
+    const who = by === 'office' ? ['المكتب', 'The office'] : ['التاجر', 'The seller'];
     this.later(() =>
       this.toUser(
         driverId,
-        (lang) => ({ title: t('أُلغي الطلب', 'Order cancelled')(lang), body: t(`ألغى التاجر الطلب ${code}. لا تذهب للاستلام.`, `The seller cancelled ${code}. Don’t go to the pickup.`)(lang) }),
+        (lang) => ({ title: t('أُلغي الطلب', 'Order cancelled')(lang), body: t(`ألغى ${who[0]} الطلب ${code}. لا تذهب للاستلام.`, `${who[1]} cancelled ${code}. Don’t go to the pickup.`)(lang) }),
         { type: 'cancelled', orderId: order.id },
         ORDER_CHANNEL,
       ),
@@ -96,6 +99,19 @@ export class PushService {
     );
   }
 
+  /** The office changed this driver's order: open the app to see what to do now. */
+  driverNotice(driverId: string, order: OrderRow, notice: DriverNotice) {
+    const code = orderCode(order.number);
+    const texts: Record<DriverNotice, [string, string, string, string]> = {
+      return: ['أرجع الطرد للتاجر', 'Take the parcel back', `قرر المكتب إرجاع ${code} إلى التاجر.`, `The office decided ${code} goes back to the seller.`],
+      done: ['أنهى المكتب الطلب', 'The office closed the order', `أغلق المكتب ${code}. لا شيء آخر عليك فيه.`, `The office closed ${code}. Nothing more to do on it.`],
+      code: ['رمز استلام جديد', 'New delivery code', `للطلب ${code} رمز جديد؛ سيعطيه لك الزبون.`, `${code} has a new code; the recipient will give it to you.`],
+      edited: ['تغيّرت تفاصيل الطلب', 'Order details changed', `غيّر المكتب تفاصيل ${code}. راجعها في التطبيق.`, `The office changed ${code}. Check it in the app.`],
+    };
+    const [ta, te, ba, be] = texts[notice];
+    this.later(() => this.toUser(driverId, (lang) => ({ title: t(ta, te)(lang), body: t(ba, be)(lang) }), { type: 'job', orderId: order.id }, ORDER_CHANNEL));
+  }
+
   /** The office took an order off this driver before pickup. */
   unassignedByOffice(driverId: string, order: OrderRow) {
     const code = orderCode(order.number);
@@ -110,7 +126,7 @@ export class PushService {
   }
 
   /** News about an order, for its seller. */
-  seller(notice: SellerNotice, order: OrderRow, extra: { driverName?: string | null; reason?: FailReason } = {}) {
+  seller(notice: SellerNotice, order: OrderRow, extra: { driverName?: string | null; reason?: FailReason; note?: string } = {}) {
     const code = orderCode(order.number);
     const who = extra.driverName ?? null;
     const texts: Record<SellerNotice, Text> = {
@@ -134,6 +150,18 @@ export class PushService {
       released: (l) => ({
         title: t('نبحث عن سائق آخر', 'Finding another driver')(l),
         body: t(`السائق لم يستطع إكمال ${code}، ونبحث عن غيره الآن.`, `The driver couldn’t do ${code}; we’re finding another now.`)(l),
+      }),
+      cancelled_by_office: (l) => ({
+        title: t(`ألغى المكتب ${code}`, `The office cancelled ${code}`)(l),
+        body: extra.note ?? '',
+      }),
+      pin_expired: (l) => ({
+        title: t(`أُلغي ${code}`, `${code} cancelled`)(l),
+        body: t(`لم يرسل ${order.recipientName} موقعه، فألغينا الطلب دون رسوم. أنشئه من جديد متى أراد.`, `${order.recipientName} never sent their location, so we cancelled it free. Create it again when they're ready.`)(l),
+      }),
+      code_reset: (l) => ({
+        title: t(`رمز استلام جديد لـ ${code}`, `New delivery code for ${code}`)(l),
+        body: t('أرسل الرمز الجديد إلى الزبون من صفحة الطلب.', 'Send the new code to the customer from the order screen.')(l),
       }),
       no_driver: (l) => ({
         title: t('لم يقبل سائق طلبك بعد', 'No driver yet')(l),

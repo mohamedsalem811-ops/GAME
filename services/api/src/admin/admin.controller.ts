@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { phoneSchema, STAFF_ROLES } from '@wasly/shared';
 import { KV_STORE, KvStore } from '../common/kv-store';
@@ -39,6 +39,20 @@ export class AdminController {
     @Body(new ZodPipe(upsertStaffSchema)) body: z.output<typeof upsertStaffSchema>,
   ) {
     return toPublicUser(await this.users.upsertStaff(actor.sub, body.phone, body.role, body.name));
+  }
+
+  @Post('staff/:id/suspend')
+  @HttpCode(200)
+  @Roles('super_admin')
+  async suspendStaff(@CurrentUser() actor: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return toPublicUser(await this.users.setStaffStatus(actor.sub, id, true));
+  }
+
+  @Post('staff/:id/activate')
+  @HttpCode(200)
+  @Roles('super_admin')
+  async activateStaff(@CurrentUser() actor: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return toPublicUser(await this.users.setStaffStatus(actor.sub, id, false));
   }
 
   /** Whether login codes go out by SMS. Only the super admin sees or changes it. */

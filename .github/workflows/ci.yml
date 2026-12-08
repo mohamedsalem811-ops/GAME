@@ -39,7 +39,7 @@ jobs:
         run: pnpm build
       - name: Typecheck
         run: pnpm typecheck
-      - name: Lint mobile apps
+      - name: Lint
         run: pnpm lint
       - name: ffmpeg, for voice notes
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
@@ -55,3 +55,5 @@ jobs:
         run: docker build -f services/api/Dockerfile -t wasly-api .
       - name: Build admin image
         run: docker build -f apps/admin/Dockerfile -t wasly-admin .
+      - name: Build track image
+        run: docker build -f apps/track/Dockerfile -t wasly-track .

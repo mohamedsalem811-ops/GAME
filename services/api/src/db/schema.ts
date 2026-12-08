@@ -256,6 +256,9 @@ export const orders = pgTable(
     failedAt: timestamp('failed_at', { withTimezone: true }),
     failReason: text('fail_reason'),
     returnedAt: timestamp('returned_at', { withTimezone: true }),
+    /** The seller confirmed the returned parcel reached them (or said it didn't). */
+    returnConfirmedAt: timestamp('return_confirmed_at', { withTimezone: true }),
+    returnDisputedAt: timestamp('return_disputed_at', { withTimezone: true }),
     /** The recipient's 4-digit code, for high-value orders. */
     deliveryCode: text('delivery_code'),
     /** Cash the driver confirmed collecting at the door. */

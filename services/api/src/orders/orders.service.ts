@@ -75,6 +75,9 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     failedAt: o.failedAt,
     failReason: o.failReason,
     returnedAt: o.returnedAt,
+    /** The seller confirmed the returned parcel reached them, or said it didn't. */
+    returnConfirmedAt: o.returnConfirmedAt,
+    returnDisputedAt: o.returnDisputedAt,
     /** The recipient gives this to the driver; the seller passes it on. Hidden once delivered. */
     deliveryCode: ['delivered', 'returned', 'cancelled'].includes(o.status) ? null : o.deliveryCode,
     cashCollected: o.cashCollected,
@@ -382,7 +385,9 @@ export class OrdersService {
    */
   async setRecipientLocation(token: string, point: LatLng & { details?: string }) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
-    if (!row || !['awaiting_location', 'pending', 'assigned'].includes(row.status)) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    // Once a driver has accepted, the price and the drop-off are fixed: only the office can move the pin.
+    if (!['awaiting_location', 'pending'].includes(row.status)) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
     const ctx = await this.pricing.context();
     const zone = this.pricing.zoneAt(ctx, point);
     if (!zone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
@@ -402,8 +407,9 @@ export class OrdersService {
         status: row.status === 'awaiting_location' ? 'pending' : row.status,
         updatedAt: new Date(),
       })
-      .where(eq(orders.id, row.id))
+      .where(and(eq(orders.id, row.id), eq(orders.status, row.status)))
       .returning();
+    if (!updated) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
     await recordEvent(this.db, row.id, 'located', null, { moved: !!row.locationSharedAt });
     return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }

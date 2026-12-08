@@ -199,7 +199,7 @@ export function MoneyBoard({ lang }: { lang: Language }) {
                   <td dir="ltr" className="num">{formatLyd(s.cash)}</td>
                   <td dir="ltr" className="num">{formatLyd(s.bank)}</td>
                   <td className="actions">
-                    {s.payable.cash > 0 && (
+                    {s.payable.cash > 0 && s.due && (
                       <InlineAction
                         lang={lang}
                         label={L(`ادفع ${formatLyd(s.payable.cash)} نقدًا`, `Pay ${formatLyd(s.payable.cash)} cash`)}
@@ -211,11 +211,11 @@ export function MoneyBoard({ lang }: { lang: Language }) {
                         run={(v) => {
                           const amount = toDirhams(v.amount);
                           if (!amount || amount <= 0) return Promise.resolve('bad_amount');
-                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'cash', amount, ref: v.ref || undefined }, L('سُجّلت الدفعة', 'Payout recorded'));
+                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'cash', amount, ref: v.ref || undefined, requestId: v.requestId }, L('سُجّلت الدفعة', 'Payout recorded'));
                         }}
                       />
                     )}
-                    {s.payable.bank > 0 && (
+                    {s.payable.bank > 0 && s.due && (
                       <InlineAction
                         lang={lang}
                         tone={s.hasAccount ? undefined : 'ghost'}
@@ -229,7 +229,7 @@ export function MoneyBoard({ lang }: { lang: Language }) {
                         run={(v) => {
                           const amount = toDirhams(v.amount);
                           if (!amount || amount <= 0) return Promise.resolve('bad_amount');
-                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'bank', amount, ref: v.ref || undefined }, L('سُجّل التحويل', 'Transfer recorded'));
+                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'bank', amount, ref: v.ref || undefined, requestId: v.requestId }, L('سُجّل التحويل', 'Transfer recorded'));
                         }}
                       />
                     )}

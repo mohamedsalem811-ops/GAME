@@ -1,3 +1,5 @@
+import { OfficeOrdersController } from './orders/office.controller';
+import { OfficeOrdersService } from './orders/office.service';
 import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
 import { AdminSupportController, PublicSupportController, SupportController } from './support/support.controller';
@@ -100,8 +102,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
     };
   }
 
@@ -111,8 +113,13 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     if (phone) {
       const existing = await this.users.findByPhone(phone);
       if (existing?.role !== 'super_admin') {
-        await this.users.upsertStaff(null, phone, 'super_admin');
-        this.logger.log(`Super admin ready: ${phone}`);
+        try {
+          await this.users.upsertStaff(null, phone, 'super_admin');
+          this.logger.log(`Super admin ready: ${phone}`);
+        } catch (e) {
+          // The number already belongs to a seller or driver: never take their account over.
+          this.logger.error(`SUPER_ADMIN_PHONE could not be made super admin: ${(e as Error).message}`);
+        }
       }
     }
   }

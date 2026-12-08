@@ -306,6 +306,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       where f.order_id = o.id and f.status = 'open' and (o.status <> 'pending' or o.driver_id is not null)`);
 
     const settings = await this.settings();
+    await this.expirePinWaits(settings, now);
     const waiting = await this.db
       .select()
       .from(orders)
@@ -329,6 +330,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const elapsed = Math.max(0, now.getTime() - started.getTime());
     const steps = Math.floor(elapsed / (s.offerSeconds * 1000));
     const radiusM = Math.min(s.startRadiusKm + s.radiusStepKm * steps, s.maxRadiusKm) * 1000;
+    // Motorbike orders reach car drivers too, once motorbikes alone have had their minutes.
+    const carsToo = order.vehicle === 'motorbike' && s.carsTakeMotorbikeOrders && elapsed >= s.bikeOnlyMinutes * 60_000;
 
     // Drivers holding too much cash, or holding it too long, get no offers until they settle.
     const money = await readFinanceSettings(this.db);
@@ -344,7 +347,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         from users u
         join driver_profiles dp on dp.user_id = u.id
         where u.role = 'driver' and u.status = 'active' and dp.online
-          and dp.vehicle_type = ${order.vehicle}
+          and (dp.vehicle_type = ${order.vehicle} or (${carsToo} and dp.vehicle_type = 'car'))
           and dp.cash_owed <= ${money.driverCashLimit}
           and not (dp.cash_owed > 0 and dp.cash_owed_since < ${lateSince})
           and dp.last_location_at > ${new Date(now.getTime() - LOCATION_FRESH_SECONDS * 1000)}
@@ -374,11 +377,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (notices.length) this.push.offers(notices);
 
     const alert = !order.noDriverAt && elapsed >= s.alertAfterMinutes * 60_000;
-    if (sent || !order.dispatchStartedAt || alert) {
+    // Everyone in reach has had it: after a pause the search starts again from the first radius,
+    // so drivers who missed it, passed, or came online since get it again (never one who gave it back).
+    const stepsToMax = s.radiusStepKm > 0 ? Math.ceil(Math.max(0, s.maxRadiusKm - s.startRadiusKm) / s.radiusStepKm) : 0;
+    const restart = !sent && elapsed >= (stepsToMax + 1) * s.offerSeconds * 1000 + s.reofferMinutes * 60_000;
+    if (sent || !order.dispatchStartedAt || alert || restart) {
       await this.db
         .update(orders)
         .set({
-          dispatchStartedAt: started,
+          dispatchStartedAt: restart ? now : started,
           dispatchRound: order.dispatchRound + (sent ? 1 : 0),
           ...(alert ? { noDriverAt: now } : {}),
         })
@@ -386,6 +393,20 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (alert) this.push.seller('no_driver', order);
     }
     return sent;
+  }
+
+  /** Orders whose recipient never sent their pin are cancelled, free, and the seller is told. */
+  private async expirePinWaits(s: DispatchSettings, now: Date) {
+    const before = new Date(now.getTime() - s.pinExpireHours * 3600_000);
+    const expired = await this.db
+      .update(orders)
+      .set({ status: 'cancelled', cancelledAt: now, cancelReason: 'pin_expired', cancellationFee: 0, updatedAt: now })
+      .where(and(eq(orders.status, 'awaiting_location'), lt(orders.createdAt, before)))
+      .returning();
+    for (const o of expired) {
+      await recordEvent(this.db, o.id, 'cancelled', null, { by: 'system', reason: 'pin_expired', fee: 0 }, now);
+      this.push.seller('pin_expired', o);
+    }
   }
 
   /* ---- Helpers ---- */

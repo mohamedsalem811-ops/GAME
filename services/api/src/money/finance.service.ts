@@ -20,6 +20,7 @@ import {
   TransferInfo,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
+import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, ledgerEntries, LedgerRow, OrderRow, orders, sellerProfiles, users } from '../db/schema';
 import { PricingService } from '../pricing/pricing.service';
@@ -49,7 +50,14 @@ export class FinanceService {
     @Inject(DB) private readonly db: Db,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly pricing: PricingService,
+    @Inject(KV_STORE) private readonly kv: KvStore,
   ) {}
+
+  /** The first time a request id is seen; a repeat (a double click, a retry) is refused. */
+  private async firstTime(kind: string, requestId?: string) {
+    if (!requestId) return;
+    if ((await this.kv.incr(`once:${kind}:${requestId}`, 24 * 3600)) > 1) throw new ApiError('already_done', HttpStatus.CONFLICT);
+  }
 
   /* ---- Settings ---- */
 
@@ -135,9 +143,10 @@ export class FinanceService {
    * The cash desk. A positive amount is cash the driver hands in; a negative one,
    * cash the office pays the driver. The driver gets a receipt by SMS.
    */
-  async settle(actorId: string, driverId: string, amount: number, note?: string) {
+  async settle(actorId: string, driverId: string, amount: number, note?: string, requestId?: string) {
     const driver = await this.db.query.users.findFirst({ where: and(eq(users.id, driverId), eq(users.role, 'driver')) });
     if (!driver) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    await this.firstTime('settle', requestId);
     const { receipt, owed } = await this.db.transaction(async (tx) => {
       const [p] = await tx.select({ owed: driverProfiles.cashOwed }).from(driverProfiles).where(eq(driverProfiles.userId, driverId)).for('update');
       const before = p?.owed ?? 0;
@@ -160,8 +169,8 @@ export class FinanceService {
 
   /* ---- Sellers ---- */
 
-  async sellerBalances(sellerId: string) {
-    const rows = await this.db
+  async sellerBalances(sellerId: string, tx: Tx | Db = this.db) {
+    const rows = await tx
       .select({ account: ledgerEntries.account, n: sql<string>`coalesce(sum(${ledgerEntries.amount}), 0)` })
       .from(ledgerEntries)
       .where(and(eq(ledgerEntries.partyId, sellerId), inArray(ledgerEntries.account, ['seller_cash', 'seller_bank'])))
@@ -206,31 +215,38 @@ export class FinanceService {
   }
 
   /** Marks a payout as made: cash from the office, or a transfer from the bank. */
-  async payout(actorId: string, input: z.output<typeof payoutSchema>) {
+  async payout(actorId: string, input: z.output<typeof payoutSchema>, role?: string) {
     const seller = await this.db.query.users.findFirst({ where: and(eq(users.id, input.sellerId), eq(users.role, 'seller')) });
     if (!seller) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    const can = FinanceService.payable(await this.sellerBalances(input.sellerId));
-    if (input.amount > can[input.channel]) throw new ApiError('amount_too_high', HttpStatus.UNPROCESSABLE_ENTITY);
+    if (input.belowMinimum && role !== 'super_admin') throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
     if (input.channel === 'bank') {
       const p = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, input.sellerId) });
       if (!p?.payoutAccountNumber) throw new ApiError('no_payout_account', HttpStatus.UNPROCESSABLE_ENTITY);
     }
-    // Each side should read right afterwards: a debt on the other side is cleared into this payout,
-    // and paying more than this side holds takes the rest from the other side.
-    const balances = await this.sellerBalances(input.sellerId);
-    const own: LedgerAccount = input.channel === 'bank' ? 'seller_bank' : 'seller_cash';
-    const other: LedgerAccount = input.channel === 'bank' ? 'seller_cash' : 'seller_bank';
-    const ownBefore = input.channel === 'bank' ? balances.bank : balances.cash;
-    const otherBefore = input.channel === 'bank' ? balances.cash : balances.bank;
-    const otherAfter = otherBefore < 0 ? 0 : otherBefore - Math.max(0, input.amount - ownBefore);
-    const ownAfter = ownBefore + otherBefore - input.amount - otherAfter;
-    // A balance counts down in the ledger, so an entry is what was owed before less what is owed after.
-    const lines: Line[] = [
-      { account: input.channel === 'bank' ? 'bank' : 'cash_desk', amount: -input.amount },
-      { account: own, partyId: input.sellerId, amount: ownBefore - ownAfter },
-      { account: other, partyId: input.sellerId, amount: otherBefore - otherAfter },
-    ];
+    const s = await this.settings();
+    await this.firstTime('payout', input.requestId);
     await this.db.transaction(async (tx) => {
+      // One payout per seller at a time: the balances are read again behind the lock, so two
+      // staff paying the same seller at once can never pay more than is owed.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + input.sellerId}))`);
+      const balances = await this.sellerBalances(input.sellerId, tx);
+      const can = FinanceService.payable(balances);
+      if (input.amount > can[input.channel]) throw new ApiError('amount_too_high', HttpStatus.UNPROCESSABLE_ENTITY);
+      if (can.cash + can.bank < s.payoutMinimum && !input.belowMinimum) throw new ApiError('below_payout_minimum', HttpStatus.UNPROCESSABLE_ENTITY);
+      // Each side should read right afterwards: a debt on the other side is cleared into this payout,
+      // and paying more than this side holds takes the rest from the other side.
+      const own: LedgerAccount = input.channel === 'bank' ? 'seller_bank' : 'seller_cash';
+      const other: LedgerAccount = input.channel === 'bank' ? 'seller_cash' : 'seller_bank';
+      const ownBefore = input.channel === 'bank' ? balances.bank : balances.cash;
+      const otherBefore = input.channel === 'bank' ? balances.cash : balances.bank;
+      const otherAfter = otherBefore < 0 ? 0 : otherBefore - Math.max(0, input.amount - ownBefore);
+      const ownAfter = ownBefore + otherBefore - input.amount - otherAfter;
+      // A balance counts down in the ledger, so an entry is what was owed before less what is owed after.
+      const lines: Line[] = [
+        { account: input.channel === 'bank' ? 'bank' : 'cash_desk', amount: -input.amount },
+        { account: own, partyId: input.sellerId, amount: ownBefore - ownAfter },
+        { account: other, partyId: input.sellerId, amount: otherBefore - otherAfter },
+      ];
       await post(tx, { kind: 'payout', actorId, ref: input.ref ?? null }, lines);
       await tx.insert(auditLog).values({ actorId, action: 'money.payout', targetId: input.sellerId, data: input });
     });

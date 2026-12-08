@@ -14,6 +14,8 @@ export interface AdminOrder {
   parcel: { size: string; pieces: number; weightKg: number; description: string | null };
   photos: { id: string; kind: string; url: string; width: number; height: number }[];
   vehicle: string;
+  /** Whether the order needs the recipient's 4-digit code. */
+  hasCode?: boolean;
   notes: string | null;
   paymentMethod: string;
   feePayer: string;
@@ -68,8 +70,10 @@ const RELEASE_REASON_LABEL = (L: L, r: string) =>
 
 /** One line of an order's timeline, for staff. */
 export function EVENT_LABEL(L: L, e: OrderEventView): string {
-  const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number; by?: string; driverName?: string | null };
+  const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number; by?: string; driverName?: string | null; fields?: string[] };
   const who = e.by ?? '';
+  const office = d.by === 'office' ? L(` · المكتب: ${who}`, ` · office: ${who}`) : '';
+  const why = d.note ? ` — ${d.note}` : '';
   switch (e.type) {
     case 'created': return L(`أنشأه التاجر ${who}`, `Created by the seller ${who}`);
     case 'located': return L('حدد المستلم موقعه', 'The recipient dropped a pin');
@@ -83,10 +87,16 @@ export function EVENT_LABEL(L: L, e: OrderEventView): string {
     case 'picked_up': return L('استلم السائق الطرد', 'Picked up');
     case 'arrived_drop': return L('وصل السائق للمستلم', 'Driver at drop-off');
     case 'call': return d.to === 'seller' ? L('اتصل السائق بالتاجر', 'Driver called the seller') : L('اتصل السائق بالمستلم', 'Driver called the recipient');
-    case 'delivered': return L('سُلّم', 'Delivered');
-    case 'failed': return L(`تعذّر التسليم: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`, `Not delivered: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`) + (d.note ? ` — ${d.note}` : '');
-    case 'returned': return L('أُرجع للتاجر', 'Returned to the seller');
-    case 'cancelled': return L('أُلغي', 'Cancelled');
+    case 'delivered': return L('سُلّم', 'Delivered') + office + (d.by === 'office' ? why : '');
+    case 'failed': return L(`تعذّر التسليم: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`, `Not delivered: ${FAIL_REASON_LABEL(L, d.reason ?? '')}`) + why + office;
+    case 'returned': return L('أُرجع للتاجر', 'Returned to the seller') + office + (d.by === 'office' ? why : '');
+    case 'cancelled':
+      if (d.reason === 'pin_expired') return L('أُلغي تلقائيًا: لم يرسل المستلم موقعه', 'Cancelled automatically: the recipient never sent a pin');
+      return L('أُلغي', 'Cancelled') + office + (d.by === 'office' && d.reason ? ` — ${d.reason}` : '') + (d.fee ? L(` · رسوم ${d.fee / 1000} د.ل`, ` · fee LYD ${d.fee / 1000}`) : '');
+    case 'edited': return L(`عدّل المكتب التفاصيل (${who})`, `Details changed by the office (${who})`) + (d.reason ? ` — ${d.reason}` : '');
+    case 'code_reset': return L(`رمز استلام جديد (${who})`, `New delivery code (${who})`);
+    case 'return_confirmed': return L('أكّد التاجر وصول الطرد الراجع', 'The seller confirmed the parcel came back');
+    case 'return_disputed': return L('قال التاجر إن الطرد لم يرجع', 'The seller says the parcel did not come back');
   }
 }
 

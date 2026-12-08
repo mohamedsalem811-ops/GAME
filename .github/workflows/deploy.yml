@@ -1,7 +1,10 @@
 name: Deploy test server
 
+# Deploys only code that passed CI: it runs when the CI workflow finishes green for a push.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [claude/epic-newton-vtq3o1, main]
   workflow_dispatch:
 
@@ -11,6 +14,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -27,6 +31,9 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.ready.outputs.go == 'true'
+        with:
+          # The exact commit CI tested, not whatever the branch points to now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Build images
         if: steps.ready.outputs.go == 'true'
         run: |

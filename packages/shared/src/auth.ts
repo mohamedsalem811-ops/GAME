@@ -88,5 +88,13 @@ export const API_ERRORS = [
   'amount_too_high',
   'no_payout_account',
   'transfer_not_confirmed',
+  'already_done',
+  'below_payout_minimum',
+  'pin_locked',
+  'driver_carrying',
+  'staff_is_customer',
+  'staff_self',
+  'last_super_admin',
+  'forbidden',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

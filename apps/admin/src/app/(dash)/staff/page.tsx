@@ -1,36 +1,60 @@
 import { formatLibyanPhone, MessageKey, PublicUser } from '@wasly/shared';
 import { AddStaffForm } from '@/components/add-staff-form';
+import { StaffStatusButton } from '@/components/staff-status';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
+import { makeL } from '@/lib/text';
+import '../studio.css';
 
 export default async function StaffPage() {
   const { lang, t } = await getT();
+  const L = makeL(lang);
   const me = (await currentUser())!;
   const res = await backendFetch('/admin/staff');
   const staff: PublicUser[] = res.ok ? await res.json() : [];
+  const isSuper = me.role === 'super_admin';
 
   return (
-    <div style={{ display: 'grid', gap: 20 }}>
-      <section className="card">
-        <h1>{t('staff.title')}</h1>
+    <div className="studio">
+      <header className="studio-head">
+        <div>
+          <h1>{t('staff.title')}</h1>
+          <p className="muted">
+            {isSuper
+              ? L('أضف موظفًا أو غيّر دوره برقم هاتفه. الإيقاف يخرجه من كل الأجهزة فورًا.', 'Add someone or change their role by phone number. Stopping an account signs it out everywhere at once.')
+              : t('staff.onlySuperAdmin')}
+          </p>
+        </div>
+      </header>
+      <section className="card" style={{ padding: 0, overflow: 'auto' }}>
         {res.ok ? (
           <table>
-            <thead><tr><th>{t('staff.name')}</th><th>{t('staff.phone')}</th><th>{t('staff.role')}</th></tr></thead>
+            <thead>
+              <tr>
+                <th>{t('staff.name')}</th>
+                <th>{t('staff.phone')}</th>
+                <th>{t('staff.role')}</th>
+                <th>{L('الحالة', 'Status')}</th>
+                {isSuper && <th />}
+              </tr>
+            </thead>
             <tbody>
               {staff.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.name ?? '—'}</td>
-                  <td className="ltr">{formatLibyanPhone(u.phone)}</td>
+                <tr key={u.id} className={u.status === 'suspended' ? 'faded' : ''}>
+                  <td>{u.name ?? '—'}{u.id === me.id && <span className="hint"> · {L('أنت', 'you')}</span>}</td>
+                  <td><bdi dir="ltr">{formatLibyanPhone(u.phone)}</bdi></td>
                   <td>{t(`role.${u.role}` as MessageKey)}</td>
+                  <td>{u.status === 'suspended' ? <span className="status problem">{L('موقوف', 'Stopped')}</span> : <span className="status done">{L('يعمل', 'Active')}</span>}</td>
+                  {isSuper && <td className="actions">{u.id !== me.id && <StaffStatusButton lang={lang} id={u.id} suspended={u.status === 'suspended'} />}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <p className="muted">{t('error.not_allowed_in_app')}</p>
+          <p className="muted" style={{ padding: 20 }}>{t('error.not_allowed_in_app')}</p>
         )}
       </section>
-      {me.role === 'super_admin' ? <AddStaffForm lang={lang} /> : <p className="muted">{t('staff.onlySuperAdmin')}</p>}
+      {isSuper && <AddStaffForm lang={lang} />}
     </div>
   );
 }

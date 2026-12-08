@@ -24,10 +24,13 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
   if (!m) return <p className="muted">{L('جارٍ التحميل…', 'Loading…')}</p>;
 
   const total = m.cash + m.bank;
+  // Below the smallest payout only the super admin may pay, and says so on purpose.
+  const below = total < m.payoutMinimum;
+  const belowField = canAdjust && below ? [{ name: 'below', label: L('أقل من أصغر دفعة', 'Below the smallest payout'), initial: 'no', options: [['no', L('لا، انتظر يوم الدفع', 'No, wait')], ['yes', L('ادفع الآن على أي حال', 'Pay now anyway')]] as [string, string][] }] : [];
   const pay = (channel: 'cash' | 'bank') => async (v: Record<string, string>) => {
     const amount = toDirhams(v.amount);
     if (!amount || amount <= 0) return 'bad_amount';
-    const r = await api<SellerMoney>('/admin/money/payouts', { method: 'POST', body: JSON.stringify({ sellerId, channel, amount, ref: v.ref || undefined }) });
+    const r = await api<SellerMoney>('/admin/money/payouts', { method: 'POST', body: JSON.stringify({ sellerId, channel, amount, ref: v.ref || undefined, requestId: v.requestId, belowMinimum: v.below === 'yes' || undefined }) });
     if (!r.ok) return r.error;
     setM(r.data);
     return null;
@@ -69,6 +72,7 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
               fields={[
                 { name: 'amount', label: L('المبلغ (د.ل)', 'Amount (LYD)'), initial: formatLyd(Math.max(0, Math.min(m.cash, total))), ltr: true, required: true },
                 { name: 'ref', label: L('رقم الإيصال', 'Receipt no.'), ltr: true },
+                ...belowField,
               ]}
               run={pay('cash')}
             />
@@ -80,6 +84,7 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
               fields={[
                 { name: 'amount', label: L('المبلغ (د.ل)', 'Amount (LYD)'), initial: formatLyd(Math.max(0, Math.min(m.bank, total))), ltr: true, required: true },
                 { name: 'ref', label: L('مرجع التحويل', 'Transfer reference'), ltr: true },
+                ...belowField,
               ]}
               run={pay('bank')}
             />

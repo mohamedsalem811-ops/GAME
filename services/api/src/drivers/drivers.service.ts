@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   ContractSettings,
@@ -15,11 +15,12 @@ import {
   missingForActivation,
   OfficeSettings,
   officeSettingsSchema,
+  orderCode,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverContracts, driverProfiles, orderOffers, orders, photos, users } from '../db/schema';
-import { releaseCounts } from '../orders/events';
+import { recordEvent, releaseCounts } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 
 export const OFFICE_KEY = 'office';
@@ -274,7 +275,19 @@ export class DriversService {
 
   async suspend(actorId: string, id: string, reason: string) {
     await this.row(id);
+    // A driver carrying a parcel can't be suspended until the office finishes or returns that order;
+    // an order not picked up yet goes back to finding a driver.
+    const [job] = await this.db.select().from(orders).where(and(eq(orders.driverId, id), inArray(orders.status, ['assigned', 'picked_up', 'failed'])));
+    if (job && job.status !== 'assigned') throw new ApiError('driver_carrying', HttpStatus.CONFLICT, { orderId: job.id, code: orderCode(job.number) });
+    const now = new Date();
     await this.db.transaction(async (tx) => {
+      if (job) {
+        await tx
+          .update(orders)
+          .set({ status: 'pending', driverId: null, assignedAt: null, arrivedPickupAt: null, dispatchStartedAt: now, noDriverAt: null, updatedAt: now })
+          .where(and(eq(orders.id, job.id), eq(orders.status, 'assigned')));
+        await recordEvent(tx, job.id, 'released', actorId, { by: 'office', driverId: id, reason: 'suspended' }, now);
+      }
       await tx.update(users).set({ status: 'suspended', updatedAt: new Date() }).where(eq(users.id, id));
       // Offline at once: no more offers, and open ones go to other drivers.
       await tx.update(driverProfiles).set({ suspendedReason: reason, online: false, onlineSince: null, updatedAt: new Date() }).where(eq(driverProfiles.userId, id));
