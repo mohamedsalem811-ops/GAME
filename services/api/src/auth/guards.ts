@@ -4,11 +4,15 @@ import {
   ExecutionContext,
   HttpStatus,
   Injectable,
+  Inject,
   SetMetadata,
 } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
+import { DB, Db } from '../db/database';
+import { users } from '../db/schema';
 import { AccessPayload, TokensService } from './tokens.service';
 
 const ROLES_KEY = 'roles';
@@ -24,6 +28,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly tokens: TokensService,
     private readonly reflector: Reflector,
+    @Inject(DB) private readonly db: Db,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -31,7 +36,13 @@ export class AuthGuard implements CanActivate {
     const header: string | undefined = req.headers.authorization;
     const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
     if (!token) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
-    req.auth = await this.tokens.verifyAccess(token);
+    const claims = await this.tokens.verifyAccess(token);
+    // The token says who; the account says what they may do now, so a role change or suspension applies at once.
+    const [user] = await this.db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, claims.sub));
+    if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    // Suspended drivers keep their app, to see why and reach the office; every work action checks they are active.
+    if (user.status === 'suspended' && user.role !== 'driver') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
+    req.auth = { sub: claims.sub, role: user.role } satisfies AccessPayload;
 
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (roles && !roles.includes(req.auth.role)) throw new ApiError('not_allowed_in_app', HttpStatus.FORBIDDEN);

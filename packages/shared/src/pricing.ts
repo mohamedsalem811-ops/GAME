@@ -67,7 +67,7 @@ export const DEFAULT_PRICING_SETTINGS: PricingSettings = {
   waitingFeePerBlock: lyd(2),
   waitingBlockMinutes: 10,
   driverSharePercent: 80,
-  maxCodPerOrder: lyd(2000),
+  maxCodPerOrder: lyd(1500),
   maxPiecesPerOrder: 20,
 };
 

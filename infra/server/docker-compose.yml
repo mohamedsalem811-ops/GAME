@@ -1,10 +1,17 @@
 # Wasly test server. Lives in /opt/wasly next to .env (created by bootstrap.sh).
 # Deployed by GitHub Actions (.github/workflows/deploy.yml); images are loaded, not pulled.
 name: wasly
+
+# Container logs rotate: at most 5 files of 10 MB per service.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
 services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *logging
     ports: ['80:80', '443:443']
     environment:
       API_DOMAIN: ${API_DOMAIN}
@@ -18,13 +25,13 @@ services:
   api:
     image: wasly-api:latest
     restart: unless-stopped
+    logging: *logging
     environment:
       NODE_ENV: production
       PORT: 4000
       DATABASE_URL: postgres://wasly:${POSTGRES_PASSWORD}@postgres:5432/wasly
       REDIS_URL: redis://redis:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
       SMS_PROVIDER: ${SMS_PROVIDER:-resala}
       RESALA_API_KEY: ${RESALA_API_KEY:-}
       RESALA_SENDER: ${RESALA_SENDER:-}
@@ -43,6 +50,7 @@ services:
   admin:
     image: wasly-admin:latest
     restart: unless-stopped
+    logging: *logging
     environment:
       API_URL: http://api:4000
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
@@ -52,6 +60,7 @@ services:
   track:
     image: wasly-track:latest
     restart: unless-stopped
+    logging: *logging
     environment:
       API_URL: http://api:4000
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN:-track-test.wasl.com.ly}
@@ -60,6 +69,7 @@ services:
   postgres:
     image: postgis/postgis:16-3.5
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: wasly
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -74,6 +84,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
     command: ['redis-server', '--appendonly', 'yes']
     volumes:
       - redisdata:/data

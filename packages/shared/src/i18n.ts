@@ -101,6 +101,9 @@ const ar = {
   'error.staff_self': 'لا يمكنك تغيير دورك أو إيقاف حسابك بنفسك.',
   'error.last_super_admin': 'يجب أن يبقى مدير عام واحد نشط على الأقل.',
   'error.forbidden': 'ليست لديك صلاحية لهذا.',
+  'error.claim_too_high': 'المبلغ أكبر مما طلبه التاجر.',
+  'error.order_not_returned': 'هذا الطلب لم يُرجَع.',
+  'error.too_far_from_stop': 'أنت بعيد عن مكان التوقف. اقترب ثم حاول مجددًا.',
   'error.network': 'تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول مجددًا.',
   'error.unknown': 'حدث خطأ غير متوقع.',
 } as const;
@@ -202,6 +205,9 @@ const en: Record<MessageKey, string> = {
   'error.staff_self': 'You can’t change your own role or stop your own account.',
   'error.last_super_admin': 'There must always be at least one active super admin.',
   'error.forbidden': 'You don’t have permission for this.',
+  'error.claim_too_high': 'That is more than the seller asked for.',
+  'error.order_not_returned': 'This order was not returned.',
+  'error.too_far_from_stop': 'You are too far from the stop. Get closer and try again.',
   'error.network': 'Could not reach the server. Check your connection and try again.',
   'error.unknown': 'Something went wrong.',
 };

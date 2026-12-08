@@ -5,6 +5,7 @@ import {
   claimDecisionSchema,
   openTicketSchema,
   recipientTicketSchema,
+  returnCheckSchema,
   sendMessageSchema,
   staffMessageSchema,
   staffTicketSchema,
@@ -36,6 +37,14 @@ export class SupportController {
   @Post('tickets')
   open(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(openTicketSchema)) body: z.output<typeof openTicketSchema>) {
     return this.support.open(customer(me), body);
+  }
+
+  /** The seller got a returned parcel back: fine, or something is wrong (which opens a ticket). */
+  @Post('returns/:orderId')
+  @HttpCode(200)
+  @Roles('seller')
+  returnCheck(@CurrentUser() me: AccessPayload, @Param('orderId', ParseUUIDPipe) orderId: string, @Body(new ZodPipe(returnCheckSchema)) body: z.output<typeof returnCheckSchema>) {
+    return this.support.returnCheck(me.sub, orderId, body);
   }
 
   @Get('tickets/:id/messages')

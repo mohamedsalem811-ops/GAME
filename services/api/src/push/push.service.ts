@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { FailReason, OFFER_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
 import { DB, Db } from '../db/database';
@@ -110,6 +110,28 @@ export class PushService {
     };
     const [ta, te, ba, be] = texts[notice];
     this.later(() => this.toUser(driverId, (lang) => ({ title: t(ta, te)(lang), body: t(ba, be)(lang) }), { type: 'job', orderId: order.id }, ORDER_CHANNEL));
+  }
+
+  /** A seller's claim on one of this driver's orders was approved and charged to them. */
+  claimCharged(driverId: string, order: OrderRow, amount: number, note: string) {
+    const code = orderCode(order.number);
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({
+          title: t('خصم تعويض', 'Claim charged to you')(lang),
+          body: t(`خُصم ${toLyd(amount)} د.ل من حسابك عن الطلب ${code}: ${note}`, `${toLyd(amount)} LYD was charged to you for ${code}: ${note}`)(lang),
+        }),
+        { type: 'money' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** The language of the phone this person used last; Arabic if none. */
+  async langOf(userId: string): Promise<'ar' | 'en'> {
+    const [row] = await this.db.select({ lang: pushTokens.lang }).from(pushTokens).where(eq(pushTokens.userId, userId)).orderBy(desc(pushTokens.seenAt)).limit(1);
+    return row?.lang === 'en' ? 'en' : 'ar';
   }
 
   /** The office took an order off this driver before pickup. */

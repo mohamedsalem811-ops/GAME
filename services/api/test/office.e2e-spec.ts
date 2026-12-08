@@ -121,6 +121,8 @@ describeDb('office tools and the audit fixes (e2e)', () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    // These tests move drivers without reporting where they are; the stop-distance check has its own test.
+    await pool.query(`insert into app_settings (key, value) values ('dispatch', '{"stopMaxMeters":0}')`);
     dispatch = app.get(DispatchService);
     jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#808080' } }).jpeg().toBuffer();
     admin = await login('0910000000', 'admin');
@@ -209,7 +211,7 @@ describeDb('office tools and the audit fixes (e2e)', () => {
   });
 
   it('offers again after everyone passed, lets cars take motorbike orders, and expires pin waits', async () => {
-    await http().put('/api/admin/settings/dispatch').set('Authorization', admin.auth).send({ ...DEFAULT_DISPATCH_SETTINGS, bikeOnlyMinutes: 1, reofferMinutes: 1 }).expect(200);
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin.auth).send({ ...DEFAULT_DISPATCH_SETTINGS, stopMaxMeters: 0, bikeOnlyMinutes: 1, reofferMinutes: 1 }).expect(200);
     await driver('C', '0930000102', 'car', north(site('Dahra'), 500));
     const o = await newOrder();
     await dispatch.tick();
@@ -275,6 +277,8 @@ describeDb('office tools and the audit fixes (e2e)', () => {
     await http().post(`/api/admin/staff/${admin.id}/suspend`).set('Authorization', admin.auth).expect(409);
     await http().post(`/api/admin/staff/${disp.id}/suspend`).set('Authorization', dispatcher).expect(403);
     await http().post(`/api/admin/staff/${disp.id}/suspend`).set('Authorization', admin.auth).expect(200);
+    // Stopped at once, even with a sign-in that has not expired yet.
+    expect((await http().get('/api/me').set('Authorization', dispatcher).expect(403)).body.error).toBe('account_suspended');
     // Signed out: the refresh token no longer works and a new login is refused.
     const e164 = '+218910000001';
     await kv.del(`otp:cooldown:${e164}`);
@@ -282,5 +286,80 @@ describeDb('office tools and the audit fixes (e2e)', () => {
     const code = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e)).find((e: { phone: string }) => e.phone === e164).message.match(/(\d{6})/)[1];
     expect((await http().post('/api/auth/otp/verify').send({ phone: '0910000001', app: 'admin', code }).expect(403)).body.error).toBe('account_suspended');
     await http().post(`/api/admin/staff/${disp.id}/activate`).set('Authorization', admin.auth).expect(200);
+    await http().get('/api/me').set('Authorization', dispatcher).expect(200);
+    // A new role applies at once too.
+    await add({ phone: '0910000001', role: 'support' }).expect(201);
+    await http().get('/api/admin/settings/dispatch').set('Authorization', admin.auth).expect(200);
+    await office('00000000-0000-4000-8000-000000000000', 'fail', { reason: 'Not a dispatcher now' }).expect(403);
+    await add({ phone: '0910000001', role: 'dispatcher' }).expect(201);
+  });
+
+  it('caps a claim at what the seller asked, and tells the driver it was charged to them', async () => {
+    // Back to one driver on duty after the suspension and car tests above.
+    await pool.query(`update driver_profiles set online = false where user_id = $1`, [d.C.id]);
+    await http().put('/api/driver/online').set('Authorization', d.A.auth).send({ online: true }).expect(200);
+    await at_('A', north(site('Dahra'), 300));
+    const o = await pickedUp('A');
+    await office(o.id, 'deliver', { reason: 'Done at the door' }).expect(200);
+    const t = (
+      await http()
+        .post('/api/support/tickets')
+        .set('Authorization', seller.auth)
+        .send({ orderId: o.id, category: 'order', text: 'Item broken', claim: { reason: 'damaged', amount: lyd(20) } })
+        .expect(201)
+    ).body;
+    const decide = (amount: number) =>
+      http().post(`/api/admin/support/${t.id}/claim`).set('Authorization', admin.auth).send({ decision: 'approve', amount, payer: 'driver', note: 'Driver dropped it' });
+    expect((await decide(lyd(25)).expect(422)).body).toMatchObject({ error: 'claim_too_high', max: lyd(20) });
+    await decide(lyd(20)).expect(200);
+    expect((await books()).ok).toBe(true);
+  });
+
+  it('asks the seller to confirm a returned parcel; a problem goes to support', async () => {
+    const returned = async () => {
+      const o = await pickedUp('A');
+      await office(o.id, 'fail', { reason: 'Recipient travelled' }).expect(200);
+      await office(o.id, 'return', { reason: 'Back at the shop' }).expect(200);
+      return o;
+    };
+    const check = (id: string, body: object) => http().post(`/api/support/returns/${id}`).set('Authorization', seller.auth).send(body);
+    const o = await returned();
+    await check(o.id, { ok: false }).expect(400);
+    const r = (await check(o.id, { ok: false, text: 'The box was opened' }).expect(200)).body;
+    expect(r.ticket).toMatchObject({ order: { id: o.id } });
+    expect((await check(o.id, { ok: true }).expect(409)).body.error).toBe('already_done');
+    expect((await order(o.id)).returnDisputedAt).toBeTruthy();
+
+    const o2 = await returned();
+    expect((await check(o2.id, { ok: true }).expect(200)).body.ticket).toBeNull();
+    expect((await order(o2.id)).returnConfirmedAt).toBeTruthy();
+    const delivered = await pickedUp('A');
+    await office(delivered.id, 'deliver', { reason: 'Done' }).expect(200);
+    expect((await check(delivered.id, { ok: true }).expect(409)).body.error).toBe('order_not_returned');
+  });
+
+  it('refuses a step far from the stop, but not without a recent position', async () => {
+    const s = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin.auth).expect(200)).body;
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin.auth).send({ ...s, stopMaxMeters: 500 }).expect(200);
+    const o = await assigned('A');
+    await step('A', 'arrived').expect(200); // 300 m from the shop
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+    await at_('A', north(site('Ben Ashour'), 3000));
+    expect((await step('A', 'arrived').expect(409)).body).toMatchObject({ error: 'too_far_from_stop', max: 500 });
+    await at_('A', north(site('Ben Ashour'), 100));
+    await step('A', 'arrived').expect(200);
+    // An old position says nothing: the step goes ahead, marked for the office.
+    await pool.query(`update driver_profiles set last_location_at = now() - interval '1 hour' where user_id = $1`, [d.A.id]);
+    await office(o.id, 'reset-code', { reason: 'test' });
+    await step('A', 'failed', { reason: 'refused', photoIds: [await photo('A', 'attempt')] }).expect(200);
+    const { rows } = await pool.query(`select data from order_events where order_id = $1 and type = 'failed'`, [o.id]);
+    expect(rows[0].data).toMatchObject({ gps: 'unknown' });
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin.auth).send({ ...s, stopMaxMeters: 0 }).expect(200);
+    await at_('A', north(site('Dahra'), 300));
+  });
+
+  it('shows seller balances only to staff who handle money', async () => {
+    expect((await http().get(`/api/admin/sellers/${seller.id}`).set('Authorization', admin.auth).expect(200)).body.balance).toMatchObject({ cash: expect.any(Number) });
+    expect((await http().get(`/api/admin/sellers/${seller.id}`).set('Authorization', support).expect(200)).body.balance).toBeNull();
   });
 });

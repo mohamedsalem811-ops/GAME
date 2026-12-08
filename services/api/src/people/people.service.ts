@@ -75,7 +75,7 @@ export class PeopleService {
     }));
   }
 
-  async seller(id: string): Promise<SellerDetail> {
+  async seller(id: string, withMoney = true): Promise<SellerDetail> {
     const [row] = await this.db
       .select({ user: users, p: sellerProfiles })
       .from(users)
@@ -104,7 +104,7 @@ export class PeopleService {
       addresses: addr?.n ?? 0,
       all: await this.stats(eq(orders.sellerId, id)),
       last30: await this.stats(and(eq(orders.sellerId, id), sql`${orders.createdAt} >= ${new Date(Date.now() - 30 * DAY)}`)!),
-      balance: await this.finance.sellerBalances(id),
+      balance: withMoney ? await this.finance.sellerBalances(id) : null,
       recent: recent.map((o) => this.recentRow(o, o.quote?.delivery ?? 0)),
     };
   }

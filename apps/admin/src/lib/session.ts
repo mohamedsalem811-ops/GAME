@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type { AuthTokens, PublicUser } from '@wasly/shared';
 
 export const ACCESS_COOKIE = 'wasly_access';
@@ -6,6 +6,12 @@ export const REFRESH_COOKIE = 'wasly_refresh';
 
 export function apiUrl(path: string): string {
   return `${process.env.API_URL ?? 'http://localhost:4000'}/api${path}`;
+}
+
+/** The visitor's address, passed on so the API can apply its per-visitor limits. */
+export async function visitorHeaders(): Promise<Record<string, string>> {
+  const from = (await headers()).get('x-forwarded-for');
+  return from ? { 'x-forwarded-for': from } : {};
 }
 
 const secure = process.env.NODE_ENV === 'production';
@@ -25,10 +31,11 @@ export async function clearSession() {
 /** Calls the API as the logged-in staff member, refreshing the access token once if it expired. */
 export async function backendFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const jar = await cookies();
+  const visitor = await visitorHeaders();
   const call = (token?: string) =>
     fetch(apiUrl(path), {
       ...init,
-      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
+      headers: { 'content-type': 'application/json', ...visitor, ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers },
       cache: 'no-store',
     });
 
@@ -37,7 +44,7 @@ export async function backendFetch(path: string, init: RequestInit = {}): Promis
   if (res.status === 401 && refreshToken) {
     const refreshed = await fetch(apiUrl('/auth/refresh'), {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...visitor },
       body: JSON.stringify({ refreshToken }),
       cache: 'no-store',
     });

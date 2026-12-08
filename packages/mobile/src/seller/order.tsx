@@ -3,7 +3,7 @@ import { Linking, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { errorMessage, FREE_CANCEL_STATUSES, PAID_CANCEL_STATUSES, toLyd } from '@wasly/shared';
-import { Button, Card, Divider, Money, ParcelIcon, RoadLine, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
+import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, trackLink, useLoad, useSellerApi } from './data';
@@ -16,7 +16,7 @@ export function SellerOrderScreen({ id }: { id: string }) {
   const { colors } = useTheme();
   const sellerApi = useSellerApi();
   const order = useLoad(() => sellerApi.order(id), [id]);
-  // While the order is moving, check for news every few seconds (push notifications come later).
+  // While the order is moving, check for news every few seconds, in case a notification is missed.
   const live = order.data && ['pending', 'assigned', 'picked_up', 'failed'].includes(order.data.status);
   const reload = order.reload;
   useEffect(() => {
@@ -51,6 +51,8 @@ export function SellerOrderScreen({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [viewing, setViewing] = useState<PhotoView | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [problem, setProblem] = useState('');
 
   const o = order.data;
   if (!o) {
@@ -76,6 +78,20 @@ export function SellerOrderScreen({ id }: { id: string }) {
     try {
       order.setData(await sellerApi.cancel(id));
       setConfirmCancel(false);
+    } catch (e) {
+      setError((e as { code?: string }).code ?? 'network');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function returnCheck(ok: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await sellerApi.returnCheck(id, ok ? { ok } : { ok, text: problem.trim() });
+      if (r.ticket) router.push(`/support/${r.ticket.id}` as never);
+      else order.reload(true);
     } catch (e) {
       setError((e as { code?: string }).code ?? 'network');
     } finally {
@@ -286,6 +302,38 @@ export function SellerOrderScreen({ id }: { id: string }) {
           ))}
         </Card>
       ) : null}
+
+      {o.status === 'returned' && !o.returnConfirmedAt && !o.returnDisputedAt ? (
+        <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>
+          <Txt variant="bodyStrong">{L('هل وصلك الطرد كما أرسلته؟', 'Did the parcel come back as you sent it?')}</Txt>
+          <Txt variant="small" tone="muted">{L('أكّد حين تستلمه من السائق، أو أخبرنا إن كان فيه نقص أو تلف.', 'Confirm once the driver hands it to you, or tell us if something is missing or damaged.')}</Txt>
+          {reporting ? (
+            <>
+              <Field label={L('ما المشكلة؟', 'What is wrong?')} value={problem} onChangeText={setProblem} multiline maxLength={1000} />
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Button variant="danger" title={L('أرسل للدعم', 'Send to support')} onPress={() => returnCheck(false)} busy={busy} disabled={problem.trim().length < 3} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" title={L('رجوع', 'Back')} onPress={() => setReporting(false)} />
+                </View>
+              </Row>
+            </>
+          ) : (
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Button title={L('نعم، وصلني', 'Yes, I have it')} onPress={() => returnCheck(true)} busy={busy} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button variant="secondary" title={L('فيه مشكلة', 'Something is wrong')} onPress={() => setReporting(true)} />
+              </View>
+            </Row>
+          )}
+          {error ? <Txt tone="danger">{errorMessage(lang, error)}</Txt> : null}
+        </Card>
+      ) : null}
+      {o.returnConfirmedAt ? <Txt tone="muted">{L('أكّدت استلام الطرد المُرجَع.', 'You confirmed you got the parcel back.')}</Txt> : null}
+      {o.returnDisputedAt ? <Txt tone="muted">{L('أبلغت عن مشكلة في الطرد المُرجَع؛ الدعم يتابعها.', 'You reported a problem with the returned parcel; support is on it.')}</Txt> : null}
 
       {o.status === 'cancelled' && o.cancellationFee > 0 ? (
         <Txt tone="muted">{L(`رسوم الإلغاء: ${toLyd(o.cancellationFee)} د.ل`, `Cancellation fee: LYD ${toLyd(o.cancellationFee)}`)}</Txt>

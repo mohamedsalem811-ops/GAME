@@ -119,6 +119,8 @@ describeDb('money: a test day of cash and transfer orders balances (e2e)', () =>
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    // These tests move drivers without reporting where they are; the stop-distance check has its own test.
+    await pool.query(`insert into app_settings (key, value) values ('dispatch', '{"stopMaxMeters":0}')`);
     dispatch = app.get(DispatchService);
     finance = app.get(FinanceService);
     jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#808080' } }).jpeg().toBuffer();

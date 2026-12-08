@@ -20,6 +20,8 @@ import type {
   SellerProfileInput,
   SellerDeal,
   VehicleType,
+  ReturnCheckInput,
+  TicketSummary,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -95,6 +97,9 @@ export interface SellerOrder {
   failedAt: string | null;
   failReason: FailReason | null;
   returnedAt: string | null;
+  /** The seller said the returned parcel reached them fine, or reported a problem. */
+  returnConfirmedAt: string | null;
+  returnDisputedAt: string | null;
   /** The recipient's code for valuable orders; the seller passes it on. */
   deliveryCode: string | null;
   cashCollected: number | null;
@@ -164,6 +169,11 @@ export function useSellerApi() {
       request<ChatView>(`/seller/orders/${id}/chat/voice`, {
         method: "POST",
         body: await voiceForm(uri),
+      }),
+    returnCheck: (id: string, body: ReturnCheckInput) =>
+      request<{ ticket: TicketSummary | null }>(`/support/returns/${id}`, {
+        method: "POST",
+        body: JSON.stringify(body),
       }),
     cancel: (id: string, reason?: string) =>
       request<SellerOrder>(`/seller/orders/${id}/cancel`, {

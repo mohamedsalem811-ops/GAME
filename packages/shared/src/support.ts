@@ -39,6 +39,12 @@ export const openTicketSchema = z
   .refine((t) => !t.claim || t.orderId, { message: 'claim_needs_order', path: ['orderId'] });
 export type OpenTicketInput = z.input<typeof openTicketSchema>;
 
+/** The seller says whether a returned parcel reached them as it left; a problem opens a support ticket. */
+export const returnCheckSchema = z
+  .object({ ok: z.boolean(), text: z.string().trim().min(3).max(CHAT_TEXT_MAX).optional(), photoId: z.string().uuid().optional() })
+  .refine((r) => r.ok || r.text, { message: 'text_needed', path: ['text'] });
+export type ReturnCheckInput = z.input<typeof returnCheckSchema>;
+
 /** The recipient, from the tracking page: text only. */
 export const recipientTicketSchema = z.object({ text: z.string().trim().min(3).max(CHAT_TEXT_MAX) });
 

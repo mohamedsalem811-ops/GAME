@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { errorMessage, FinanceSettings, Language, WEEKDAYS } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
@@ -14,6 +15,7 @@ const NUMBERS: { key: NumKey; unit: [string, string]; ar: string; en: string; hi
 
 /** Cash limits, payout days and bank details; the super admin changes them, others read them. */
 export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolean }) {
+  const router = useRouter();
   const L = makeL(lang);
   const [s, setS] = useState<FinanceSettings | null>(null);
   const [nums, setNums] = useState<Record<NumKey, string> | null>(null);
@@ -32,6 +34,7 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
     if (!s || !nums) return;
     const body: FinanceSettings = { ...s, ...Object.fromEntries(NUMBERS.map((f) => [f.key, Math.round(Number(nums[f.key]) * (f.scale ?? 1))])) };
     const res = await api<FinanceSettings>('/admin/settings/finance', { method: 'PUT', body: JSON.stringify(body) });
+    if (res.ok) router.refresh();
     if (res.ok) setS(res.data);
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري فورًا.', 'Saved. It applies at once.') } : { ok: false, text: errorMessage(lang, res.error) });
   }

@@ -96,5 +96,8 @@ export const API_ERRORS = [
   'staff_self',
   'last_super_admin',
   'forbidden',
+  'claim_too_high',
+  'order_not_returned',
+  'too_far_from_stop',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

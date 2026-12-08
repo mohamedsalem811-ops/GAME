@@ -102,6 +102,8 @@ describeDb('live tracking: the recipient link, the seller view, the SMS and the 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    // These tests move drivers without reporting where they are; the stop-distance check has its own test.
+    await pool.query(`insert into app_settings (key, value) values ('dispatch', '{"stopMaxMeters":0}')`);
     dispatch = app.get(DispatchService);
     admin = (await login('0910000000', 'admin')).auth;
     await http().post('/api/admin/zones/load-draft').set('Authorization', admin).expect(201);

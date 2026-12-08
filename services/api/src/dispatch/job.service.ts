@@ -2,6 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  distanceMeters,
   deliveredSchema,
   DriverJobView,
   FAIL_REASONS_NEEDING_WAIT,
@@ -15,7 +16,7 @@ import {
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { auditLog, orders, OrderRow } from '../db/schema';
+import { auditLog, driverProfiles, orders, OrderRow } from '../db/schema';
 import { recordEvent } from '../orders/events';
 import { codeTriesKey } from '../orders/office.service';
 import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.service';
@@ -28,6 +29,8 @@ import { FinanceService } from '../money/finance.service';
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Wrong codes allowed per order before the driver must call the office. */
 export const MAX_CODE_TRIES = 5;
+/** A phone position older than this says nothing about where the driver is now. */
+const GPS_FRESH_MS = 3 * 60_000;
 
 /**
  * The steps of a delivery, done by the driver who has the order:
@@ -51,9 +54,9 @@ export class JobService {
     const job = await this.job(driverId);
     const now = new Date();
     if (job.status === 'assigned') {
-      if (!job.arrivedPickupAt) await this.step(job, driverId, { arrivedPickupAt: now }, 'arrived_pickup');
+      if (!job.arrivedPickupAt) await this.step(job, driverId, { arrivedPickupAt: now }, 'arrived_pickup', { data: await this.near(driverId, job, 'pickup') });
     } else if (job.status === 'picked_up') {
-      if (!job.arrivedDropAt) await this.step(job, driverId, { arrivedDropAt: now }, 'arrived_drop');
+      if (!job.arrivedDropAt) await this.step(job, driverId, { arrivedDropAt: now }, 'arrived_drop', { data: await this.near(driverId, job, 'drop') });
     } else {
       throw new ApiError('wrong_step', HttpStatus.CONFLICT);
     }
@@ -62,9 +65,11 @@ export class JobService {
 
   async pickedUp(driverId: string, input: z.output<typeof pickedUpSchema>): Promise<DriverJobView> {
     const job = await this.job(driverId, ['assigned']);
+    const gps = await this.near(driverId, job, 'pickup');
     const now = new Date();
     await this.step(job, driverId, { status: 'picked_up', pickedUpAt: now, arrivedPickupAt: job.arrivedPickupAt ?? now }, 'picked_up', {
       photos: { kind: 'pickup', ids: input.photoIds },
+      data: gps,
     });
     this.push.seller('picked_up', job);
     await this.tracking.sendTrackingSms(job.id);
@@ -97,6 +102,7 @@ export class JobService {
         throw new ApiError('wrong_code', HttpStatus.UNPROCESSABLE_ENTITY);
       }
     }
+    const gps = await this.near(driverId, job, 'drop');
     const now = new Date();
     const rules = await this.finance.rules();
     await this.step(
@@ -106,7 +112,7 @@ export class JobService {
       'delivered',
       {
         photos: { kind: 'delivery', ids: input.photoIds },
-        data: cash ? { cash } : undefined,
+        data: { ...gps, ...(cash ? { cash } : {}) },
         after: (tx, o) => this.finance.onDelivered(tx, o, driverId, rules),
       },
     );
@@ -120,6 +126,7 @@ export class JobService {
    */
   async failed(driverId: string, input: z.output<typeof failedSchema>): Promise<DriverJobView> {
     const job = await this.job(driverId, ['picked_up']);
+    const gps = await this.near(driverId, job, 'drop');
     const now = new Date();
     if (FAIL_REASONS_NEEDING_WAIT.includes(input.reason)) {
       const s = await this.dispatch.settings();
@@ -133,7 +140,7 @@ export class JobService {
       driverId,
       { status: 'failed', failedAt: now, failReason: input.reason, arrivedDropAt: job.arrivedDropAt ?? now },
       'failed',
-      { photos: { kind: 'attempt', ids: input.photoIds }, data: { reason: input.reason, note: input.note ?? null } },
+      { photos: { kind: 'attempt', ids: input.photoIds }, data: { ...gps, reason: input.reason, note: input.note ?? null } },
     );
     this.push.seller('failed', job, { reason: input.reason });
     return this.view(driverId);
@@ -142,9 +149,11 @@ export class JobService {
   /** The parcel is back with the seller after a failed delivery. */
   async returned(driverId: string, input: z.output<typeof returnedSchema>) {
     const job = await this.job(driverId, ['failed']);
+    const gps = await this.near(driverId, job, 'pickup');
     const rules = await this.finance.rules();
     await this.step(job, driverId, { status: 'returned', returnedAt: new Date() }, 'returned', {
       photos: { kind: 'return', ids: input.photoIds },
+      data: gps,
       after: (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
     });
     this.push.seller('returned', job);
@@ -193,6 +202,26 @@ export class JobService {
     if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     if (statuses && !statuses.includes(row.status)) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
     return row;
+  }
+
+  /**
+   * A step at a stop must happen at that stop: a recent phone position further than the set distance
+   * (beyond its own accuracy) is refused. With no recent position the step goes ahead, marked unknown for the office.
+   */
+  private async near(driverId: string, job: OrderRow, stop: 'pickup' | 'drop'): Promise<Record<string, unknown>> {
+    const { stopMaxMeters } = await this.dispatch.settings();
+    if (!stopMaxMeters) return {};
+    const to = stop === 'pickup' ? { lat: job.pickupLat, lng: job.pickupLng } : job.dropLat != null && job.dropLng != null ? { lat: job.dropLat, lng: job.dropLng } : null;
+    if (!to) return {};
+    const [p] = await this.db
+      .select({ lat: driverProfiles.lastLat, lng: driverProfiles.lastLng, accuracy: driverProfiles.lastAccuracy, at: driverProfiles.lastLocationAt })
+      .from(driverProfiles)
+      .where(eq(driverProfiles.userId, driverId));
+    if (!p || p.lat == null || p.lng == null || !p.at || Date.now() - p.at.getTime() > GPS_FRESH_MS) return { gps: 'unknown' };
+    const meters = Math.round(distanceMeters({ lat: p.lat, lng: p.lng }, to));
+    const slack = Math.min(p.accuracy ?? 0, 200);
+    if (meters - slack > stopMaxMeters) throw new ApiError('too_far_from_stop', HttpStatus.CONFLICT, { meters, max: stopMaxMeters });
+    return { gpsMeters: meters };
   }
 
   /** Moves the order on, only if it is still in the status read; attaches the step's photos. */

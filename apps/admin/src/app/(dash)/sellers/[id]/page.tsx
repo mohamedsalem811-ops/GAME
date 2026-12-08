@@ -44,6 +44,7 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
       <div className="settings-grid">
         <StatsCard lang={lang} title={L('آخر 30 يومًا', 'Last 30 days')} stats={s.last30} />
         <StatsCard lang={lang} title={L('منذ البداية', 'All time')} stats={s.all} />
+        {s.balance && (
         <section className="card">
           <h2>{L('الرصيد', 'Balance')}</h2>
           <p>{L('نقدًا', 'Cash')}: <b className="num">{signed(s.balance.cash)}</b> {L('د.ل', 'LYD')}</p>
@@ -51,6 +52,7 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
           <p className="muted small">{L('موجب: لوصّلي أن تدفعه للتاجر. سالب: على التاجر رسوم.', 'Positive: Wasly owes the seller. Negative: the seller owes fees.')}</p>
           {MONEY_ROLES.includes(me.role) && <Link className="button-link" href={`/money/sellers/${s.id}`}>{L('كشف الحساب والدفعات', 'Statement and payouts')}</Link>}
         </section>
+        )}
         <section className="card">
           <h2>{L('السعر الخاص', 'Special price')}</h2>
           <DealForm lang={lang} sellerId={s.id} deal={s.deal} canEdit={canManage} />

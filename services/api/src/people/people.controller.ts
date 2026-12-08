@@ -19,8 +19,8 @@ export class PeopleController {
 
   @Get('sellers/:id')
   @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
-  seller(@Param('id', ParseUUIDPipe) id: string) {
-    return this.people.seller(id);
+  seller(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.people.seller(id, ['super_admin', 'admin', 'finance'].includes(me.role));
   }
 
   @Post('sellers/:id/suspend')

@@ -50,7 +50,6 @@ ADMIN_DOMAIN=admin-test.wasl.com.ly
 TRACK_DOMAIN=track-test.wasl.com.ly
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JWT_ACCESS_SECRET=$(openssl rand -hex 32)
-JWT_REFRESH_SECRET=$(openssl rand -hex 32)
 SUPER_ADMIN_PHONE=0910000000
 SMS_PROVIDER=resala
 RESALA_API_KEY=

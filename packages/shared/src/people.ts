@@ -56,7 +56,8 @@ export interface SellerDetail extends Omit<SellerRow, 'orders' | 'orders30' | 'l
   addresses: number;
   all: PeopleStats;
   last30: PeopleStats;
-  balance: { cash: Dirhams; bank: Dirhams };
+  /** Only for staff who handle money. */
+  balance: { cash: Dirhams; bank: Dirhams } | null;
   recent: RecentOrder[];
 }
 

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_URL, TOKEN_RE } from '@/lib/api';
+import { apiFetch, TOKEN_RE } from '@/lib/api';
 
 /** The recipient's pin goes through this server to the API. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!TOKEN_RE.test(token)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-  const res = await fetch(`${API_URL}/api/public/locate/${token}`, {
+  const res = await apiFetch(`public/locate/${token}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: await req.text(),

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { errorMessage, formatLyd, Language, lyd, PricingSettings } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
@@ -19,6 +20,7 @@ const FIELDS: Field[] = [
 ];
 
 export function SettingsForm({ lang, canEdit }: { lang: Language; canEdit: boolean }) {
+  const router = useRouter();
   const L = makeL(lang);
   const [values, setValues] = useState<Record<string, string> | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -34,6 +36,7 @@ export function SettingsForm({ lang, canEdit }: { lang: Language; canEdit: boole
     if (!values) return;
     const body = Object.fromEntries(FIELDS.map((f) => [f.key, f.unit === 'lyd' ? lyd(Number(values[f.key])) : Number(values[f.key])]));
     const res = await api('/admin/settings/pricing', { method: 'PUT', body: JSON.stringify(body) });
+    if (res.ok) router.refresh();
     setMessage(res.ok ? { ok: true, text: L('حُفظت الإعدادات وتسري على الطلبات الجديدة.', 'Settings saved. They apply to new orders.') } : { ok: false, text: errorMessage(lang, res.error) });
   }
 

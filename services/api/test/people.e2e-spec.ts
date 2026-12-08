@@ -136,7 +136,8 @@ describeDb('managing sellers and drivers, special prices and the audit log (e2e)
     await http().post(`/api/admin/sellers/${seller.id}/suspend`).set('Authorization', admin).send({ reason: 'x' }).expect(400);
     const s = (await http().post(`/api/admin/sellers/${seller.id}/suspend`).set('Authorization', admin).send({ reason: 'Unpaid fees' }).expect(201)).body;
     expect(s).toMatchObject({ status: 'suspended', suspendedReason: 'Unpaid fees' });
-    expect((await newOrder(seller.auth, 403)).error).toBe('account_suspended');
+    // Stopped at once, on any call, without waiting for the sign-in to expire.
+    expect((await http().get('/api/seller/addresses').set('Authorization', seller.auth).expect(403)).body.error).toBe('account_suspended');
     await http().post('/api/auth/refresh').send({ refreshToken: seller.refresh }).expect(401);
     expect((await login('0921111111', 'seller', 403)).body.error).toBe('account_suspended');
 

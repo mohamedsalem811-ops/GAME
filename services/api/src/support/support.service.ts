@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gt, inArray, SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   ChatMessage,
@@ -11,6 +11,7 @@ import {
   normalizeLibyanPhone,
   openTicketSchema,
   orderCode,
+  returnCheckSchema,
   sendMessageSchema,
   StaffTicketDetail,
   StaffTicketSummary,
@@ -26,11 +27,12 @@ import {
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { auditLog, orders, photos, sellerProfiles, supportMessages, supportTickets, TicketRow, users } from '../db/schema';
+import { auditLog, OrderRow, orders, photos, sellerProfiles, supportMessages, supportTickets, TicketRow, users } from '../db/schema';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { VoiceService } from '../voice/voice.service';
 import { post } from '../money/ledger';
+import { recordEvent } from '../orders/events';
 
 type Send = z.output<typeof sendMessageSchema>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -125,6 +127,24 @@ export class SupportService {
   }
 
   /* ---- Recipients, from the tracking page ---- */
+
+  /** The seller's word on a returned parcel. Once only; a problem goes to support as a ticket about the order. */
+  async returnCheck(sellerId: string, orderId: string, input: z.output<typeof returnCheckSchema>): Promise<{ ticket: TicketSummary | null }> {
+    const [o] = await this.db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.sellerId, sellerId)));
+    if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (o.status !== 'returned') throw new ApiError('order_not_returned', HttpStatus.CONFLICT);
+    const now = new Date();
+    const done = await this.db
+      .update(orders)
+      .set(input.ok ? { returnConfirmedAt: now, updatedAt: now } : { returnDisputedAt: now, updatedAt: now })
+      .where(and(eq(orders.id, o.id), isNull(orders.returnConfirmedAt), isNull(orders.returnDisputedAt)))
+      .returning({ id: orders.id });
+    if (!done.length) throw new ApiError('already_done', HttpStatus.CONFLICT);
+    await recordEvent(this.db, o.id, input.ok ? 'return_confirmed' : 'return_disputed', sellerId, input.ok ? undefined : { text: input.text }, now);
+    if (input.ok) return { ticket: null };
+    const ticket = await this.open({ role: 'seller', userId: sellerId }, { orderId: o.id, category: 'order', text: `↩️ ${input.text!}`, photoId: input.photoId });
+    return { ticket };
+  }
 
   async openForRecipient(trackToken: string, text: string): Promise<{ code: string }> {
     const [o] = await this.db.select().from(orders).where(eq(orders.trackToken, trackToken));
@@ -295,11 +315,17 @@ export class SupportService {
     if (!t.claimStatus) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     const now = new Date();
     let driverId: string | null = null;
+    let order: OrderRow | undefined;
+    // Never more than the seller asked for.
+    if (input.decision === 'approve' && t.claimAmount != null && input.amount > t.claimAmount) {
+      throw new ApiError('claim_too_high', HttpStatus.UNPROCESSABLE_ENTITY, { max: t.claimAmount });
+    }
     if (input.decision === 'approve' && input.payer === 'driver') {
-      const [o] = await this.db.select({ driverId: orders.driverId }).from(orders).where(eq(orders.id, t.orderId!));
-      driverId = o?.driverId ?? null;
+      [order] = await this.db.select().from(orders).where(eq(orders.id, t.orderId!));
+      driverId = order?.driverId ?? null;
       if (!driverId) throw new ApiError('claim_not_allowed', HttpStatus.UNPROCESSABLE_ENTITY);
     }
+    const lang = t.userId ? await this.push.langOf(t.userId) : 'ar';
     await this.db.transaction(async (tx) => {
       const [locked] = await tx.select({ s: supportTickets.claimStatus }).from(supportTickets).where(eq(supportTickets.id, t.id)).for('update');
       if (locked.s !== 'pending') throw new ApiError('claim_decided', HttpStatus.CONFLICT);
@@ -321,10 +347,16 @@ export class SupportService {
           input.payer === 'driver' ? { account: 'driver', partyId: driverId!, amount: input.amount } : { account: 'revenue', amount: input.amount },
         ]);
       }
+      const amt = input.decision === 'approve' ? input.amount : 0;
+      const lyd = (amt / 1000).toFixed(amt % 1000 ? 1 : 0);
       const text =
         input.decision === 'approve'
-          ? `✅ قبلنا طلب التعويض: ${(input.amount / 1000).toFixed(input.amount % 1000 ? 1 : 0)} د.ل تُضاف إلى رصيدك وتُدفع مع دفعتك القادمة. ${input.note}`
-          : `لم نقبل طلب التعويض. ${input.note}`;
+          ? lang === 'en'
+            ? `✅ We approved your claim: ${lyd} LYD is added to your balance and paid with your next payout. ${input.note}`
+            : `✅ قبلنا طلب التعويض: ${lyd} د.ل تُضاف إلى رصيدك وتُدفع مع دفعتك القادمة. ${input.note}`
+          : lang === 'en'
+            ? `We did not approve your claim. ${input.note}`
+            : `لم نقبل طلب التعويض. ${input.note}`;
       await this.insert(tx, t, 'staff', staffId, { kind: 'text', text });
       await tx.insert(auditLog).values({ actorId: staffId, action: `support.claim_${input.decision}`, targetId: t.id, data: input });
     });
@@ -336,6 +368,7 @@ export class SupportService {
         t.id,
       );
     }
+    if (driverId && order && input.decision === 'approve') this.push.claimCharged(driverId, order, input.amount, input.note);
     return this.detail(t.id);
   }
 

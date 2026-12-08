@@ -1,6 +1,15 @@
 /** The API, reached from this server (never from the browser, so no CORS and no public API address). */
 export const API_URL = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
+/** Calls the API, passing on the visitor's address so the API can apply its per-visitor limits. */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const { headers } = await import('next/headers');
+  const sent = new Headers(init.headers);
+  const from = (await headers()).get('x-forwarded-for');
+  if (from) sent.set('x-forwarded-for', from);
+  return apiFetch(`${path}`, { cache: 'no-store', ...init, headers: sent });
+}
+
 export const TOKEN_RE = /^[A-Za-z0-9_-]{10,40}$/;
 
 export interface LocateInfo {
@@ -23,13 +32,13 @@ export interface LocateInfo {
 }
 
 export async function getLocate(token: string): Promise<LocateInfo | null> {
-  const res = await fetch(`${API_URL}/api/public/locate/${token}`, { cache: 'no-store' }).catch(() => null);
+  const res = await apiFetch(`public/locate/${token}`, { cache: 'no-store' }).catch(() => null);
   if (!res?.ok) return null;
   return res.json();
 }
 
 export async function getTrack(token: string): Promise<import('@wasly/shared').TrackView | null> {
-  const res = await fetch(`${API_URL}/api/public/track/${token}`, { cache: 'no-store' }).catch(() => null);
+  const res = await apiFetch(`public/track/${token}`, { cache: 'no-store' }).catch(() => null);
   if (!res?.ok) return null;
   return res.json();
 }

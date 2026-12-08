@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import type { AuthTokens } from '@wasly/shared';
-import { apiUrl, clearSession, REFRESH_COOKIE, saveSession } from '@/lib/session';
+import { apiUrl, clearSession, REFRESH_COOKIE, saveSession, visitorHeaders } from '@/lib/session';
 import { LANG_COOKIE } from '@/lib/i18n';
 
 /** Login, logout and language switching for the dashboard. Tokens live in httpOnly cookies only. */
@@ -11,7 +11,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ act
   if (action === 'request' || action === 'verify') {
     const res = await fetch(apiUrl(`/auth/otp/${action}`), {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(await visitorHeaders()) },
       body: JSON.stringify({ ...body, app: 'admin' }),
       cache: 'no-store',
     }).catch(() => null);

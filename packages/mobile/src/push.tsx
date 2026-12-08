@@ -79,7 +79,8 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
       if (data.type === 'support' && data.ticketId) router.push(`/support/${data.ticketId}` as never);
       else if (data.type === 'chat' && data.orderId && data.thread) {
         router.push((app === 'seller' ? `/orders/${data.orderId}/chat` : `/chat/${data.orderId}/${data.thread}`) as never);
-      } else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
+      } else if (data.type === 'money') router.push('/money' as never);
+      else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
       else if (app === 'driver') router.push('/home' as never);
     };
     const received = Notifications.addNotificationReceivedListener((n) => emitPush(n.request.content.data as Partial<PushData>));
