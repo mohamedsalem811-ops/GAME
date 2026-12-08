@@ -8,6 +8,7 @@ import { useI18n, useL } from '../i18n';
 import { SellerOrder, useLoad, useSellerApi } from './data';
 import { statusText, zoneName } from './labels';
 import { dayTime } from '../money';
+import { useSupportUnread } from '../support';
 
 const go = (href: string) => router.push(href as never);
 const ACTIVE = ['pending', 'assigned', 'picked_up'];
@@ -25,6 +26,7 @@ export function SellerHomeScreen() {
   const addresses = useLoad(sellerApi.addresses);
   const orders = useLoad(() => sellerApi.orders('?limit=50'));
   const money = useLoad(sellerApi.money);
+  const supportUnread = useSupportUnread();
 
   const list = orders.data?.orders ?? [];
   const needsYou = list.filter((o) => o.status === 'awaiting_location' || o.status === 'failed');
@@ -59,9 +61,20 @@ export function SellerHomeScreen() {
         <Row gap={0}>
           <IconButton icon="globe" label={L('English', 'العربية')} onPress={() => setLanguage(lang === 'ar' ? 'en' : 'ar')} />
           <IconButton icon={dark ? 'sun' : 'moon'} label={dark ? L('الوضع الفاتح', 'Light mode') : L('الوضع الداكن', 'Dark mode')} onPress={() => setPreference(dark ? 'light' : 'dark')} />
+          <IconButton icon="help" label={L('المساعدة', 'Help')} onPress={() => go('/support')} />
           <IconButton icon="store" label={L('متجري', 'My shop')} onPress={() => go('/account')} />
         </Row>
       </Row>
+
+      {supportUnread ? (
+        <Card onPress={() => go('/support')} label={L('ردّ فريق وصّلي على طلبك', 'Wasly replied to your request')} style={{ backgroundColor: colors.infoSoft, borderColor: colors.infoSoft }}>
+          <Row>
+            <Icon name="chat" color={colors.info} />
+            <Txt variant="bodyStrong" style={{ flex: 1 }}>{L('ردّ فريق وصّلي على طلبك', 'Wasly replied to your request')}</Txt>
+            <Icon name="forward" color={colors.info} />
+          </Row>
+        </Card>
+      ) : null}
 
       {setupNeeded ? (
         <Card onPress={() => go('/account')} label={L('أكمل بيانات متجرك', 'Finish setting up your shop')} style={{ backgroundColor: colors.accentSoft, borderColor: colors.accentSoft }}>

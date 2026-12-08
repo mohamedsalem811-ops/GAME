@@ -17,3 +17,4 @@ export * from './chat';
 export * from './finance';
 export * from './tower';
 export * from './people';
+export * from './support';

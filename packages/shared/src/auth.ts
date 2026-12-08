@@ -82,6 +82,8 @@ export const API_ERRORS = [
   'contract_changed',
   'cannot_rate',
   'chat_closed',
+  'claim_decided',
+  'claim_not_allowed',
   'invalid_voice',
   'amount_too_high',
   'no_payout_account',

@@ -291,6 +291,13 @@ export function SellerOrderScreen({ id }: { id: string }) {
         <Txt tone="muted">{L(`رسوم الإلغاء: ${toLyd(o.cancellationFee)} د.ل`, `Cancellation fee: LYD ${toLyd(o.cancellationFee)}`)}</Txt>
       ) : null}
 
+      <Button
+        variant="ghost"
+        icon="help"
+        title={L('أبلغ عن مشكلة', 'Report a problem')}
+        onPress={() => router.push(`/support/new?order=${o.id}&code=${encodeURIComponent(o.code)}` as never)}
+      />
+
       {canCancel ? (
         confirmCancel ? (
           <Card style={{ borderColor: colors.danger }}>

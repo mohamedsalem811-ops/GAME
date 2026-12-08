@@ -7,6 +7,7 @@ import {
   DriverPerformance,
   normalizeLibyanPhone,
   orderCode,
+  ticketCode,
   PeopleStats,
   RecentOrder,
   SellerDetail,
@@ -15,7 +16,7 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { auditLog, driverProfiles, orderOffers, orders, pickupAddresses, refreshTokens, sellerProfiles, users } from '../db/schema';
+import { auditLog, driverProfiles, orderOffers, orders, pickupAddresses, refreshTokens, sellerProfiles, supportTickets, users } from '../db/schema';
 import { ACTIVE_JOB } from '../dispatch/dispatch.service';
 import { FinanceService } from '../money/finance.service';
 
@@ -190,12 +191,16 @@ export class PeopleService {
           .leftJoin(sellerProfiles, eq(sellerProfiles.userId, users.id))
           .where(inArray(users.id, ids))
       : [];
+    const ticketRows = ids.length ? await this.db.select({ id: supportTickets.id, number: supportTickets.number }).from(supportTickets).where(inArray(supportTickets.id, ids)) : [];
+    const ticketById = new Map(ticketRows.map((t) => [t.id, t]));
     const orderById = new Map(orderRows.map((o) => [o.id, o]));
     const userById = new Map(userRows.map((u) => [u.id, u]));
     const target = (id: string | null): AuditEntry['target'] => {
       if (!id) return null;
       const o = orderById.get(id);
       if (o) return { kind: 'order', label: orderCode(o.number), href: `/orders/${o.id}` };
+      const t = ticketById.get(id);
+      if (t) return { kind: 'ticket', label: ticketCode(t.number), href: `/support/${t.id}` };
       const u = userById.get(id);
       if (!u) return null;
       const href = u.role === 'driver' ? `/drivers/${u.id}` : u.role === 'seller' ? `/sellers/${u.id}` : '/staff';

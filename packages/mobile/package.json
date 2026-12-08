@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./seller": "./src/seller/index.ts",
-    "./driver": "./src/driver/index.ts"
+    "./driver": "./src/driver/index.ts",
+    "./support": "./src/support.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

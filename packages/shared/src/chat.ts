@@ -66,12 +66,16 @@ export interface ChatMessage {
   photo: PhotoView | null;
   location: LatLng | null;
   voice: VoiceView | null;
+  /** Support only: a note between staff, never shown to the customer. */
+  internal?: boolean;
   at: string;
 }
 
 export interface ChatView {
-  thread: ChatThread;
+  thread: ChatThread | 'support';
   orderCode: string;
+  /** Shown under the header instead of the order code: a support request's code and topic. */
+  title?: string;
   /** Messages can be sent while a driver has the order; afterwards the conversation is read-only. */
   open: boolean;
   /** Who is on the other side, for the header. */

@@ -197,7 +197,7 @@ export const pushTokenSchema = z.object({
 export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 
 /** What a notification is about, so a tap opens the right screen. */
-export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat'; orderId: string; thread?: 'seller_driver' | 'driver_recipient' };
+export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support'; orderId?: string; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
 /** Android channel for new offers: loud, vibrating, shown over other apps. */
 export const OFFER_CHANNEL = 'offers';
 export const ORDER_CHANNEL = 'orders';

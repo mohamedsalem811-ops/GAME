@@ -31,7 +31,7 @@ export async function post(tx: Tx, p: Posting, lines: Line[]): Promise<string | 
   if (!list.length) return null;
   const sum = list.reduce((s, l) => s + l.amount, 0);
   if (sum !== 0) throw new Error(`Unbalanced ${p.kind}: ${sum}`);
-  if (p.orderId && p.kind !== 'adjustment') {
+  if (p.orderId && p.kind !== 'adjustment' && p.kind !== 'claim') {
     const done = await tx
       .select({ id: ledgerEntries.id })
       .from(ledgerEntries)

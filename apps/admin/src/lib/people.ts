@@ -50,6 +50,11 @@ const ACTIONS: Record<string, [string, string]> = {
   'money.adjust': ['تسوية يدوية', 'Manual adjustment'],
   'money.transfer_confirm': ['أكّد وصول تحويل', 'Confirmed a transfer'],
   'money.transfer_refund': ['أرجع تحويلًا', 'Refunded a transfer'],
+  'support.open': ['فتح طلب مساعدة لاتصال', 'Logged a support call'],
+  'support.update': ['غيّر حالة طلب مساعدة', 'Updated a support request'],
+  'support.claim': ['طلب تعويضًا', 'Claimed compensation'],
+  'support.claim_approve': ['قبل طلب تعويض', 'Approved a claim'],
+  'support.claim_reject': ['رفض طلب تعويض', 'Rejected a claim'],
 };
 
 export const auditLabel = (L: L, action: string) => (ACTIONS[action] ? L(...ACTIONS[action]) : action);
@@ -64,5 +69,6 @@ export const AUDIT_GROUPS: { value: string; ar: string; en: string }[] = [
   { value: 'prices.', ar: 'الأسعار', en: 'Prices' },
   { value: 'zone', ar: 'المناطق', en: 'Zones' },
   { value: 'staff.', ar: 'الموظفون', en: 'Staff' },
+  { value: 'support.', ar: 'الدعم', en: 'Support' },
   { value: 'signup.', ar: 'التسجيل', en: 'Sign-ups' },
 ];

@@ -1,3 +1,5 @@
+import { AdminSupportController, PublicSupportController, SupportController } from './support/support.controller';
+import { SupportService } from './support/support.service';
 import { PeopleController } from './people/people.controller';
 import { PeopleService } from './people/people.service';
 import { TowerController } from './tower/tower.controller';
@@ -96,8 +98,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService],
     };
   }
 

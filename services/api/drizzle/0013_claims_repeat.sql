@@ -1,0 +1,2 @@
+DROP INDEX "ledger_order_once";--> statement-breakpoint
+CREATE UNIQUE INDEX "ledger_order_once" ON "ledger_entries" USING btree ("order_id","kind","account") WHERE "ledger_entries"."order_id" is not null and "ledger_entries"."kind" in ('delivery', 'transfer_received', 'transfer_refund', 'cancellation_fee', 'return_fee', 'waiting_fee', 'settlement', 'payout', 'deposit');

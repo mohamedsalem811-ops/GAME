@@ -61,7 +61,7 @@ export function ChatScreen({
 }: {
   api: ChatApi;
   me: "seller" | "driver";
-  thread: ChatThread;
+  thread: ChatThread | "support";
   home: string;
 }) {
   const { L, lang } = useL();
@@ -202,7 +202,7 @@ export function ChatScreen({
       ? `${chat.other.name} · ${L(...ROLE_NAME[chat.other.role])}`
       : L(...ROLE_NAME[chat.other.role])
     : "";
-  const quick = QUICK_REPLIES[me][thread] ?? [];
+  const quick = thread === "support" ? [] : (QUICK_REPLIES[me][thread] ?? []);
   const busy = sending || photos.uploading || locating;
   const errorText =
     voice.error === "mic_denied"
@@ -248,7 +248,11 @@ export function ChatScreen({
           <TopBar title={other || L("المحادثة", "Conversation")} home={home} />
           {chat ? (
             <Txt variant="small" tone="muted">
-              {L(`الطلب ${chat.orderCode}`, `Order ${chat.orderCode}`)}
+              {chat.title
+                ? chat.orderCode
+                  ? `${chat.title} · ${L(`الطلب ${chat.orderCode}`, `Order ${chat.orderCode}`)}`
+                  : chat.title
+                : L(`الطلب ${chat.orderCode}`, `Order ${chat.orderCode}`)}
             </Txt>
           ) : null}
         </View>
@@ -274,7 +278,12 @@ export function ChatScreen({
             )
           ) : chat.messages.length === 0 ? (
             <Txt tone="muted" style={{ textAlign: "center" }}>
-              {chat.open
+              {thread === "support"
+                ? L(
+                    "اكتب لنا ما حدث، ويردّ عليك فريق وصّلي هنا.",
+                    "Tell us what happened; the Wasly team replies here.",
+                  )
+                : chat.open
                 ? L(
                     "لا رسائل بعد. اكتب أو اختر ردًا سريعًا.",
                     "No messages yet. Type, or pick a quick reply.",

@@ -156,6 +156,19 @@ export class PushService {
     );
   }
 
+  /** Support answered a request, or decided a claim. */
+  support(userId: string, code: string, preview: [string, string], ticketId: string) {
+    const cut = (x: string) => (x.length > 120 ? `${x.slice(0, 117)}…` : x);
+    this.later(() =>
+      this.toUser(
+        userId,
+        (lang) => ({ title: t(`دعم وصّلي · ${code}`, `Wasly support · ${code}`)(lang), body: cut(t(...preview)(lang)) }),
+        { type: 'support', ticketId },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** Waits for every send started so far (tests, and a clean shutdown). */
   async idle() {
     while (this.pending.size) await Promise.all([...this.pending]);

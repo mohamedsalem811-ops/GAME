@@ -91,6 +91,6 @@ export interface AuditEntry {
   actor: { id: string; name: string | null; phone: string; role: string } | null;
   targetId: string | null;
   /** What the target is, when it can be named: an order code or a person. */
-  target: { kind: 'order' | 'user'; label: string; href: string } | null;
+  target: { kind: 'order' | 'user' | 'ticket'; label: string; href: string } | null;
   data: unknown;
 }

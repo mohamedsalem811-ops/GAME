@@ -98,6 +98,16 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     if (attached.length !== unique.length) throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
   }
 
+  /** A photo sent in a support conversation: the sender's own, not used anywhere yet. */
+  async attachToTicket(tx: Tx, ticketId: string, userId: string, photoId: string) {
+    const [done] = await tx
+      .update(photos)
+      .set({ ticketId })
+      .where(and(eq(photos.id, photoId), eq(photos.uploadedBy, userId), eq(photos.kind, 'chat'), isNull(photos.orderId), isNull(photos.ticketId)))
+      .returning({ id: photos.id });
+    if (!done) throw new ApiError('invalid_photo', HttpStatus.UNPROCESSABLE_ENTITY);
+  }
+
   /** Photos per order, oldest first; photos sent in a conversation stay in the conversation. */
   async forOrders(orderIds: string[]): Promise<Map<string, PhotoView[]>> {
     const byOrder = new Map<string, PhotoView[]>();
@@ -138,11 +148,11 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.db
       .select()
       .from(photos)
-      .where(and(isNull(photos.orderId), isNull(photos.driverId), lt(photos.createdAt, cutoff)))
+      .where(and(isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId), lt(photos.createdAt, cutoff)))
       .limit(500);
     for (const row of stale) {
       await this.files.remove(row.storageKey);
-      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId), isNull(photos.driverId)));
+      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId)));
     }
     return stale.length;
   }

@@ -11,6 +11,7 @@ import { useLoad } from '../seller/data';
 import { vehicleIcon, vehicleLabel } from '../seller/labels';
 import { stopTracking } from './location';
 import { WorkPanel } from './work';
+import { useSupportUnread } from '../support';
 
 const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
 
@@ -31,6 +32,7 @@ export function DriverHomeScreen() {
   const { setLanguage } = useI18n();
   const { request, logout } = useAuth();
   const me = useLoad(() => request<DriverMe>('/driver/me'));
+  const supportUnread = useSupportUnread();
   const [editing, setEditing] = useState(false);
 
   /** Signing out also stops offers and location sharing. */
@@ -97,6 +99,12 @@ export function DriverHomeScreen() {
         </>
       )}
 
+      <Button
+        variant={supportUnread ? 'primary' : 'ghost'}
+        icon="help"
+        title={supportUnread ? L(`المساعدة · ردّ جديد (${supportUnread})`, `Help · new reply (${supportUnread})`) : L('المساعدة', 'Help')}
+        onPress={() => router.push('/support' as never)}
+      />
       {SHOW_PROTOTYPES ? (
         <Button variant="ghost" title={L('النماذج التجريبية (الخطوة 2)', 'Step 2 prototypes')} onPress={() => router.push('/proto' as never)} />
       ) : null}

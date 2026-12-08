@@ -120,6 +120,7 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
       {(t.canRate || t.rating) && <Rating token={token} t={t} onRated={setT} shop={shop} />}
 
       {t.steps.length > 0 && <Steps steps={t.steps} />}
+      <ReportProblem token={token} />
       <GrowthFooter />
     </main>
   );
@@ -226,6 +227,67 @@ function Rating({ token, t, onRated, shop }: { token: string; t: TrackView; onRa
           </button>
         </>
       )}
+      {error && (
+        <p role="alert" style={{ color: 'var(--danger)', margin: 0 }}>
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A problem with the delivery goes to Wasly's support team, who call back on the order's phone number. */
+function ReportProblem({ token }: { token: string }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/track/${token}/support`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: text.trim() }),
+    }).catch(() => null);
+    const body = await res?.json().catch(() => null);
+    setBusy(false);
+    if (res?.ok) setCode(body.code);
+    else setError(errorMessage('ar', body?.error ?? 'network'));
+  }
+
+  if (code) {
+    return (
+      <section className="card" role="status">
+        <p style={{ margin: 0 }}>
+          وصلت رسالتك إلى فريق وصّلي (رقمها <bdi dir="ltr">{code}</bdi>). سنتصل بك على رقمك قريبًا.
+        </p>
+      </section>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-ghost" onClick={() => setOpen(true)}>
+        أبلغ وصّلي عن مشكلة
+      </button>
+    );
+  }
+  return (
+    <section className="card">
+      <h2 style={{ fontSize: 20, margin: 0 }}>ما المشكلة؟</h2>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        maxLength={1000}
+        rows={4}
+        aria-label="ما المشكلة؟"
+        placeholder="مثلًا: الطرد وصل متضررًا، أو تأخّر كثيرًا."
+      />
+      <button className="btn btn-accent" onClick={send} disabled={busy || text.trim().length < 3}>
+        {busy ? 'نرسل…' : 'أرسل إلى وصّلي'}
+      </button>
       {error && (
         <p role="alert" style={{ color: 'var(--danger)', margin: 0 }}>
           {error}

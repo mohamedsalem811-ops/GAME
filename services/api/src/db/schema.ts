@@ -33,6 +33,11 @@ import {
   CHAT_THREADS,
   LEDGER_ACCOUNTS,
   LEDGER_KINDS,
+  SUPPORT_CATEGORIES,
+  TICKET_STATUSES,
+  CLAIM_REASONS,
+  CLAIM_STATUSES,
+  CLAIM_PAYERS,
 } from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
@@ -51,6 +56,11 @@ export const chatRoleEnum = pgEnum('chat_role', CHAT_ROLES);
 export const chatKindEnum = pgEnum('chat_kind', CHAT_KINDS);
 export const ledgerAccountEnum = pgEnum('ledger_account', LEDGER_ACCOUNTS);
 export const ledgerKindEnum = pgEnum('ledger_kind', LEDGER_KINDS);
+export const supportCategoryEnum = pgEnum('support_category', SUPPORT_CATEGORIES);
+export const ticketStatusEnum = pgEnum('ticket_status', TICKET_STATUSES);
+export const claimReasonEnum = pgEnum('claim_reason', CLAIM_REASONS);
+export const claimStatusEnum = pgEnum('claim_status', CLAIM_STATUSES);
+export const claimPayerEnum = pgEnum('claim_payer', CLAIM_PAYERS);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -308,6 +318,8 @@ export const photos = pgTable(
     orderId: uuid('order_id').references(() => orders.id),
     /** A driver's document photo, taken by staff at the office. */
     driverId: uuid('driver_id').references(() => users.id),
+    /** A photo sent in a support conversation. */
+    ticketId: uuid('ticket_id'),
     storageKey: text('storage_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
     width: integer('width').notNull(),
@@ -317,7 +329,7 @@ export const photos = pgTable(
   (t) => [
     index('photos_order_idx').on(t.orderId),
     index('photos_driver_idx').on(t.driverId),
-    index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null and ${t.driverId} is null`),
+    index('photos_unattached_idx').on(t.createdAt).where(sql`${t.orderId} is null and ${t.driverId} is null and ${t.ticketId} is null`),
   ],
 );
 
@@ -434,7 +446,72 @@ export const ledgerEntries = pgTable(
     index('ledger_order_idx').on(t.orderId),
     index('ledger_tx_idx').on(t.txId),
     // An order's fee or delivery is posted once, however often a step is retried.
-    uniqueIndex('ledger_order_once').on(t.orderId, t.kind, t.account).where(sql`${t.orderId} is not null and ${t.kind} <> 'adjustment'`),
+    // Adjustments and claims can repeat. Kinds are listed, so the index never names a just-added enum value.
+    uniqueIndex('ledger_order_once')
+      .on(t.orderId, t.kind, t.account)
+      .where(
+        sql`${t.orderId} is not null and ${t.kind} in ('delivery', 'transfer_received', 'transfer_refund', 'cancellation_fee', 'return_fee', 'waiting_fee', 'settlement', 'payout', 'deposit')`,
+      ),
   ],
 );
 export type LedgerRow = typeof ledgerEntries.$inferSelect;
+
+/** A request for help, or a seller's claim for compensation, and its conversation with support. */
+export const supportTickets = pgTable(
+  'support_tickets',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    number: serial('number').notNull().unique(),
+    openerRole: chatRoleEnum('opener_role').notNull(),
+    /** The seller or driver it is for; null for a recipient, who has no account. */
+    userId: uuid('user_id').references(() => users.id),
+    /** A recipient's phone, from the order. */
+    phone: text('phone'),
+    orderId: uuid('order_id').references(() => orders.id),
+    category: supportCategoryEnum('category').notNull(),
+    subject: text('subject').notNull(),
+    status: ticketStatusEnum('status').notNull().default('open'),
+    assignedTo: uuid('assigned_to').references(() => users.id),
+    claimReason: claimReasonEnum('claim_reason'),
+    claimAmount: integer('claim_amount'),
+    claimStatus: claimStatusEnum('claim_status'),
+    claimApproved: integer('claim_approved'),
+    claimPayer: claimPayerEnum('claim_payer'),
+    claimNote: text('claim_note'),
+    claimDecidedBy: uuid('claim_decided_by').references(() => users.id),
+    claimDecidedAt: timestamp('claim_decided_at', { withTimezone: true }),
+    /** Who wrote last, so the team sees whose turn it is. */
+    lastFrom: chatRoleEnum('last_from').notNull(),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+    userReadAt: timestamp('user_read_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    index('support_tickets_user_idx').on(t.userId, t.lastMessageAt),
+    index('support_tickets_status_idx').on(t.status, t.lastMessageAt),
+    index('support_tickets_order_idx').on(t.orderId),
+  ],
+);
+
+export const supportMessages = pgTable(
+  'support_messages',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    ticketId: uuid('ticket_id').notNull().references(() => supportTickets.id, { onDelete: 'cascade' }),
+    fromRole: chatRoleEnum('from_role').notNull(),
+    fromUserId: uuid('from_user_id').references(() => users.id),
+    /** A note between staff; the customer never sees it. */
+    internal: boolean('internal').notNull().default(false),
+    kind: chatKindEnum('kind').notNull(),
+    text: text('text'),
+    photoId: uuid('photo_id').references(() => photos.id),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    voiceKey: text('voice_key'),
+    voiceSeconds: doublePrecision('voice_seconds'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('support_messages_ticket_idx').on(t.ticketId, t.createdAt)],
+);
+export type TicketRow = typeof supportTickets.$inferSelect;

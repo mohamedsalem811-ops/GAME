@@ -76,7 +76,8 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
     if (Platform.OS === 'web') return;
     const open = (data: Partial<PushData>) => {
       // A message opens the conversation; anything else, the order (seller) or the work screen (driver).
-      if (data.type === 'chat' && data.orderId && data.thread) {
+      if (data.type === 'support' && data.ticketId) router.push(`/support/${data.ticketId}` as never);
+      else if (data.type === 'chat' && data.orderId && data.thread) {
         router.push((app === 'seller' ? `/orders/${data.orderId}/chat` : `/chat/${data.orderId}/${data.thread}`) as never);
       } else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
       else if (app === 'driver') router.push('/home' as never);

@@ -75,6 +75,7 @@ export const LEDGER_KINDS = [
   'payout',
   'deposit',
   'adjustment',
+  'claim',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
@@ -92,6 +93,7 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   payout: ['دفعة للتاجر', 'Payout'],
   deposit: ['إيداع في البنك', 'Bank deposit'],
   adjustment: ['تصحيح', 'Adjustment'],
+  claim: ['تعويض', 'Compensation'],
 };
 
 /* ---- Requests ---- */

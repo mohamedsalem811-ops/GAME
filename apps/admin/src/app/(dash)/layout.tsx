@@ -9,6 +9,9 @@ import { setupStatus } from '@/lib/setup';
 import { SearchPalette } from '@/components/search-palette';
 import { TOWER_ROLES } from '@/lib/tower';
 import { MANAGE_ROLES } from '@/lib/people';
+import { SUPPORT_ROLES } from '@/lib/support';
+import { backendFetch } from '@/lib/session';
+import type { SupportCounts } from '@wasly/shared';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -16,6 +19,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const { lang, t } = await getT();
   const setupLeft = user.role === 'super_admin' ? ((await setupStatus())?.filter((i) => !i.done && i.phase === 'pilot').length ?? 0) : 0;
   const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  const support: SupportCounts | null = SUPPORT_ROLES.includes(user.role)
+    ? await backendFetch('/admin/support/counts').then((r) => (r.ok ? r.json() : null), () => null)
+    : null;
+  const supportDue = support ? support.needsReply + (['super_admin', 'admin', 'finance'].includes(user.role) ? support.claimsPending : 0) : 0;
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -27,6 +34,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Link href="/setup" className="has-badge">
             {L('قائمة التجهيز', 'Setup list')}
             {setupLeft > 0 && <span className="badge" aria-label={L(`${setupLeft} باقية`, `${setupLeft} left`)}>{setupLeft}</span>}
+          </Link>
+        )}
+        {support && (
+          <Link href="/support" className="has-badge">
+            {L('الدعم', 'Support')}
+            {supportDue > 0 && <span className="badge" aria-label={L(`${supportDue} تنتظر`, `${supportDue} waiting`)}>{supportDue}</span>}
           </Link>
         )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
