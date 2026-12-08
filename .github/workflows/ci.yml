@@ -41,6 +41,8 @@ jobs:
         run: pnpm typecheck
       - name: Lint mobile apps
         run: pnpm lint
+      - name: ffmpeg, for voice notes
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - name: Tests (shared + API, API end-to-end against PostGIS)
         run: pnpm test
 

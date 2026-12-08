@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFile } from '@nestjs/common';
 import { z } from 'zod';
 import { chatQuerySchema, ratingSchema, recipientLocationSchema, recipientMessageSchema } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { OrdersService } from './orders.service';
 import { TrackingService } from './tracking.service';
 import { ChatService } from './chat.service';
+import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 
 const tokenPipe = new ZodPipe(z.string().regex(/^[A-Za-z0-9_-]{10,40}$/));
 
@@ -31,6 +32,14 @@ export class PublicController {
     return this.orders.setRecipientLocation(token, body);
   }
 
+  /** A voice note for the driver, left on the pin page. */
+  @Post('locate/:token/voice')
+  @HttpCode(200)
+  @VoiceUpload()
+  pinVoice(@Param('token', tokenPipe) token: string, @UploadedFile() file: UploadedAudio) {
+    return this.chat.sendPinVoice(token, audioOf(file));
+  }
+
   @Get('track/:token')
   track(@Param('token', tokenPipe) token: string) {
     return this.tracking.byToken(token);
@@ -46,6 +55,13 @@ export class PublicController {
   @HttpCode(200)
   chatSend(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(recipientMessageSchema)) body: z.output<typeof recipientMessageSchema>) {
     return this.chat.sendRecipient(token, body);
+  }
+
+  @Post('track/:token/chat/voice')
+  @HttpCode(200)
+  @VoiceUpload()
+  chatVoice(@Param('token', tokenPipe) token: string, @UploadedFile() file: UploadedAudio) {
+    return this.chat.sendRecipientVoice(token, audioOf(file));
   }
 
   @Post('track/:token/rating')

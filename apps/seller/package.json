@@ -8,6 +8,7 @@
     "@wasly/mobile": "workspace:*",
     "@wasly/shared": "workspace:*",
     "expo": "~58.1.1",
+    "expo-audio": "~58.0.12",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",

@@ -18,13 +18,19 @@ import { DB, Db } from '../db/database';
 import { chatReads, messages, OrderRow, orders, photos, sellerProfiles, users } from '../db/schema';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
+import { VoiceService } from '../voice/voice.service';
 
 type Send = z.output<typeof sendMessageSchema>;
+/** What a stored message holds, beyond who sent it and where. */
+type Content = Pick<typeof messages.$inferInsert, 'kind' | 'text' | 'photoId' | 'lat' | 'lng' | 'voiceKey' | 'voiceSeconds'>;
 type Reader = { role: ChatRole; userId: string | null };
 
 /** While a driver has the order, its conversations are open; afterwards they are kept, read-only. */
 const OPEN: OrderRow['status'][] = ['assigned', 'picked_up', 'failed'];
 const MAX_MESSAGES = 200;
+/** A pin-page voice note can be left from the moment the link is sent until the order ends. */
+const PIN_VOICE: OrderRow['status'][] = ['awaiting_location', 'pending', 'assigned', 'picked_up', 'failed'];
+const PREVIEW_VOICE: [string, string] = ['🎤 رسالة صوتية', '🎤 Voice message'];
 
 /** Who talks in each conversation. */
 const SIDES: Record<ChatThread, [ChatRole, ChatRole]> = {
@@ -39,6 +45,7 @@ export class ChatService {
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly photos: PhotosService,
     private readonly push: PushService,
+    private readonly voice: VoiceService,
   ) {}
 
   /* ---- Who may read and write ---- */
@@ -71,9 +78,48 @@ export class ChatService {
   async sendRecipient(token: string, input: z.output<typeof recipientMessageSchema>) {
     const o = await this.recipientOrder(token);
     // No login behind the link, so a limit per order keeps it from being used to flood the driver.
-    const count = await this.kv.incr(`chat:recipient:${o.id}`, 60 * 60);
-    if (count > RECIPIENT_MESSAGES_PER_HOUR) throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
+    await this.recipientLimit(o.id);
     return this.send(o, 'driver_recipient', { role: 'recipient', userId: null }, input);
+  }
+
+  /* ---- Voice notes ---- */
+
+  async sendSellerVoice(sellerId: string, orderId: string, audio: Buffer) {
+    const o = await this.sellerOrder(sellerId, orderId);
+    return this.sendVoice(o, 'seller_driver', { role: 'seller', userId: sellerId }, audio);
+  }
+
+  async sendDriverVoice(driverId: string, orderId: string, thread: ChatThread, audio: Buffer) {
+    const o = await this.driverOrder(driverId, orderId);
+    return this.sendVoice(o, thread, { role: 'driver', userId: driverId }, audio);
+  }
+
+  async sendRecipientVoice(token: string, audio: Buffer) {
+    const o = await this.recipientOrder(token);
+    await this.recipientLimit(o.id);
+    return this.sendVoice(o, 'driver_recipient', { role: 'recipient', userId: null }, audio);
+  }
+
+  /**
+   * A voice note left on the pin page, such as directions to the door. It goes
+   * into the driver's conversation with the recipient, even before a driver has the order.
+   */
+  async sendPinVoice(locationToken: string, audio: Buffer): Promise<{ seconds: number }> {
+    const o = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, locationToken) });
+    if (!o || !PIN_VOICE.includes(o.status)) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    await this.recipientLimit(o.id);
+    const stored = await this.voice.store(audio);
+    await this.insert(o, 'driver_recipient', { role: 'recipient', userId: null }, { kind: 'voice', voiceKey: stored.key, voiceSeconds: stored.seconds });
+    await this.notify(o, 'driver_recipient', 'recipient', PREVIEW_VOICE);
+    return { seconds: stored.seconds };
+  }
+
+  private async sendVoice(o: OrderRow, thread: ChatThread, from: Reader, audio: Buffer) {
+    this.check(o, thread, from);
+    const stored = await this.voice.store(audio);
+    const at = await this.insert(o, thread, from, { kind: 'voice', voiceKey: stored.key, voiceSeconds: stored.seconds });
+    await this.notify(o, thread, from.role, PREVIEW_VOICE);
+    return this.view(o, thread, from, new Date(at.getTime() - 1).toISOString());
   }
 
   /** Staff read both conversations; reading does not mark them as read for anyone. */
@@ -139,6 +185,7 @@ export class ChatService {
           text: m.text,
           photo: photo ? this.photos.view(photo) : null,
           location: m.lat !== null && m.lng !== null ? { lat: m.lat, lng: m.lng } : null,
+          voice: m.voiceKey ? this.voice.view(m.voiceKey, m.voiceSeconds ?? 0) : null,
           at: m.createdAt.toISOString(),
         }),
       ),
@@ -146,45 +193,52 @@ export class ChatService {
   }
 
   private async send(o: OrderRow, thread: ChatThread, from: Reader, input: Send) {
+    this.check(o, thread, from);
+    const content: Content = {
+      kind: input.kind,
+      text: input.kind === 'location' ? null : (input.text ?? null),
+      photoId: input.kind === 'photo' ? input.photoId : null,
+      lat: input.kind === 'location' ? input.lat : null,
+      lng: input.kind === 'location' ? input.lng : null,
+    };
+    const now = await this.insert(o, thread, from, content, input.kind === 'photo' ? input.photoId : undefined);
+    const preview: [string, string] =
+      input.kind === 'text' ? [input.text, input.text] : input.kind === 'photo' ? ['📷 صورة', '📷 Photo'] : ['📍 موقع', '📍 Location'];
+    await this.notify(o, thread, from.role, preview);
+    return this.view(o, thread, from, new Date(now.getTime() - 1).toISOString());
+  }
+
+  private check(o: OrderRow, thread: ChatThread, from: Reader) {
     if (!SIDES[thread].includes(from.role)) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     if (!OPEN.includes(o.status) || !o.driverId) throw new ApiError('chat_closed', HttpStatus.CONFLICT);
+  }
+
+  /** No login behind the recipient's links, so a limit per order keeps them from being used to flood the driver. */
+  private async recipientLimit(orderId: string) {
+    const count = await this.kv.incr(`chat:recipient:${orderId}`, 60 * 60);
+    if (count > RECIPIENT_MESSAGES_PER_HOUR) throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  private async insert(o: OrderRow, thread: ChatThread, from: Reader, content: Content, photoId?: string): Promise<Date> {
     const now = new Date();
     await this.db.transaction(async (tx) => {
-      if (input.kind === 'photo') await this.photos.attach(tx, o.id, from.userId!, 'chat', [input.photoId]);
-      await tx.insert(messages).values({
-        orderId: o.id,
-        thread,
-        fromRole: from.role,
-        fromUserId: from.userId,
-        kind: input.kind,
-        text: input.kind === 'location' ? null : (input.text ?? null),
-        photoId: input.kind === 'photo' ? input.photoId : null,
-        lat: input.kind === 'location' ? input.lat : null,
-        lng: input.kind === 'location' ? input.lng : null,
-        createdAt: now,
-      });
+      if (photoId) await this.photos.attach(tx, o.id, from.userId!, 'chat', [photoId]);
+      await tx.insert(messages).values({ orderId: o.id, thread, fromRole: from.role, fromUserId: from.userId, ...content, createdAt: now });
       // Sending means you have seen the conversation up to here.
       await tx
         .insert(chatReads)
         .values({ orderId: o.id, thread, role: from.role, readAt: now })
         .onConflictDoUpdate({ target: [chatReads.orderId, chatReads.thread, chatReads.role], set: { readAt: now } });
     });
-    await this.notify(o, thread, from.role, input);
-    return this.view(o, thread, from, new Date(now.getTime() - 1).toISOString());
+    return now;
   }
 
   /** Tells the other side on their phone; the recipient has no app, and reads the page. */
-  private async notify(o: OrderRow, thread: ChatThread, from: ChatRole, input: Send) {
+  private async notify(o: OrderRow, thread: ChatThread, from: ChatRole, preview: [string, string]) {
     const to = SIDES[thread].find((r) => r !== from);
     const userId = to === 'seller' ? o.sellerId : to === 'driver' ? o.driverId : null;
     if (!userId) return;
     const names = await this.names(o);
-    const preview: [string, string] =
-      input.kind === 'text'
-        ? [input.text, input.text]
-        : input.kind === 'photo'
-          ? ['📷 صورة', '📷 Photo']
-          : ['📍 موقع', '📍 Location'];
     const who: [string, string] =
       from === 'recipient' ? [`الزبون ${names.recipient ?? ''}`.trim(), `Customer ${names.recipient ?? ''}`.trim()] : from === 'seller' ? [names.seller ?? 'التاجر', names.seller ?? 'The seller'] : [names.driver ?? 'السائق', names.driver ?? 'Your driver'];
     this.push.chat(userId, who, preview, { orderId: o.id, thread, code: orderCode(o.number) });

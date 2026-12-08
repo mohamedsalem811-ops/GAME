@@ -38,6 +38,8 @@ const ICONS = {
   ),
   alert: <Path d="M12 3.5l9.5 16.5h-19zM12 10v4.5M12 17.2v.3" />,
   forward: <Path d="M9 5.5l6.5 6.5L9 18.5" />,
+  play: <Path d="M8 5v14l11-7z" />,
+  pause: <Path d="M8.5 5.5v13M15.5 5.5v13" />,
   back: <Path d="M15 5.5L8.5 12l6.5 6.5" />,
   repeat: <Path d="M4 11a8 8 0 0 1 14-5.3M19 3.5v4.5h-4.5M20 13a8 8 0 0 1-14 5.3M5 20.5V16h4.5" />,
   qr: (

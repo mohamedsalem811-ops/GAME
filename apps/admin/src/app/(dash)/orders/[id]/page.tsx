@@ -144,6 +144,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <td><b>{L(...ROLE[m.from])}{m.fromName ? ` · ${m.fromName}` : ''}</b></td>
                     <td>
                       {m.text}
+                      {m.voice && <audio controls preload="metadata" src={m.voice.url} style={{ height: 36, verticalAlign: 'middle' }} aria-label={L(`رسالة صوتية، ${Math.round(m.voice.seconds)} ثانية`, `Voice message, ${Math.round(m.voice.seconds)} seconds`)} />}
                       {m.photo && <a href={m.photo.url} target="_blank" rel="noreferrer">{L('صورة', 'Photo')}</a>}
                       {m.location && <a href={`https://www.google.com/maps/search/?api=1&query=${m.location.lat},${m.location.lng}`} target="_blank" rel="noreferrer">{L('موقع', 'Location')}</a>}
                     </td>

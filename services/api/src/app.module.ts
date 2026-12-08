@@ -27,6 +27,8 @@ import { PublicController } from './orders/public.controller';
 import { DiskFileStore, FILE_STORE } from './photos/file-store';
 import { PhotosService } from './photos/photos.service';
 import { PhotosController } from './photos/photos.controller';
+import { VoiceService } from './voice/voice.service';
+import { VoiceController } from './voice/voice.controller';
 import { DriversService } from './drivers/drivers.service';
 import { AdminDriversController, DriverController } from './drivers/drivers.controller';
 import { SetupController } from './setup/setup.controller';
@@ -88,8 +90,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController],
-      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController],
+      providers: [UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService],
     };
   }
 

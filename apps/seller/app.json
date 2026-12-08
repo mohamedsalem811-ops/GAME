@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wasly",
     "slug": "wasly-seller",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "wasly",
@@ -73,6 +73,15 @@
         "expo-notifications",
         {
           "color": "#3E5C0A"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "وصّلي يستخدم الميكروفون لتسجيل رسائل صوتية في المحادثة. Wasly uses the microphone to record voice messages in a conversation.",
+          "recordAudioAndroid": true,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ]
     ],

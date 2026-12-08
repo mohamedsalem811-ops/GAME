@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { VoiceRecorder } from '@/components/voice-recorder';
 import { CHAT_POLL_MS, CHAT_TEXT_MAX, ChatMessage, ChatView, errorMessage, QUICK_REPLIES } from '@wasly/shared';
 
 const mapsLink = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
@@ -126,6 +127,7 @@ export function ChatPanel({ token, unread, open, driverName }: { token: string; 
               أرسل
             </button>
           </form>
+          <VoiceRecorder<ChatView> url={`/api/track/${token}/chat/voice`} label="سجّل رسالة صوتية" onSent={merge} disabled={busy} />
           <button className="btn btn-secondary" onClick={sendLocation} disabled={busy}>
             أرسل موقعي الآن للسائق
           </button>
@@ -157,6 +159,11 @@ function Bubble({ m }: { m: ChatMessage }) {
         <a href={mapsLink(m.location.lat, m.location.lng)} target="_blank" rel="noreferrer">
           {m.mine ? 'أرسلتَ موقعك. افتحه في الخريطة' : 'أرسل موقعه. افتحه في الخريطة'}
         </a>
+      )}
+      {m.voice && (
+        <audio controls preload="metadata" src={m.voice.url} aria-label={`رسالة صوتية، ${Math.round(m.voice.seconds)} ثانية`}>
+          <a href={m.voice.url}>استمع للرسالة الصوتية</a>
+        </audio>
       )}
       {m.text && <span>{m.text}</span>}
       <span className="small muted" style={{ alignSelf: 'flex-end' }}>

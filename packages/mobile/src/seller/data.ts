@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import type {
   AddressInput,
   AssignedDriver,
@@ -18,8 +18,9 @@ import type {
   SellerProfileInput,
   SellerDeal,
   VehicleType,
-} from '@wasly/shared';
-import { useAuth } from '../auth';
+} from "@wasly/shared";
+import { useAuth } from "../auth";
+import { voiceForm } from "../voice";
 
 export interface ZoneRef {
   id: string;
@@ -31,7 +32,7 @@ export interface SellerProfile {
   name: string | null;
   phone: string;
   shopName: string | null;
-  sellerType: 'shop' | 'individual' | 'social' | null;
+  sellerType: "shop" | "individual" | "social" | null;
   pageUrl: string | null;
   deal: SellerDeal | null;
   complete: boolean;
@@ -52,16 +53,34 @@ export interface SellerOrder {
   code: string;
   status: OrderStatus;
   createdAt: string;
-  pickup: { lat: number; lng: number; zone: ZoneRef | null; details: string | null };
+  pickup: {
+    lat: number;
+    lng: number;
+    zone: ZoneRef | null;
+    details: string | null;
+  };
   recipient: { name: string; phone: string };
-  drop: { lat: number | null; lng: number | null; zone: ZoneRef | null; landmark: string | null; area: string | null; details: string | null; locationShared: boolean };
+  drop: {
+    lat: number | null;
+    lng: number | null;
+    zone: ZoneRef | null;
+    landmark: string | null;
+    area: string | null;
+    details: string | null;
+    locationShared: boolean;
+  };
   locationToken: string | null;
-  parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
+  parcel: {
+    size: ParcelSize;
+    pieces: number;
+    weightKg: number;
+    description: string | null;
+  };
   photos: PhotoView[];
   vehicle: VehicleType;
   notes: string | null;
-  paymentMethod: 'cash' | 'transfer' | 'prepaid';
-  feePayer: 'recipient' | 'seller';
+  paymentMethod: "cash" | "transfer" | "prepaid";
+  feePayer: "recipient" | "seller";
   goodsAmount: number;
   quote: Quote | null;
   cancelledAt: string | null;
@@ -84,27 +103,65 @@ export interface SellerOrder {
 }
 
 /** Where recipients open their pin and tracking links. */
-export const TRACK_URL = (process.env.EXPO_PUBLIC_TRACK_URL ?? 'https://track-test.wasl.com.ly').replace(/\/$/, '');
+export const TRACK_URL = (
+  process.env.EXPO_PUBLIC_TRACK_URL ?? "https://track-test.wasl.com.ly"
+).replace(/\/$/, "");
 export const pinLink = (token: string) => `${TRACK_URL}/p/${token}`;
 export const trackLink = (token: string) => `${TRACK_URL}/t/${token}`;
 
 export function useSellerApi() {
   const { request } = useAuth();
   return {
-    profile: () => request<SellerProfile>('/seller/profile'),
-    updateProfile: (body: SellerProfileInput) => request<SellerProfile>('/seller/profile', { method: 'PATCH', body: JSON.stringify(body) }),
-    addresses: () => request<PickupAddress[]>('/seller/addresses'),
-    addAddress: (body: AddressInput) => request<PickupAddress>('/seller/addresses', { method: 'POST', body: JSON.stringify(body) }),
-    deleteAddress: (id: string) => request<void>(`/seller/addresses/${id}`, { method: 'DELETE' }),
-    zones: () => request<(ZoneRef & { color: string })[]>('/seller/zones'),
-    quote: (body: QuoteRequest) => request<QuoteResponse>('/seller/quote', { method: 'POST', body: JSON.stringify(body) }),
-    createOrder: (body: CreateOrderInput) => request<SellerOrder>('/seller/orders', { method: 'POST', body: JSON.stringify(body) }),
-    orders: (params = '') => request<{ orders: SellerOrder[]; next: string | null }>(`/seller/orders${params}`),
+    profile: () => request<SellerProfile>("/seller/profile"),
+    updateProfile: (body: SellerProfileInput) =>
+      request<SellerProfile>("/seller/profile", {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    addresses: () => request<PickupAddress[]>("/seller/addresses"),
+    addAddress: (body: AddressInput) =>
+      request<PickupAddress>("/seller/addresses", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    deleteAddress: (id: string) =>
+      request<void>(`/seller/addresses/${id}`, { method: "DELETE" }),
+    zones: () => request<(ZoneRef & { color: string })[]>("/seller/zones"),
+    quote: (body: QuoteRequest) =>
+      request<QuoteResponse>("/seller/quote", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    createOrder: (body: CreateOrderInput) =>
+      request<SellerOrder>("/seller/orders", {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    orders: (params = "") =>
+      request<{ orders: SellerOrder[]; next: string | null }>(
+        `/seller/orders${params}`,
+      ),
     order: (id: string) => request<SellerOrder>(`/seller/orders/${id}`),
     live: (id: string) => request<SellerLiveView>(`/seller/orders/${id}/live`),
-    chat: (id: string, after?: string) => request<ChatView>(`/seller/orders/${id}/chat${after ? `?after=${encodeURIComponent(after)}` : ''}`),
-    sendChat: (id: string, body: SendMessageInput) => request<ChatView>(`/seller/orders/${id}/chat`, { method: 'POST', body: JSON.stringify(body) }),
-    cancel: (id: string, reason?: string) => request<SellerOrder>(`/seller/orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+    chat: (id: string, after?: string) =>
+      request<ChatView>(
+        `/seller/orders/${id}/chat${after ? `?after=${encodeURIComponent(after)}` : ""}`,
+      ),
+    sendChat: (id: string, body: SendMessageInput) =>
+      request<ChatView>(`/seller/orders/${id}/chat`, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    sendVoice: async (id: string, uri: string) =>
+      request<ChatView>(`/seller/orders/${id}/chat/voice`, {
+        method: "POST",
+        body: await voiceForm(uri),
+      }),
+    cancel: (id: string, reason?: string) =>
+      request<SellerOrder>(`/seller/orders/${id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }),
   };
 }
 
@@ -123,7 +180,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
       setData(await loadRef.current());
       setError(null);
     } catch (err) {
-      setError((err as { code?: string }).code ?? 'network');
+      setError((err as { code?: string }).code ?? "network");
     } finally {
       setLoading(false);
     }

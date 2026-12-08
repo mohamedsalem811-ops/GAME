@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   addressSchema,
@@ -16,6 +16,7 @@ import type { AccessPayload } from '../auth/tokens.service';
 import { PricingService } from '../pricing/pricing.service';
 import { TrackingService } from './tracking.service';
 import { ChatService } from './chat.service';
+import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 import { OrdersService } from './orders.service';
 
 export const listQuerySchema = z.object({
@@ -118,6 +119,13 @@ export class SellerController {
   @HttpCode(200)
   chatSend(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(sendMessageSchema)) body: z.output<typeof sendMessageSchema>) {
     return this.chat.sendSeller(me.sub, id, body);
+  }
+
+  @Post('orders/:id/chat/voice')
+  @HttpCode(200)
+  @VoiceUpload()
+  chatVoice(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: UploadedAudio) {
+    return this.chat.sendSellerVoice(me.sub, id, audioOf(file));
   }
 
   @Post('orders/:id/cancel')

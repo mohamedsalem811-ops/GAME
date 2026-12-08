@@ -13,7 +13,7 @@ export type ChatThread = (typeof CHAT_THREADS)[number];
 export const CHAT_ROLES = ['seller', 'driver', 'recipient', 'staff'] as const;
 export type ChatRole = (typeof CHAT_ROLES)[number];
 
-export const CHAT_KINDS = ['text', 'photo', 'location'] as const;
+export const CHAT_KINDS = ['text', 'photo', 'location', 'voice'] as const;
 export type ChatKind = (typeof CHAT_KINDS)[number];
 
 export const CHAT_TEXT_MAX = 1000;
@@ -21,6 +21,19 @@ export const CHAT_TEXT_MAX = 1000;
 export const RECIPIENT_MESSAGES_PER_HOUR = 40;
 /** How often an open conversation checks for new messages. */
 export const CHAT_POLL_MS = 3000;
+
+/** A voice note is at most this long; recording stops by itself here. */
+export const VOICE_MAX_SECONDS = 30;
+/** Shorter than this is almost always a slip of the finger. */
+export const VOICE_MIN_SECONDS = 1;
+/** The upload limit: 30 seconds from any phone or browser fits well under it. */
+export const MAX_VOICE_BYTES = 3 * 1024 * 1024;
+
+/** A voice note, re-encoded on the server so every phone and browser can play it. */
+export interface VoiceView {
+  url: string;
+  seconds: number;
+}
 
 const point = { lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) };
 
@@ -52,6 +65,7 @@ export interface ChatMessage {
   text: string | null;
   photo: PhotoView | null;
   location: LatLng | null;
+  voice: VoiceView | null;
   at: string;
 }
 

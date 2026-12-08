@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   callSchema,
@@ -21,6 +21,7 @@ import { ZodPipe } from '../common/zod-pipe';
 import { DispatchService } from './dispatch.service';
 import { JobService } from './job.service';
 import { ChatService } from '../orders/chat.service';
+import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 
 const threadPipe = new ZodPipe(z.enum(CHAT_THREADS));
 
@@ -55,6 +56,18 @@ export class DriverWorkController {
     @Body(new ZodPipe(sendMessageSchema)) body: z.output<typeof sendMessageSchema>,
   ) {
     return this.chat.sendDriver(me.sub, id, thread, body);
+  }
+
+  @Post('orders/:id/chat/:thread/voice')
+  @HttpCode(HttpStatus.OK)
+  @VoiceUpload()
+  chatVoice(
+    @CurrentUser() me: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('thread', threadPipe) thread: ChatThread,
+    @UploadedFile() file: UploadedAudio,
+  ) {
+    return this.chat.sendDriverVoice(me.sub, id, thread, audioOf(file));
   }
 
   @Get('work')

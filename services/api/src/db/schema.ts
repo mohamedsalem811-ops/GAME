@@ -371,6 +371,9 @@ export const messages = pgTable(
     photoId: uuid('photo_id').references(() => photos.id),
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
+    /** A voice note: where the file is kept, and its length. */
+    voiceKey: text('voice_key'),
+    voiceSeconds: doublePrecision('voice_seconds'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('messages_order_thread_idx').on(t.orderId, t.thread, t.createdAt)],

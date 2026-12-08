@@ -21,6 +21,7 @@
     "expo-font": "*",
     "expo-haptics": "*",
     "expo-localization": "*",
+    "expo-audio": "*",
     "expo-location": "*",
     "expo-router": "*",
     "expo-secure-store": "*",

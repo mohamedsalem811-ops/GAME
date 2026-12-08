@@ -16,6 +16,8 @@ import { DispatchService } from '../src/dispatch/dispatch.service';
 import sharp from 'sharp';
 import { PushService } from '../src/push/push.service';
 import { DEV_PUSH_LOG_KEY } from '../src/push/push-sender';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -237,5 +239,55 @@ describeDb('chat: seller with driver, driver with recipient (e2e)', () => {
     await say('A', order.id, 'seller_driver', { kind: 'text', text: 'تم' }).expect(409);
     // The driver can still read the history.
     await driverChat('A', order.id, 'seller_driver').expect(200);
+  });
+
+  /** A test tone, recorded the way a browser (webm) or a phone (m4a) would send it. */
+  function tone(seconds: number, format: 'webm' | 'm4a') {
+    const out = join(filesDir, `tone-${seconds}.${format}`);
+    const codec = format === 'webm' ? ['-c:a', 'libopus'] : ['-c:a', 'aac'];
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`, ...codec, out]);
+    return readFileSync(out);
+  }
+
+  it('carries voice notes from the apps, the tracking page and the pin page, cut at 30 seconds, playable with byte ranges', async () => {
+    const order = await assigned('A');
+    const pinToken = 'pinVoiceToken1234';
+    await pool.query(`update orders set location_token = $2 where id = $1`, [order.id, pinToken]);
+    const short = tone(3, 'webm');
+
+    // The recipient leaves directions on the pin page; they land in the driver's conversation with them.
+    const pin = (await http().post(`/api/public/locate/${pinToken}/voice`).attach('audio', short, { filename: 'v.webm', contentType: 'audio/webm' }).expect(200)).body;
+    expect(pin.seconds).toBeGreaterThan(2.5);
+    expect(pin.seconds).toBeLessThan(3.5);
+    expect((await work('A')).job.unread).toEqual({ driver_recipient: 1 });
+    const heard = (await driverChat('A', order.id, 'driver_recipient').expect(200)).body.messages;
+    expect(heard.map((m: { from: string; kind: string }) => [m.from, m.kind])).toEqual([['recipient', 'voice']]);
+
+    // Plays everywhere: one format, and parts of the file on request (Safari asks for those).
+    const url = new URL(heard[0].voice.url);
+    const whole = await http().get(url.pathname + url.search).expect(200);
+    expect(whole.headers['content-type']).toBe('audio/mp4');
+    const head = await http().get(url.pathname + url.search).set('Range', 'bytes=0-99').expect(206);
+    expect(head.headers['content-range']).toBe(`bytes 0-99/${whole.body.length}`);
+    expect(head.body.length).toBe(100);
+    await http().get(url.pathname + url.search.replace(/s=[^&]+/, 's=wrong')).expect(404);
+
+    // Longer than allowed is cut, not refused; garbage is refused.
+    const long = (await http()
+      .post(`/api/driver/orders/${order.id}/chat/seller_driver/voice`)
+      .set('Authorization', d.A.auth)
+      .attach('audio', tone(40, 'm4a'), { filename: 'v.m4a', contentType: 'audio/m4a' })
+      .expect(200)).body;
+    expect(long.messages.at(-1).voice.seconds).toBeLessThanOrEqual(30);
+    expect(long.messages.at(-1).voice.seconds).toBeGreaterThan(29);
+    const bad = await http().post(`/api/seller/orders/${order.id}/chat/voice`).set('Authorization', seller).attach('audio', Buffer.from('not audio'), 'v.m4a').expect(422);
+    expect(bad.body.error).toBe('invalid_voice');
+    await http().post(`/api/seller/orders/${order.id}/chat/voice`).set('Authorization', seller).attach('audio', short, 'v.webm').expect(200);
+    expect((await work('A')).job.unread).toEqual({ seller_driver: 1 });
+
+    // From the tracking page too.
+    const token = (await sellerOrder(order.id)).trackToken;
+    const sent = (await http().post(`/api/public/track/${token}/chat/voice`).attach('audio', short, 'v.webm').expect(200)).body;
+    expect(sent.messages.at(-1)).toMatchObject({ from: 'recipient', kind: 'voice', mine: true });
   });
 });

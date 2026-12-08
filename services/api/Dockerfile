@@ -14,6 +14,8 @@ RUN pnpm --filter @wasly/shared build && pnpm --filter @wasly/api build \
 
 FROM node:22-alpine
 ENV NODE_ENV=production
+# Converts voice notes from phones and browsers into one format every device plays.
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/package.json ./

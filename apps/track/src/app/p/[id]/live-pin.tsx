@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd } from '@wasly/shared';
+import { errorMessage, formatLyd, VOICE_MAX_SECONDS } from '@wasly/shared';
+import { VoiceRecorder } from '@/components/voice-recorder';
 import { GrowthFooter, ShopHeader } from '@/components/brand';
 import type { LocateInfo } from '@/lib/api';
 
@@ -17,6 +18,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
   const [details, setDetails] = useState(info.landmark ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [voiceSent, setVoiceSent] = useState<number | null>(null);
   const [done, setDone] = useState<{ toPay: number } | null>(info.shared && info.toPay !== null ? { toPay: info.toPay } : null);
   const [moveAgain, setMoveAgain] = useState(false);
   const shop = info.shopName ?? 'المتجر';
@@ -101,6 +103,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             <p className="small muted">قل هذا الرمز للسائق عندما تستلم الطرد فقط، ولا تعطه لأحد قبل ذلك.</p>
           </section>
         ) : null}
+        <VoiceNote token={token} sent={voiceSent} onSent={setVoiceSent} />
         {info.trackToken ? (
           <a className="btn btn-primary" href={`/t/${info.trackToken}`}>
             تابع طلبك على الخريطة
@@ -138,6 +141,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
         <label htmlFor="details">أقرب معلم (اختياري)</label>
         <input id="details" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="مثلًا: العمارة الثانية بعد الجامع، الدور الثالث" maxLength={200} />
       </div>
+      <VoiceNote token={token} sent={voiceSent} onSent={setVoiceSent} />
 
       {errorText ? (
         <p role="alert" style={{ color: 'var(--danger)' }}>
@@ -154,6 +158,26 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
       )}
       <GrowthFooter />
     </main>
+  );
+}
+
+/** Directions for the driver, spoken: easier than typing them for many people. */
+function VoiceNote({ token, sent, onSent }: { token: string; sent: number | null; onSent: (seconds: number) => void }) {
+  if (sent !== null) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <p className="small" style={{ color: 'var(--success)', margin: 0 }} aria-live="polite">
+          وصلت رسالتك الصوتية ({Math.round(sent)} ثانية)، وسيسمعها السائق.
+        </p>
+        <VoiceRecorder<{ seconds: number }> url={`/api/locate/${token}/voice`} label="سجّل رسالة أخرى" onSent={(d) => onSent(d.seconds)} />
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <span className="small muted">أو قل للسائق كيف يصل لبابك برسالة صوتية (حتى {VOICE_MAX_SECONDS} ثانية، اختياري).</span>
+      <VoiceRecorder<{ seconds: number }> url={`/api/locate/${token}/voice`} label="سجّل وصفًا صوتيًا للسائق" onSent={(d) => onSent(d.seconds)} />
+    </div>
   );
 }
 

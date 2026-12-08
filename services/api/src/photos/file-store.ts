@@ -16,8 +16,8 @@ export interface FileStore {
 
 export const FILE_STORE = Symbol('FILE_STORE');
 
-/** Keys we create ourselves look like photos/2026/12/<uuid>.jpg; nothing else is accepted. */
-const KEY = /^[a-z]+\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.jpg$/;
+/** Keys we create ourselves look like photos/2026/12/<uuid>.jpg or voice/2026/12/<uuid>.m4a; nothing else is accepted. */
+const KEY = /^[a-z]+\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.(jpg|m4a)$/;
 
 export class DiskFileStore implements FileStore {
   private readonly root: string;
