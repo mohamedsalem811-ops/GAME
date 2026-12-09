@@ -106,8 +106,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   production_server: {
     ar: 'خادم الإطلاق الرسمي',
     en: 'Launch server',
-    howAr: 'خادم منفصل عن خادم الاختبار (4 معالجات، 8 GB ذاكرة، 80 GB قرص)، وسجلات DNS: api.wasl.com.ly وadmin.wasl.com.ly وwasl.com.ly. خطوات التجهيز والنشر والرجوع لنسخة سابقة في docs/production.md، وجُرّبت كلها على خادم الاختبار.',
-    howEn: 'A server separate from the test one (4 vCPU, 8 GB RAM, 80 GB disk), and DNS records for api.wasl.com.ly, admin.wasl.com.ly and wasl.com.ly. Setup, deploy and rollback steps are in docs/production.md, all rehearsed on the test server.',
+    howAr: 'نفس خادم الاختبار بعد ترقيته في Libyan Spider إلى 4 معالجات و8 GB ذاكرة و80 GB قرص على الأقل، وسجلات DNS: api.wasl.com.ly وadmin.wasl.com.ly وwasl.com.ly تشير إليه. بعدها يحوّله Claude إلى خادم الإطلاق ويمسح بيانات الاختبار. الخطوات في docs/production.md.',
+    howEn: 'The test server itself, upgraded at Libyan Spider to at least 4 vCPU, 8 GB RAM and 80 GB disk, with DNS records for api.wasl.com.ly, admin.wasl.com.ly and wasl.com.ly pointing to it. Then Claude turns it into the launch server and clears the test data. Steps in docs/production.md.',
   },
   google_maps: {
     ar: 'مفتاح خرائط Google',

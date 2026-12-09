@@ -30,6 +30,26 @@ the map tile provider and the off-site backup storage. Then check:
 
 It lists each item as ok, WARN or FAIL. A production deploy stops on any FAIL.
 
+### Decided 9 December 2026: the test server becomes the launch server
+
+There is one server. Before the pilot it is upgraded at Libyan Spider (4 vCPU, 8 GB RAM, 80 GB
+disk or more) and switched over, in this order:
+
+1. A last copy of the test database is kept in `backups/` (and off-site), then the test data is
+   cleared: the pilot starts with no test orders, users or money.
+2. DNS: `api.wasl.com.ly`, `admin.wasl.com.ly` and `wasl.com.ly` point to the server; the
+   `-test` names are removed once the new ones answer.
+3. `/opt/wasly/.env`: `WASLY_ENV=production`, the production domains and CORS origins, a new
+   JWT secret (everyone logs in again), `RESALA_TEST_MODE` off, the rotated Resala key.
+4. GitHub: the automatic test deploy on every push is switched off (it would be refused anyway,
+   because `deploy.sh` checks `WASLY_ENV`); updates go through *Deploy production* from then on.
+   `UPTIME_URLS` gets the production addresses.
+5. `production-check.sh` until "Ready.", then the production deploy and the smoke test.
+6. The apps' preview builds pointed at the test server; the pilot uses production builds.
+
+Without a separate test server, every update is checked by CI and the e2e tests first, a database
+copy is taken before each deploy, and *rollback* brings back the previous version in one step.
+
 ## GitHub
 
 In the repository settings, **Environments → New environment → `production`**:
