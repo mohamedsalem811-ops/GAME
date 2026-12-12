@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-off named tasks on the server, run by GitHub Actions (server-task.yml) as user wasly.
 #   server-task.sh check        read-only: what the server is and what it holds. Prints no secrets.
+#   server-task.sh switch       move to the real addresses (api., admin., wasl.com.ly, www); the old -test ones keep working.
 # Only the tasks named here can run; there is no way to pass other commands.
 set -uo pipefail
 cd /opt/wasly
@@ -42,7 +43,50 @@ check() {
   ./production-check.sh || true
 }
 
+env_set() {
+  if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
+}
+
+switch() {
+  echo "== Copies before the change"
+  stamp=$(date +%F-%H%M)
+  cp -p .env ".env.before-switch-$stamp"
+  docker compose exec -T postgres pg_dump -U wasly -Fc wasly > "backups/before-switch-$stamp.dump"
+  ls -l "backups/before-switch-$stamp.dump" | awk '{print $5, $9}'
+
+  echo "== New addresses (the server stays in test mode until the production checklist is done)"
+  env_set API_DOMAIN api.wasl.com.ly
+  env_set ADMIN_DOMAIN admin.wasl.com.ly
+  env_set TRACK_DOMAIN wasl.com.ly
+  env_set WWW_DOMAIN www.wasl.com.ly
+  env_set API_ALIAS api-test.wasl.com.ly
+  env_set ADMIN_ALIAS admin-test.wasl.com.ly
+  env_set TRACK_ALIAS track-test.wasl.com.ly
+  env_set CORS_EXTRA ,https://admin-test.wasl.com.ly
+  for k in WASLY_ENV API_DOMAIN ADMIN_DOMAIN TRACK_DOMAIN WWW_DOMAIN API_ALIAS ADMIN_ALIAS TRACK_ALIAS; do echo "$k=$(env_get $k)"; done
+
+  echo "== Restart with the new settings"
+  docker compose up -d --remove-orphans 2>&1 | tail -n 20
+
+  echo "== HTTPS on every name (certificates can take a minute)"
+  ok=1
+  for host in api.wasl.com.ly admin.wasl.com.ly wasl.com.ly www.wasl.com.ly api-test.wasl.com.ly admin-test.wasl.com.ly track-test.wasl.com.ly; do
+    path=/; [ "${host%%.*}" = api ] || [ "${host%%.*}" = api-test ] && path=/api/health
+    code=000
+    for _ in $(seq 1 24); do
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$host:443:127.0.0.1" "https://$host$path" || true)
+      case "$code" in 2*|3*) break ;; esac
+      sleep 5
+    done
+    echo "$host$path -> $code"
+    case "$code" in 2*|3*) ;; *) ok=0 ;; esac
+  done
+  [ $ok = 1 ] || { echo "Some names did not answer. Caddy log:"; docker compose logs --tail 40 caddy; exit 1; }
+  echo "== Done"
+}
+
 case "${1:-}" in
   check) check ;;
+  switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;
 esac

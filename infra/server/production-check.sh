@@ -47,7 +47,7 @@ grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf && pass "Firewall is on" || fail "Fire
 sshd_conf=$(cat /etc/ssh/sshd_config.d/*.conf 2>/dev/null)
 grep -q '^PasswordAuthentication no' <<<"$sshd_conf" && pass "SSH passwords are off" || fail "SSH password logins are on"
 grep -q '^PermitRootLogin no' <<<"$sshd_conf" && pass "SSH root login is off" || fail "SSH root login is on"
-[ "$(cat /etc/timezone 2>/dev/null || timedatectl show -p Timezone --value 2>/dev/null)" = Africa/Tripoli ] && pass "Time zone is Tripoli" || warn "Time zone is not Africa/Tripoli"
+[ "$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null)" = Africa/Tripoli ] && pass "Time zone is Tripoli" || warn "Time zone is not Africa/Tripoli"
 free_gb=$(df -BG --output=avail . | tail -1 | tr -dc 0-9)
 [ "${free_gb:-0}" -ge 20 ] && pass "Disk: ${free_gb} GB free" || { [ "${free_gb:-0}" -ge 8 ] && warn "Disk: only ${free_gb} GB free" || fail "Disk: only ${free_gb} GB free"; }
 mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)

@@ -18,6 +18,10 @@ services:
       API_DOMAIN: ${API_DOMAIN}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN}
       TRACK_DOMAIN: ${TRACK_DOMAIN:?set TRACK_DOMAIN in .env}
+      API_ALIAS: ${API_ALIAS:-}
+      ADMIN_ALIAS: ${ADMIN_ALIAS:-}
+      TRACK_ALIAS: ${TRACK_ALIAS:-}
+      WWW_DOMAIN: ${WWW_DOMAIN:-http://www.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -39,7 +43,7 @@ services:
       RESALA_SENDER: ${RESALA_SENDER:-}
       RESALA_TEST_MODE: ${RESALA_TEST_MODE:-false}
       SUPER_ADMIN_PHONE: ${SUPER_ADMIN_PHONE}
-      CORS_ORIGINS: https://${ADMIN_DOMAIN}
+      CORS_ORIGINS: https://${ADMIN_DOMAIN}${CORS_EXTRA:-}
       FILES_DIR: /data/files
       PUBLIC_API_URL: https://${API_DOMAIN}
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}

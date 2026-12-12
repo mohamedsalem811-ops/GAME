@@ -6,7 +6,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [check]
+        options: [check, switch]
         default: check
 
 jobs:
