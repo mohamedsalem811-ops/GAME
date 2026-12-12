@@ -24,6 +24,7 @@ import { useDebounced, useLoad, useSellerApi } from './data';
 import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
 import { PhotoPicker, usePhotoUploads } from '../photos';
 import { newRequestKey } from '../api';
+import { TermsGate } from './terms';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 
@@ -34,6 +35,7 @@ export function SellerNewOrderScreen() {
   const sellerApi = useSellerApi();
   const addresses = useLoad(sellerApi.addresses);
   const zones = useLoad(sellerApi.zones);
+  const terms = useLoad(sellerApi.terms);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -170,10 +172,28 @@ export function SellerNewOrderScreen() {
       }, orderKey.current);
       router.replace(`/orders/${order.id}` as never);
     } catch (e) {
-      setError((e as { code?: string }).code ?? 'network');
+      const code = (e as { code?: string }).code ?? 'network';
+      // The terms changed while the form was open: show the terms card again.
+      if (code === 'terms_needed') void terms.reload(true);
+      setError(code);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (terms.data?.needed) {
+    return (
+      <Screen>
+        <TopBar title={L('طلب جديد', 'New order')} home="/home" />
+        <TermsGate
+          status={terms.data}
+          onAccepted={(s) => {
+            terms.setData(s);
+            setError(null);
+          }}
+        />
+      </Screen>
+    );
   }
 
   if (noAddress) {

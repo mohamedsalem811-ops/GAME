@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { DEFAULT_PRIVACY_SETTINGS, PrivacySettings } from '@wasly/shared';
+import { DEFAULT_LEGAL_SETTINGS, DEFAULT_PRIVACY_SETTINGS, formatLyd, LAWYER_BLANK, LegalSettings, PrivacySettings } from '@wasly/shared';
 import { apiFetch } from '@/lib/api';
 import { Mark } from './brand';
 
@@ -16,17 +16,35 @@ export async function legalLang(searchParams: Promise<{ lang?: string | string[]
 
 export interface PrivacyInfo extends PrivacySettings {
   office: { address: string; hours: string; phone: string | null };
+  /** The lawyer's blanks, set in admin Settings. */
+  legal: LegalSettings;
 }
 
 /** The retention periods the super admin set, so the policy never drifts from what the system does. */
 export async function privacyInfo(): Promise<PrivacyInfo> {
   try {
     const res = await apiFetch('/public/privacy');
-    if (res.ok) return (await res.json()) as PrivacyInfo;
+    if (res.ok) {
+      const info = (await res.json()) as PrivacyInfo;
+      return { ...info, legal: info.legal ?? DEFAULT_LEGAL_SETTINGS };
+    }
   } catch {
     /* falls through to the defaults */
   }
-  return { ...DEFAULT_PRIVACY_SETTINGS, office: { address: '', hours: '', phone: null } };
+  return { ...DEFAULT_PRIVACY_SETTINGS, office: { address: '', hours: '', phone: null }, legal: DEFAULT_LEGAL_SETTINGS };
+}
+
+/** The compensation ceiling in words, or the lawyer's blank until it is set. */
+export function capText(legal: LegalSettings, lang: LegalLang) {
+  if (legal.compensationCap === null) return LAWYER_BLANK[lang];
+  return lang === 'ar' ? `${formatLyd(legal.compensationCap)} دينار ليبي` : `${formatLyd(legal.compensationCap)} Libyan dinars`;
+}
+
+/** How long financial records are kept, or the lawyer's blank until it is set. */
+export function recordsText(legal: LegalSettings, lang: LegalLang) {
+  if (legal.recordsYears === null) return LAWYER_BLANK[lang];
+  const n = legal.recordsYears;
+  return lang === 'ar' ? `${n} ${n === 1 ? 'سنة' : n === 2 ? 'سنتين' : n <= 10 ? 'سنوات' : 'سنة'}` : `${n} year${n === 1 ? '' : 's'}`;
 }
 
 const PAGES = [

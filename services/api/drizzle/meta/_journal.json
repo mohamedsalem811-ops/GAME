@@ -134,6 +134,13 @@
       "when": 1796769645152,
       "tag": "0018_pilot_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797087758277,
+      "tag": "0019_terms_acceptance",
+      "breakpoints": true
     }
   ]
 }

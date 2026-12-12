@@ -77,6 +77,9 @@ export const users = pgTable('users', {
   deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }),
   /** Personal details erased; money and order records kept without them. */
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  /** The terms version this person last accepted in the app, and when. Sellers must accept before ordering. */
+  termsAcceptedVersion: integer('terms_accepted_version'),
+  termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   ...timestamps,
 });
 

@@ -1,6 +1,7 @@
 import { ContractForm } from '@/components/contract-form';
 import { DispatchForm } from '@/components/dispatch-form';
 import { FinanceForm } from '@/components/finance-form';
+import { LegalForm } from '@/components/legal-form';
 import { OfficeForm } from '@/components/office-form';
 import { PrivacyForm } from '@/components/privacy-form';
 import { SettingsForm } from '@/components/settings-form';
@@ -33,6 +34,7 @@ export default async function SettingsPage() {
       <DispatchForm lang={lang} canEdit={canEdit} />
       <OfficeForm lang={lang} canEdit={canEdit} />
       <ContractForm lang={lang} canEdit={canEdit} />
+      <LegalForm lang={lang} canEdit={canEdit} />
       <PrivacyForm lang={lang} canEdit={canEdit} />
     </div>
   );

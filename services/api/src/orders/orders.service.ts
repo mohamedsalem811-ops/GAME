@@ -19,6 +19,7 @@ import {
   DEFAULT_DISPATCH_SETTINGS,
   dispatchSettingsSchema,
 } from '@wasly/shared';
+import { requireTerms } from '../privacy/legal';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
@@ -226,6 +227,7 @@ export class OrdersService {
     // A suspended seller's sign-in may not have run out yet.
     const [me] = await this.db.select({ status: users.status }).from(users).where(eq(users.id, sellerId));
     if (me?.status === 'suspended') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
+    await requireTerms(this.db, sellerId);
     const ctx = await this.pricing.context();
     const { pickup, pickupZone, dropZone, deal } = await this.resolve(sellerId, req, ctx);
 

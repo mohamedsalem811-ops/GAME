@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Inject, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { deletionRequestSchema, privacySettingsSchema } from '@wasly/shared';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
@@ -6,6 +6,8 @@ import type { AccessPayload } from '../auth/tokens.service';
 import { ZodPipe } from '../common/zod-pipe';
 import { PrivacyService } from './privacy.service';
 import { DriversService } from '../drivers/drivers.service';
+import { DB, Db } from '../db/database';
+import { legalSettings } from './legal';
 
 @Controller()
 @UseGuards(AuthGuard)
@@ -46,11 +48,16 @@ export class PublicPrivacyController {
   constructor(
     private readonly privacy: PrivacyService,
     private readonly drivers: DriversService,
+    @Inject(DB) private readonly db: Db,
   ) {}
 
   @Get('privacy')
   async info() {
-    const [settings, office] = await Promise.all([this.privacy.settings(), this.drivers.office()]);
-    return { ...settings, office: { address: office.address, hours: office.hours, phone: office.phone || null } };
+    const [settings, office, legal] = await Promise.all([this.privacy.settings(), this.drivers.office(), legalSettings(this.db)]);
+    return {
+      ...settings,
+      office: { address: office.address, hours: office.hours, phone: office.phone || null },
+      legal: { compensationCap: legal.compensationCap, recordsYears: legal.recordsYears, termsVersion: legal.termsVersion },
+    };
   }
 }

@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { COMPANY, LegalPage, OfficeLine, legalDate, legalLang, privacyInfo } from '@/components/legal';
+import { COMPANY, LegalPage, OfficeLine, legalDate, legalLang, privacyInfo, recordsText } from '@/components/legal';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'سياسة الخصوصية | Privacy policy · وصّلي Wasly' };
 
-const UPDATED = '2026-12-08';
+const UPDATED = '2026-12-12';
 
 /** What Wasly collects, why, who sees it and for how long. The periods come live from the dashboard. */
 export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
@@ -90,7 +90,16 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
           <li>{L('خرائط Google في التطبيقات، ومزوّد صور الخرائط في صفحات الويب: المنطقة المعروضة على الخريطة.', 'Google Maps in the apps, and a map tile provider on the web pages: the area shown on the map.')}</li>
           <li>{L('شركة استضافة الخوادم التي تعمل عليها الخدمة، وخدمة تخزين النسخ الاحتياطية إن فُعّلت.', 'The server hosting company the service runs on, and the backup storage service, if switched on.')}</li>
         </ul>
-        <p>{L('لا نعطي بياناتك لغيرهم إلا إن طلبتها جهة رسمية بأمر قانوني.', 'We give your data to no one else, unless an authority requires it by law.')}</p>
+        <p>{L('لا نعطي بياناتك لغيرهم، إلا في هذه الحالات:', 'We give your data to no one else, except:')}</p>
+        <ul>
+          <li>{L('إذا طلبتها جهة قضائية أو أمنية ليبية بطلب رسمي.', 'When a Libyan judicial or security authority asks for it by official request.')}</li>
+          <li>
+            {L(
+              'لحماية حقوقنا أمام القضاء أو جهات التحصيل، ومنها: بيانات السائق وكشف حسابه والعقد الموقّع والتنبيهات المرسلة إليه، إذا لم يسدّد أمانة التحصيل التي في يده.',
+              'To protect our rights in court or with a collection body. This includes a driver’s details, statement, signed contract and the notices sent to them, if they do not pay back the cash they collected for us.',
+            )}
+          </li>
+        </ul>
       </section>
 
       <section>
@@ -121,7 +130,12 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
             </tr>
             <tr>
               <td>{L('الطلبات وسجلات المال والعقود الموقّعة', 'Orders, money records and signed contracts')}</td>
-              <td>{L('المدة التي يفرضها القانون، دون اسم أو رقم من حُذف حسابه', 'As long as the law requires, without the name or number of anyone whose account was deleted')}</td>
+              <td>
+                {L(
+                  `${recordsText(info.legal, 'ar')}، أو أكثر إن فرض القانون ذلك أو كان هناك نزاع أو مبلغ غير مسدّد`,
+                  `${recordsText(info.legal, 'en')}, or longer if the law requires it or there is a dispute or an unpaid amount`,
+                )}
+              </td>
             </tr>
             <tr>
               <td>{L('تقارير الأعطال', 'Error reports')}</td>
@@ -148,8 +162,8 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
           <li>{L('أن تصحّح ما هو خطأ.', 'To correct what is wrong.')}</li>
           <li>
             {L(
-              <>أن تحذف حسابك. <Link href={`/delete-account?lang=${lang}`}>كيف تحذف حسابك</Link>.</>,
-              <>To delete your account. <Link href={`/delete-account?lang=${lang}`}>How to delete your account</Link>.</>,
+              <>أن تحذف حسابك. <Link href={`/delete-account?lang=${lang}`}>كيف تحذف حسابك</Link>. حذف الحساب لا يُسقط أي مبلغ مستحق عليك، ولا يوقف المطالبة به أو تحصيله، ونحتفظ بما يلزم لذلك.</>,
+              <>To delete your account. <Link href={`/delete-account?lang=${lang}`}>How to delete your account</Link>. Deleting your account does not cancel any amount you owe, nor stop us claiming or collecting it, and we keep what that needs.</>,
             )}
           </li>
           <li>{L('المستلم الذي يريد محو بياناته قبل المدة أعلاه يراسلنا من «المساعدة» في صفحة التتبع أو يتصل بالمكتب.', 'A recipient who wants their details erased sooner than the period above can write to us from Help on the tracking page, or call the office.')}</li>

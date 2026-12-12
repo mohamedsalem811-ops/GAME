@@ -88,8 +88,9 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   privacy_terms: {
     ar: 'سياسة الخصوصية وشروط الاستخدام',
     en: 'Privacy policy and terms of use',
-    howAr: 'يطلبها متجر Google Play وApple. المسودات منشورة على موقع التتبع: ‎/privacy و‎/terms و‎/delete-account، وعليها علامة «مسودة». أعطها لمحامٍ، خاصة ما بين قوسين [ ]: سقف التعويض، ومدة حفظ السجلات، ومهلة الحذف، والمحكمة المختصة. أرسل لي التعديلات وأزيل علامة المسودة.',
-    howEn: 'Google Play and Apple require them. The drafts are live on the tracking site at /privacy, /terms and /delete-account, marked “Draft”. Give them to a lawyer, especially the parts in [ ]: the compensation cap, how long records are kept, the deletion deadline, and the courts. Send me the changes and I’ll remove the draft mark.',
+    howAr: 'يطلبها متجر Google Play وApple. النصوص منشورة على موقع التتبع: ‎/privacy و‎/terms و‎/delete-account، وعليها علامة «مسودة»، ومعها عقد السائقين الجديد. أعطها لمحامٍ. أقصى تعويض للطرد ومدة حفظ السجلات المالية يملؤها المحامي بنفسه من الإعدادات ← «الشروط: ما يحدده المحامي»، وحتى ذلك تظهر «[يحدده المحامي]». أرسل لي أي تعديل آخر في النص وأزيل علامة المسودة.',
+    howEn: 'Google Play and Apple require them. The texts are live on the tracking site at /privacy, /terms and /delete-account, marked “Draft”, along with the new driver contract. Give them to a lawyer. The most compensation per parcel and how long financial records are kept are filled in directly in Settings → “Terms: what the lawyer sets”; until then “[to be set by the lawyer]” shows. Send me any other change to the text and I’ll remove the draft mark.',
+    href: '/settings',
   },
   name_legal: {
     ar: 'الاسم والسجل التجاري',

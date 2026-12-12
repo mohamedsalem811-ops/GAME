@@ -22,6 +22,7 @@ import type {
   VehicleType,
   ReturnCheckInput,
   TicketSummary,
+  TermsStatus,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -132,6 +133,12 @@ export function useSellerApi() {
       request<SellerProfile>("/seller/profile", {
         method: "PATCH",
         body: JSON.stringify(body),
+      }),
+    terms: () => request<TermsStatus>("/me/terms"),
+    acceptTerms: (version: number) =>
+      request<TermsStatus>("/me/terms", {
+        method: "POST",
+        body: JSON.stringify({ version }),
       }),
     addresses: () => request<PickupAddress[]>("/seller/addresses"),
     addAddress: (body: AddressInput) =>

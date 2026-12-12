@@ -42,6 +42,8 @@ describeDb('dispatch: online drivers, offers and accepting (e2e)', () => {
     const entries = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e));
     const code = entries.reverse().find((e: { phone: string }) => e.phone === e164).message.match(/(\d{6})/)[1];
     const res = await http().post('/api/auth/otp/verify').send({ phone, app: appName, code }).expect(200);
+    // Sellers accept the terms before ordering; every test seller has.
+    if (appName === 'seller' && res.status === 200) await http().post('/api/me/terms').set('Authorization', `Bearer ${res.body.accessToken}`).send({ version: 1 }).expect(200);
     return { auth: `Bearer ${res.body.accessToken}`, id: res.body.user.id as string };
   }
 
