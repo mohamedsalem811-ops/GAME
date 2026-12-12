@@ -222,6 +222,11 @@ export class PushService {
     );
   }
 
+  /** A payment notice to a driver who has not handed in the cash they collected. */
+  collectionNotice(driverId: string, number: 1 | 2 | 3, title: [string, string], body: [string, string]) {
+    this.later(() => this.toUser(driverId, (lang) => ({ title: t(...title)(lang), body: t(...body)(lang) }), { type: 'collection', number }, ORDER_CHANNEL));
+  }
+
   /** Waits for every send started so far (tests, and a clean shutdown). */
   async idle() {
     while (this.pending.size) await Promise.all([...this.pending]);

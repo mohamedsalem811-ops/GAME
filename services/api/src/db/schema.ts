@@ -38,6 +38,7 @@ import {
   CLAIM_REASONS,
   CLAIM_STATUSES,
   CLAIM_PAYERS,
+  COLLECTION_STATUSES,
 } from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
@@ -61,6 +62,7 @@ export const ticketStatusEnum = pgEnum('ticket_status', TICKET_STATUSES);
 export const claimReasonEnum = pgEnum('claim_reason', CLAIM_REASONS);
 export const claimStatusEnum = pgEnum('claim_status', CLAIM_STATUSES);
 export const claimPayerEnum = pgEnum('claim_payer', CLAIM_PAYERS);
+export const collectionStatusEnum = pgEnum('collection_status', COLLECTION_STATUSES);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -558,3 +560,53 @@ export const supportMessages = pgTable(
   (t) => [index('support_messages_ticket_idx').on(t.ticketId, t.createdAt)],
 );
 export type TicketRow = typeof supportTickets.$inferSelect;
+
+/**
+ * A driver who did not hand in the cash they collected on time (contract, clause 6): the three
+ * notices, a payment plan if the office agreed one, and the move to legal action.
+ */
+export const collectionCases = pgTable(
+  'collection_cases',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    number: serial('number').notNull().unique(),
+    driverId: uuid('driver_id')
+      .notNull()
+      .references(() => users.id),
+    status: collectionStatusEnum('status').notNull().default('notices'),
+    /** When the hand-in deadline passed. */
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+    amountAtOpen: integer('amount_at_open').notNull(),
+    /** When the next notice, or the move to "ready", is due. Null on a plan or once ready. */
+    nextAt: timestamp('next_at', { withTimezone: true }),
+    planNote: text('plan_note'),
+    planBy: uuid('plan_by').references(() => users.id),
+    planAt: timestamp('plan_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    lawyerAt: timestamp('lawyer_at', { withTimezone: true }),
+    lawyerBy: uuid('lawyer_by').references(() => users.id),
+    lawyerNote: text('lawyer_note'),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+    settledNote: text('settled_note'),
+    ...timestamps,
+  },
+  // One open case per driver at a time.
+  (t) => [uniqueIndex('collection_cases_open_idx').on(t.driverId).where(sql`status <> 'settled'`)],
+);
+
+export const collectionNotices = pgTable(
+  'collection_notices',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    caseId: uuid('case_id')
+      .notNull()
+      .references(() => collectionCases.id),
+    number: integer('number').notNull(),
+    sentAt: timestamp('sent_at', { withTimezone: true }).notNull(),
+    amount: integer('amount').notNull(),
+    deadline: timestamp('deadline', { withTimezone: true }),
+    text: text('text').notNull(),
+    smsSent: boolean('sms_sent').notNull().default(false),
+  },
+  (t) => [uniqueIndex('collection_notices_case_number_idx').on(t.caseId, t.number)],
+);

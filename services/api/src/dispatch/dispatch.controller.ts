@@ -18,6 +18,7 @@ import {
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { ZodPipe } from '../common/zod-pipe';
+import { CollectionService } from '../collection/collection.service';
 import { DispatchService } from './dispatch.service';
 import { JobService } from './job.service';
 import { ChatService } from '../orders/chat.service';
@@ -36,6 +37,7 @@ export class DriverWorkController {
     private readonly job: JobService,
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
+    private readonly collection: CollectionService,
   ) {}
 
   /** The driver's conversations on an order they have (or delivered). */
@@ -74,13 +76,14 @@ export class DriverWorkController {
 
   @Get('work')
   async work(@CurrentUser() me: AccessPayload) {
-    const [state, offer, job, money] = await Promise.all([
+    const [state, offer, job, money, collection] = await Promise.all([
       this.dispatch.state(me.sub),
       this.dispatch.currentOffer(me.sub),
       this.dispatch.currentJob(me.sub),
       this.finance.driverBrief(me.sub),
+      this.collection.forDriver(me.sub),
     ]);
-    return { ...state, offer, job, money };
+    return { ...state, offer, job, money, collection };
   }
 
   /** Cash held, earnings, the deadline to settle, and the QR code for the cash desk. */

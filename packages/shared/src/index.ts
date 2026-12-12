@@ -26,3 +26,4 @@ export * from './privacy';
 export * from './pilot';
 export * from './monitor';
 export * from './legal';
+export * from './collection';

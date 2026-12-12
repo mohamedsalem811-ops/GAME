@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, Vibration, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
+import { DriverCollectionView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
 import { Button, Card, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -13,6 +13,7 @@ import { JobCard } from './job';
 import { onPush } from '../push-token';
 import { router } from 'expo-router';
 import { CashStrip } from './money';
+import { CollectionCard } from './collection';
 
 interface Work {
   online: boolean;
@@ -21,6 +22,8 @@ interface Work {
   offer: OfferView | null;
   job: DriverJobView | null;
   money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
+  /** Payment notices for cash not handed in on time (contract, clause 6). */
+  collection?: DriverCollectionView | null;
 }
 
 const POLL_MS = 4000;
@@ -141,6 +144,7 @@ export function WorkPanel() {
 
   return (
     <>
+      {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
       {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
       {work.job ? (
         <JobCard

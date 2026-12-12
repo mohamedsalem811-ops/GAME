@@ -319,7 +319,7 @@ export class DriversService {
     return this.get(id);
   }
 
-  async suspend(actorId: string, id: string, reason: string) {
+  async suspend(actorId: string | null, id: string, reason: string) {
     await this.row(id);
     // A driver carrying a parcel can't be suspended until the office finishes or returns that order;
     // an order not picked up yet goes back to finding a driver.
