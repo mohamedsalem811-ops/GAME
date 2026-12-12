@@ -47,6 +47,23 @@ disk or more) and switched over, in this order:
 5. `production-check.sh` until "Ready.", then the production deploy and the smoke test.
 6. The apps' preview builds pointed at the test server; the pilot uses production builds.
 
+### 12 December 2026: step 1 done, the real addresses are live
+
+DNS points `api`, `admin`, `wasl.com.ly` and `www` to the server. The task *Server task → switch*
+(`infra/server/server-task.sh switch`) copied `.env` and the database, then set the real
+addresses, with the old `-test` names kept as aliases (`API_ALIAS`, `ADMIN_ALIAS`, `TRACK_ALIAS`)
+so apps already installed keep working. `www.wasl.com.ly` redirects to `wasl.com.ly`. The server
+still says `WASLY_ENV=test`, so the automatic deploy on every push keeps working until step 2.
+
+Step 2, launch mode, follows once these are done: the server upgrade, the login SMS code on
+(Settings), the Resala sender name, off-site backups, and SSH root login off. For the last one,
+in the Libyan Spider console logged in as root (the console still works afterwards):
+
+```bash
+echo 'PermitRootLogin no' > /etc/ssh/sshd_config.d/10-wasly.conf
+sed -i 's/^PermitRootLogin yes/PermitRootLogin no/' /etc/ssh/sshd_config && systemctl reload ssh
+```
+
 Without a separate test server, every update is checked by CI and the e2e tests first, a database
 copy is taken before each deploy, and *rollback* brings back the previous version in one step.
 

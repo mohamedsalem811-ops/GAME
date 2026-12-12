@@ -25,7 +25,7 @@ jobs:
       - name: Check each site
         id: check
         env:
-          URLS: ${{ vars.UPTIME_URLS || 'https://api-test.wasl.com.ly/api/health https://admin-test.wasl.com.ly/login https://track-test.wasl.com.ly/' }}
+          URLS: ${{ vars.UPTIME_URLS || 'https://api.wasl.com.ly/api/health https://admin.wasl.com.ly/login https://wasl.com.ly/' }}
         run: |
           down=""
           for url in $URLS; do

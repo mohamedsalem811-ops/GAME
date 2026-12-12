@@ -114,7 +114,7 @@ export interface SellerOrder {
 
 /** Where recipients open their pin and tracking links. */
 export const TRACK_URL = (
-  process.env.EXPO_PUBLIC_TRACK_URL ?? "https://track-test.wasl.com.ly"
+  process.env.EXPO_PUBLIC_TRACK_URL ?? "https://wasl.com.ly"
 ).replace(/\/$/, "");
 export const pinLink = (token: string) => `${TRACK_URL}/p/${token}`;
 export const trackLink = (token: string) => `${TRACK_URL}/t/${token}`;

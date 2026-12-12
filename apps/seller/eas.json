@@ -10,9 +10,9 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api-test.wasl.com.ly",
+        "EXPO_PUBLIC_API_URL": "https://api.wasl.com.ly",
         "EXPO_PUBLIC_SHOW_PROTOTYPES": "1",
-        "EXPO_PUBLIC_TRACK_URL": "https://track-test.wasl.com.ly"
+        "EXPO_PUBLIC_TRACK_URL": "https://wasl.com.ly"
       },
       "channel": "preview",
       "pnpm": "10.28.0"

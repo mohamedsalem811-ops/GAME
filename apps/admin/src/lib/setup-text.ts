@@ -107,8 +107,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   production_server: {
     ar: 'خادم الإطلاق الرسمي',
     en: 'Launch server',
-    howAr: 'نفس خادم الاختبار بعد ترقيته في Libyan Spider إلى 4 معالجات و8 GB ذاكرة و80 GB قرص على الأقل، وسجلات DNS: api.wasl.com.ly وadmin.wasl.com.ly وwasl.com.ly تشير إليه. بعدها يحوّله Claude إلى خادم الإطلاق ويمسح بيانات الاختبار. الخطوات في docs/production.md.',
-    howEn: 'The test server itself, upgraded at Libyan Spider to at least 4 vCPU, 8 GB RAM and 80 GB disk, with DNS records for api.wasl.com.ly, admin.wasl.com.ly and wasl.com.ly pointing to it. Then Claude turns it into the launch server and clears the test data. Steps in docs/production.md.',
+    howAr: 'سجلات DNS جاهزة والعناوين الرسمية تعمل (api.wasl.com.ly وadmin.wasl.com.ly وwasl.com.ly). المتبقي: رقِّ الخادم في Libyan Spider إلى 4 معالجات و8 GB ذاكرة و80 GB قرص على الأقل، وأوقف دخول root عبر SSH (أمران في docs/production.md)، وشغّل رمز الدخول بالرسائل، واضبط اسم المرسل، والنسخ الخارجية. بعدها يحوّله Claude إلى وضع الإطلاق.',
+    howEn: 'DNS is done and the real addresses are live (api.wasl.com.ly, admin.wasl.com.ly, wasl.com.ly). Still to do: upgrade the server at Libyan Spider to at least 4 vCPU, 8 GB RAM and 80 GB disk, turn off SSH root login (two commands in docs/production.md), turn on the login SMS code, set the sender name, and off-site backups. Then Claude switches it to launch mode.',
   },
   google_maps: {
     ar: 'مفتاح خرائط Google',
