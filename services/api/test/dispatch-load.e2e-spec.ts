@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import { PricingService } from '../src/pricing/pricing.service';
+import { signCurrentContractForAll } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -49,6 +50,7 @@ describeDb(`dispatch load: ${DRIVERS} drivers, ${ORDERS} waiting orders (e2e)`, 
        from d`,
       [DRIVERS],
     );
+    await signCurrentContractForAll(pool);
     // Sellers and their orders, waiting for a driver, with pickups across the same area.
     await pool.query(`insert into users (phone, role) select '+21892' || lpad(g::text, 7, '0'), 'seller' from generate_series(1, 50) g`);
     await pool.query(

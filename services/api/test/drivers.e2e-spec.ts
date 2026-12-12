@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { DRIVER_DOCUMENTS } from '@wasly/shared';
+import { CONTRACT_EDITION, DEFAULT_CONTRACT_AR, DRIVER_DOCUMENTS } from '@wasly/shared';
+import { DriversService } from '../src/drivers/drivers.service';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
@@ -182,6 +183,51 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     const back = await http().post(`/api/admin/drivers/${driverId}/activate`).set('Authorization', admin).expect(200);
     expect(back.body).toMatchObject({ status: 'active', suspendedReason: null });
   });
+  it('stops work until a driver signs the new contract, and moves everyone to a new edition once', async () => {
+    const pool = new Pool({ connectionString: DATABASE_URL });
+    const ink = (await sharp({ create: { width: 200, height: 80, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: Buffer.from('<svg width="200" height="80"><path d="M10 60 L190 20" stroke="#000" stroke-width="4"/></svg>'), top: 0, left: 0 }])
+      .png()
+      .toBuffer()).toString('base64');
+    const online = () => http().put('/api/driver/online').set('Authorization', driver).send({ online: true });
+    const work = async () => (await http().get('/api/driver/work').set('Authorization', driver).expect(200)).body;
+    try {
+      // Signed version 3: works.
+      await online().expect(200);
+      expect((await work()).contractNeeded).toBe(false);
+
+      // A new version: no more work until it is signed at the office.
+      const current = (await http().get('/api/admin/settings/contract').set('Authorization', admin).expect(200)).body;
+      await http().put('/api/admin/settings/contract').set('Authorization', admin).send({ textAr: current.textAr + '\nنسخة رابعة.' }).expect(200);
+      const blocked = await work();
+      expect(blocked.contractNeeded).toBe(true);
+      expect(blocked.online).toBe(false); // taken offline so the app shows why
+      expect((await online().expect(403)).body.error).toBe('contract_needed');
+      const listed = (await http().get('/api/admin/drivers?status=active').set('Authorization', admin).expect(200)).body as { id: string; contractSigned: boolean }[];
+      expect(listed.find((d) => d.id === driverId)?.contractSigned).toBe(false);
+      const view = (await http().get(`/api/admin/drivers/${driverId}`).set('Authorization', admin).expect(200)).body;
+      expect(view.contract).toMatchObject({ signedVersion: 3, currentVersion: 4 });
+      await http().post(`/api/admin/drivers/${driverId}/contract`).set('Authorization', admin).send({ version: 4, signature: `data:image/png;base64,${ink}`, agreed: true }).expect(200);
+      await online().expect(200);
+
+      // An install from before this edition: on start, the approved text becomes a new version, once.
+      await pool.query(`update app_settings set value = value - 'edition' where key = 'driver_contract'`);
+      const drivers = app.get(DriversService);
+      await drivers.upgradeContractEdition();
+      await drivers.upgradeContractEdition();
+      const upgraded = (await http().get('/api/admin/settings/contract').set('Authorization', admin).expect(200)).body;
+      expect(upgraded).toMatchObject({ version: 5, textAr: DEFAULT_CONTRACT_AR });
+      expect((await pool.query(`select value->>'edition' as e from app_settings where key = 'driver_contract'`)).rows[0].e).toBe(String(CONTRACT_EDITION));
+      expect(upgraded.textAr).toContain('أمانة في يده');
+      expect(upgraded.textAr).not.toContain('12 شهرًا');
+      expect((await online().expect(403)).body.error).toBe('contract_needed');
+      await http().post(`/api/admin/drivers/${driverId}/contract`).set('Authorization', admin).send({ version: 5, signature: `data:image/png;base64,${ink}`, agreed: true }).expect(200);
+      await online().expect(200);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("keeps the super admin's setup list: automatic checks and items marked by hand", async () => {
     await http().get('/api/admin/setup').set('Authorization', support).expect(403);
     const list = await http().get('/api/admin/setup').set('Authorization', admin).expect(200);

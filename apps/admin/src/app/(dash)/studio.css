@@ -161,6 +161,7 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .support-reply { display: grid; gap: 8px; }
 .support-reply textarea, .deal-form textarea { width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); resize: vertical; }
 .note-input { background: var(--warning-soft); }
+.alert-note { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: var(--warning-soft); color: var(--text); border: 1px solid var(--warning); }
 .check { display: inline-flex; gap: 6px; align-items: center; }
 .support-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
 .support-dl dt { color: var(--muted); }

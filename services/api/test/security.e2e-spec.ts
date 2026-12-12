@@ -14,6 +14,7 @@ import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -79,6 +80,7 @@ describeDb('security: who can reach what (e2e)', () => {
     for (const [key, phone] of [['driverA', '0930000101'], ['driverB', '0930000102']]) {
       u[key] = await login(phone, 'driver');
       await pool.query(`update users set status = 'active' where id = $1`, [u[key].id]);
+      await signCurrentContract(pool, u[key].id);
       await pool.query(`update driver_profiles set vehicle_type = 'motorbike' where user_id = $1`, [u[key].id]);
     }
     const address = (await http().post('/api/seller/addresses').set('Authorization', u.sellerA.auth).send({ label: 'Shop', ...site('Dahra') }).expect(201)).body;

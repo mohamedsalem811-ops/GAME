@@ -70,6 +70,7 @@ export const API_ERRORS = [
   'driver_incomplete',
   'already_registered',
   'driver_not_active',
+  'contract_needed',
   'offer_gone',
   'driver_busy',
   'driver_has_order',

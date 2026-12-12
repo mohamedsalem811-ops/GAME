@@ -110,8 +110,8 @@ export function ContractSign({ lang, driver, canEdit, onSigned }: { lang: Langua
           {upToDate
             ? L(`وقّع السائق العقد (النسخة ${c.signedVersion}) يوم ${date(c.signedAt!)}.`, `The driver signed the contract (version ${c.signedVersion}) on ${date(c.signedAt!)}.`)
             : L(
-                `وقّع النسخة ${c.signedVersion}، والعقد الحالي هو النسخة ${c.currentVersion}. يوقّع النسخة الجديدة في زيارته القادمة للمكتب.`,
-                `Signed version ${c.signedVersion}; the contract is now version ${c.currentVersion}. They sign the new one on their next office visit.`,
+                `وقّع النسخة ${c.signedVersion}، والعقد الحالي هو النسخة ${c.currentVersion}. لن تصله طلبات حتى يوقّع النسخة الجديدة هنا في المكتب.`,
+                `Signed version ${c.signedVersion}; the contract is now version ${c.currentVersion}. They get no orders until they sign the new one here at the office.`,
               )}{' '}
           <Link href={`/drivers/${driver.id}/contract`}>{L('اعرض العقد الموقّع واطبعه', 'View and print the signed contract')}</Link>
         </p>

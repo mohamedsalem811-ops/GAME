@@ -14,6 +14,7 @@ import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { PrivacyService } from '../src/privacy/privacy.service';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -134,6 +135,7 @@ describeDb('privacy: account deletion and keeping data only as long as needed (e
   it("erases a driver's papers but keeps the signed contract", async () => {
     const driver = await login('0930000201', 'driver');
     await pool.query(`update users set status = 'active' where id = $1`, [driver.id]);
+    await signCurrentContract(pool, driver.id);
     // The office takes these at registration; here they are made directly.
     const idCard = await photo(driver, 'pickup');
     const signature = await photo(driver, 'pickup');

@@ -1,7 +1,8 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, SQL } from 'drizzle-orm';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { and, asc, count, desc, eq, inArray, sql, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  CONTRACT_EDITION,
   ContractSettings,
   contractTextSchema,
   DEFAULT_CONTRACT_AR,
@@ -27,12 +28,53 @@ export const OFFICE_KEY = 'office';
 export const CONTRACT_KEY = 'driver_contract';
 type DriverStatus = 'pending' | 'active' | 'suspended';
 
+/** The contract version drivers must have signed to work: read straight from settings. */
+export async function currentContractVersion(db: Db): Promise<number> {
+  const row = await db.query.appSettings.findFirst({ where: eq(appSettings.key, CONTRACT_KEY) });
+  return (row?.value as Partial<ContractSettings> | undefined)?.version ?? 1;
+}
+
+/** Whether this driver's last signature is on the current version. */
+export async function hasCurrentContract(db: Db, driverId: string): Promise<boolean> {
+  const version = await currentContractVersion(db);
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(driverContracts)
+    .where(and(eq(driverContracts.driverId, driverId), eq(driverContracts.version, version)));
+  return (row?.n ?? 0) > 0;
+}
+
 @Injectable()
 export class DriversService {
+  private readonly log = new Logger(DriversService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly photos: PhotosService,
   ) {}
+
+  /**
+   * Once per edition: the built-in contract becomes the current one, as a new version, so every
+   * driver who signed an older text signs again before taking orders. Nothing to do on a new
+   * install where nobody signed yet.
+   */
+  async upgradeContractEdition(): Promise<void> {
+    const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, CONTRACT_KEY) });
+    const stored = row?.value as (Partial<ContractSettings> & { edition?: number }) | undefined;
+    if ((stored?.edition ?? 1) >= CONTRACT_EDITION) return;
+    const [signed] = await this.db.select({ max: sql<number | null>`max(${driverContracts.version})` }).from(driverContracts);
+    const highest = Math.max(stored?.version ?? 1, Number(signed?.max ?? 0));
+    const version = Number(signed?.max ?? 0) > 0 || row ? highest + 1 : 1;
+    const value = { version, textAr: DEFAULT_CONTRACT_AR, textEn: '', edition: CONTRACT_EDITION };
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(appSettings)
+        .values({ key: CONTRACT_KEY, value })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date() } });
+      await tx.insert(auditLog).values({ actorId: null, action: 'settings.contract', data: { version, edition: CONTRACT_EDITION } });
+    });
+    this.log.log(`driver contract is now edition ${CONTRACT_EDITION}, version ${version}`);
+  }
 
   /* ---- The office where drivers register ---- */
 
@@ -72,7 +114,7 @@ export class DriversService {
     const current = await this.contract();
     const same = current.textAr === input.textAr && current.textEn === (input.textEn ?? '');
     if (same) return current;
-    const value = { version: current.version + 1, textAr: input.textAr, textEn: input.textEn ?? '' };
+    const value = { version: current.version + 1, textAr: input.textAr, textEn: input.textEn ?? '', edition: CONTRACT_EDITION };
     await this.db.transaction(async (tx) => {
       await tx
         .insert(appSettings)
@@ -176,6 +218,7 @@ export class DriversService {
   async list(status?: DriverStatus) {
     const where: SQL[] = [eq(users.role, 'driver')];
     if (status) where.push(eq(users.status, status));
+    const version = await currentContractVersion(this.db);
     const rows = await this.db
       .select({
         id: users.id,
@@ -189,6 +232,7 @@ export class DriversService {
         online: driverProfiles.online,
         lastLocationAt: driverProfiles.lastLocationAt,
         createdAt: users.createdAt,
+        contractSigned: sql<boolean>`exists (select 1 from driver_contracts c where c.driver_id = ${users.id} and c.version = ${version})`,
       })
       .from(users)
       .innerJoin(driverProfiles, eq(driverProfiles.userId, users.id))

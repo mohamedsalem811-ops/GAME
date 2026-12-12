@@ -18,6 +18,7 @@ import { ACTIVE_JOB, DispatchService } from '../dispatch/dispatch.service';
 import { recordEvent } from '../orders/events';
 import { PushService } from '../push/push.service';
 import { readFinanceSettings } from '../money/finance-settings';
+import { hasCurrentContract } from '../drivers/drivers.service';
 
 const ACTIVE = ['awaiting_location', 'pending', 'assigned', 'picked_up', 'failed'] as const;
 const SEVERITY_RANK: Record<TowerSeverity, number> = { urgent: 0, soon: 1, watch: 2 };
@@ -194,6 +195,7 @@ export class TowerService {
    */
   async assign(actorId: string, orderId: string, driverId: string) {
     await this.dispatch.requireActive(driverId);
+    if (!(await hasCurrentContract(this.db, driverId))) throw new ApiError('contract_needed', HttpStatus.FORBIDDEN);
     const now = new Date();
     let result: { order: OrderRow; previous: string | null };
     try {

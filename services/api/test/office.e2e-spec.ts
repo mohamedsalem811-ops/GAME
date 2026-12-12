@@ -16,6 +16,7 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import { FinanceService } from '../src/money/finance.service';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -53,6 +54,7 @@ describeDb('office tools and the audit fixes (e2e)', () => {
   async function driver(key: string, phone: string, vehicle: string, at: { lat: number; lng: number }) {
     d[key] = await login(phone, 'driver');
     await pool.query(`update users set status = 'active', name = $2 where id = $1`, [d[key].id, key]);
+    await signCurrentContract(pool, d[key].id);
     await pool.query(`update driver_profiles set vehicle_type = $2 where user_id = $1`, [d[key].id, vehicle]);
     await http().put('/api/driver/online').set('Authorization', d[key].auth).send({ online: true }).expect(200);
     await at_(key, at);
@@ -249,6 +251,7 @@ describeDb('office tools and the audit fixes (e2e)', () => {
     expect(await order(o2.id)).toMatchObject({ status: 'pending', driver: null });
     await office(o2.id, 'cancel', { reason: 'test over' }).expect(200);
     await pool.query(`update users set status = 'active' where id = $1`, [d.A.id]);
+    await signCurrentContract(pool, d.A.id);
   });
 
   it('pays a seller once, even when the same payout is sent twice, and keeps the smallest payout', async () => {

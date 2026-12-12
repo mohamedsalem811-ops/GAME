@@ -17,6 +17,7 @@ type Row = {
   online: boolean;
   lastLocationAt: string | null;
   createdAt: string;
+  contractSigned: boolean;
 };
 
 const TABS = ['pending', 'active', 'suspended'] as const;
@@ -29,6 +30,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
   const res = await backendFetch(`/admin/drivers?status=${status}`);
   const rows: Row[] = res.ok ? await res.json() : [];
   const date = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-LY-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' });
+  const unsigned = status === 'active' ? rows.filter((d) => !d.contractSigned).length : 0;
   const tab = { pending: L('طلبات الانضمام', 'Join requests'), active: L('يعملون', 'Active'), suspended: L('موقوفون', 'Suspended') };
 
   return (
@@ -48,6 +50,14 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
           ))}
         </nav>
       </header>
+      {unsigned > 0 && (
+        <p className="alert-note" role="status">
+          {L(
+            `${unsigned} من السائقين لم يوقّعوا العقد الجديد بعد. لن تصلهم طلبات حتى يوقّعوا في المكتب: افتح صفحة السائق واضغط «اعرض العقد على السائق ليوقّعه».`,
+            `${unsigned} driver${unsigned === 1 ? '' : 's'} have not signed the new contract yet. They get no orders until they sign at the office: open the driver and press "Show the contract to the driver to sign".`,
+          )}
+        </p>
+      )}
       <section className="card" style={{ padding: 0, overflow: 'auto' }}>
         {!res.ok ? (
           <p className="error" style={{ padding: 20 }}>{L('تعذّر تحميل السائقين.', 'Could not load drivers.')}</p>
@@ -73,7 +83,10 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                 const v = d.vehicleType ? VEHICLE_LABEL[d.vehicleType] : null;
                 return (
                   <tr key={d.id}>
-                    <td><Link href={`/drivers/${d.id}`}><b>{d.name ?? L('بدون اسم', 'No name')}</b></Link></td>
+                    <td>
+                      <Link href={`/drivers/${d.id}`}><b>{d.name ?? L('بدون اسم', 'No name')}</b></Link>
+                      {status !== 'pending' && !d.contractSigned && <div><span className="status waiting">{L('يحتاج العقد الجديد', 'Needs new contract')}</span></div>}
+                    </td>
                     <td><bdi dir="ltr">{formatLibyanPhone(d.phone)}</bdi></td>
                     <td>{v ? L(v[0], v[1]) : '—'}</td>
                     <td className="ltr">{d.plate ?? '—'}</td>

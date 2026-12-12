@@ -14,6 +14,7 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import sharp from 'sharp';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -94,6 +95,7 @@ describeDb('reports (e2e)', () => {
     await http().post('/api/seller/addresses').set('Authorization', seller.auth).send({ label: 'Shop', ...site('Dahra') }).expect(201);
     driver = await login('0930000001', 'driver');
     await pool.query(`update users set status = 'active', name = 'Salem' where id = $1`, [driver.id]);
+    await signCurrentContract(pool, driver.id);
     await pool.query(`update driver_profiles set vehicle_type = 'motorbike' where user_id = $1`, [driver.id]);
   });
 

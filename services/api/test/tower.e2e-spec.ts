@@ -13,6 +13,7 @@ import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -48,6 +49,7 @@ describeDb('control tower: alerts, assigning by hand and quick search (e2e)', ()
   async function driver(key: string, phone: string, at: { lat: number; lng: number }) {
     d[key] = await login(phone, 'driver');
     await pool.query(`update users set status = 'active', name = $2 where id = $1`, [d[key].id, key]);
+    await signCurrentContract(pool, d[key].id);
     await pool.query(`update driver_profiles set vehicle_type = 'motorbike' where user_id = $1`, [d[key].id]);
     await http().put('/api/driver/online').set('Authorization', d[key].auth).send({ online: true }).expect(200);
     await http().post('/api/driver/location').set('Authorization', d[key].auth).send({ ...at, accuracy: 8 }).expect(204);

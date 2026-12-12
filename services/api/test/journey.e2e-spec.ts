@@ -15,6 +15,7 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import { FinanceService } from '../src/money/finance.service';
+import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
 const describeDb = DATABASE_URL ? describe : describe.skip;
@@ -84,6 +85,7 @@ describeDb('the whole journey of one order (e2e)', () => {
     // A driver, registered at the office, goes online near the shop.
     const driver = await login('0930000101', 'driver');
     await pool.query(`update users set status = 'active', name = 'Ali' where id = $1`, [driver.id]);
+    await signCurrentContract(pool, driver.id);
     await pool.query(`update driver_profiles set vehicle_type = 'motorbike' where user_id = $1`, [driver.id]);
     const asDriver = (method: 'get' | 'post' | 'put', path: string) => http()[method](`/api/driver/${path}`).set('Authorization', driver.auth);
     const at = (p: { lat: number; lng: number }) => asDriver('post', 'location').send({ ...p, accuracy: 10 }).expect(204);

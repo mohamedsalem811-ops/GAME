@@ -107,6 +107,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly users: UsersService,
+    private readonly drivers: DriversService,
   ) {}
 
   static forRoot(config: AppConfig, kv?: KvStore): DynamicModule {
@@ -120,6 +121,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
 
   async onApplicationBootstrap() {
     await runMigrations(this.db);
+    // After the tables exist: a new edition of the driver contract becomes the version to sign.
+    await this.drivers.upgradeContractEdition().catch((e) => this.logger.error(`contract edition upgrade failed: ${(e as Error).message}`));
     const phone = this.config.SUPER_ADMIN_PHONE && normalizeLibyanPhone(this.config.SUPER_ADMIN_PHONE);
     if (phone) {
       const existing = await this.users.findByPhone(phone);

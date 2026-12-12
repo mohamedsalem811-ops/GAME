@@ -16,6 +16,8 @@ import { CashStrip } from './money';
 
 interface Work {
   online: boolean;
+  /** A new contract edition is out and this driver has not signed it at the office yet. */
+  contractNeeded?: boolean;
   offer: OfferView | null;
   job: DriverJobView | null;
   money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
@@ -149,6 +151,14 @@ export function WorkPanel() {
           }}
           onDone={(d) => setNotice({ ok: true, text: d.text })}
         />
+      ) : work.contractNeeded && !online ? (
+        <View style={{ backgroundColor: colors.dangerSoft, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
+          <StatusBadge tone="problem" label={L('عقد جديد', 'New contract')} />
+          <Txt variant="title" accessibilityLiveRegion="polite">
+            {L('وقّع العقد الجديد في المكتب', 'Sign the new contract at the office')}
+          </Txt>
+          <Txt>{errorMessage(lang, 'contract_needed')}</Txt>
+        </View>
       ) : (
         <View style={{ backgroundColor: online ? colors.hero : colors.surfaceMuted, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
           <StatusBadge tone={online ? 'done' : 'waiting'} label={online ? L('متصل', 'Online') : L('غير متصل', 'Offline')} />

@@ -21,6 +21,7 @@ import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
 import { readFinanceSettings } from '../money/finance-settings';
+import { currentContractVersion, hasCurrentContract } from '../drivers/drivers.service';
 
 export const DISPATCH_KEY = 'dispatch';
 const TICK_MS = 3000;
@@ -83,6 +84,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
   async setOnline(driverId: string, online: boolean) {
     await this.requireActive(driverId);
+    // A new contract version: signed at the office before any more work.
+    if (online && !(await hasCurrentContract(this.db, driverId))) throw new ApiError('contract_needed', HttpStatus.FORBIDDEN);
     await this.db
       .update(driverProfiles)
       .set({ online, onlineSince: online ? new Date() : null, updatedAt: new Date() })
@@ -278,7 +281,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   /** Online state for the driver's home screen. */
   async state(driverId: string) {
     const p = await this.db.query.driverProfiles.findFirst({ where: eq(driverProfiles.userId, driverId) });
-    return { online: p?.online ?? false };
+    const contractNeeded = !(await hasCurrentContract(this.db, driverId));
+    // A new contract came out while they were online: take them offline so the app shows why.
+    if (contractNeeded && p?.online) {
+      await this.db.update(driverProfiles).set({ online: false }).where(eq(driverProfiles.userId, driverId));
+      return { online: false, contractNeeded };
+    }
+    return { online: p?.online ?? false, contractNeeded };
   }
 
   /* ---- Rounds ---- */
@@ -325,6 +334,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     // Everyone who could take an order now, read once per round. Drivers holding too much cash,
     // or holding it too long, get no offers until they settle.
     const money = await readFinanceSettings(this.db);
+    const contractVersion = await currentContractVersion(this.db);
     const free = await this.db.execute<{
       id: string;
       lat: number;
@@ -339,6 +349,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         and dp.last_location_at > ${new Date(now.getTime() - LOCATION_FRESH_SECONDS * 1000)}
         and dp.cash_owed <= ${money.driverCashLimit}
         and not (dp.cash_owed > 0 and dp.cash_owed_since < ${new Date(now.getTime() - money.settlementHours * 3600_000)})
+        and exists (select 1 from driver_contracts c where c.driver_id = dp.user_id and c.version = ${contractVersion})
         and not exists (select 1 from orders j where j.driver_id = dp.user_id and j.status in ('assigned', 'picked_up', 'failed'))
         and not exists (select 1 from order_offers f where f.driver_id = dp.user_id and f.status = 'open')`);
     // Who already had each order: not again since its search (re)started; one who gave it back, never again.
