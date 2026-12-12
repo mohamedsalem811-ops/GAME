@@ -31,6 +31,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const watchBad = watch?.checks.filter((c) => c.state === 'problem') ?? [];
   const watchProblems = watchBad.length;
   const ordersOnly = watchBad.every((c) => c.key === 'orders');
+  const moneyRole = ['super_admin', 'admin', 'finance'].includes(user.role);
+  // Unpaid-cash cases waiting for the office: the final notice ran out.
+  const casesReady: number = moneyRole
+    ? await backendFetch('/admin/collection?status=ready').then((r) => (r.ok ? r.json().then((x: unknown[]) => x.length) : 0), () => 0)
+    : 0;
   const supportDue = support ? support.needsReply + (['super_admin', 'admin', 'finance'].includes(user.role) ? support.claimsPending : 0) : 0;
   return (
     <div className="shell">
@@ -53,7 +58,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Link>
         )}
         <Link href="/orders">{lang === 'ar' ? 'الطلبات' : 'Orders'}</Link>
-        {['super_admin', 'admin', 'finance'].includes(user.role) && <Link href="/money">{L('المال', 'Money')}</Link>}
+        {moneyRole && <Link href="/money">{L('المال', 'Money')}</Link>}
+        {moneyRole && (
+          <Link href="/collection" className="has-badge">
+            {L('مبالغ السائقين غير المسددة', 'Unpaid driver cash')}
+            {casesReady > 0 && <span className="badge" aria-label={L(`${casesReady} جاهزة للإجراء القانوني`, `${casesReady} ready for legal action`)}>{casesReady}</span>}
+          </Link>
+        )}
         {REPORT_ROLES.includes(user.role) && <Link href="/reports">{L('التقارير', 'Reports')}</Link>}
         {MANAGE_ROLES.includes(user.role) && <Link href="/pilot">{L('أهداف التجربة', 'Pilot targets')}</Link>}
         <Link href="/sellers">{L('التجار', 'Sellers')}</Link>

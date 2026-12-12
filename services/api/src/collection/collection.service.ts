@@ -8,14 +8,17 @@ import {
   CollectionStatus,
   collectionNoticeSms,
   DEFAULT_COLLECTION_SETTINGS,
+  CollectionStatement,
   DriverCollectionView,
   formatLyd,
+  orderCode,
 } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, collectionCases, collectionNotices, driverProfiles, users } from '../db/schema';
+import { appSettings, auditLog, collectionCases, collectionNotices, driverProfiles, ledgerEntries, orders, users } from '../db/schema';
+import { PhotosService } from '../photos/photos.service';
 import { DriversService } from '../drivers/drivers.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { PushService } from '../push/push.service';
@@ -45,6 +48,7 @@ export class CollectionService implements OnModuleInit, OnModuleDestroy {
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly push: PushService,
     private readonly drivers: DriversService,
+    private readonly photos: PhotosService,
   ) {}
 
   onModuleInit() {
@@ -98,7 +102,7 @@ export class CollectionService implements OnModuleInit, OnModuleDestroy {
     for (const d of late) {
       await this.db
         .insert(collectionCases)
-        .values({ driverId: d.id, openedAt: new Date(d.since!.getTime() + hours), amountAtOpen: d.owed, nextAt: now })
+        .values({ driverId: d.id, openedAt: new Date(d.since!.getTime() + hours), owedSince: d.since, amountAtOpen: d.owed, nextAt: now })
         .onConflictDoNothing();
     }
 
@@ -225,7 +229,7 @@ export class CollectionService implements OnModuleInit, OnModuleDestroy {
     return this.list();
   }
 
-  async list(status?: CollectionStatus): Promise<CollectionCaseRow[]> {
+  async list(status?: CollectionStatus, id?: string): Promise<CollectionCaseRow[]> {
     const rows = await this.db
       .select({
         c: collectionCases,
@@ -238,7 +242,7 @@ export class CollectionService implements OnModuleInit, OnModuleDestroy {
       .from(collectionCases)
       .innerJoin(users, eq(users.id, collectionCases.driverId))
       .innerJoin(driverProfiles, eq(driverProfiles.userId, collectionCases.driverId))
-      .where(status ? eq(collectionCases.status, status) : undefined)
+      .where(and(status ? eq(collectionCases.status, status) : undefined, id ? eq(collectionCases.id, id) : undefined))
       .orderBy(asc(sql`case ${collectionCases.status} when 'ready' then 0 when 'notices' then 1 when 'plan' then 2 when 'lawyer' then 3 else 4 end`), desc(collectionCases.openedAt))
       .limit(500);
     return rows.map(({ c, name, phone, owed, sent, last }) => ({
@@ -261,6 +265,84 @@ export class CollectionService implements OnModuleInit, OnModuleDestroy {
   async notices(caseId: string): Promise<CollectionNoticeView[]> {
     const rows = await this.db.select().from(collectionNotices).where(eq(collectionNotices.caseId, caseId)).orderBy(asc(collectionNotices.number));
     return rows.map((n) => ({ number: n.number as 1 | 2 | 3, sentAt: n.sentAt.toISOString(), amount: n.amount, deadline: n.deadline?.toISOString() ?? null, smsSent: n.smsSent }));
+  }
+
+  /** One case, everything in it, for the printed statement the lawyer receives. */
+  async statement(id: string): Promise<CollectionStatement> {
+    const c = await this.get(id);
+    const [row] = await this.list(undefined, id);
+    const [d] = await this.db
+      .select({ u: users, p: driverProfiles })
+      .from(users)
+      .innerJoin(driverProfiles, eq(driverProfiles.userId, users.id))
+      .where(eq(users.id, c.driverId));
+    const contract = await this.drivers.signedContract(c.driverId);
+    const noticeRows = await this.db.select().from(collectionNotices).where(eq(collectionNotices.caseId, id)).orderBy(asc(collectionNotices.number));
+
+    // The driver's account since they last owed nothing, oldest first.
+    const since = c.owedSince ?? c.openedAt;
+    const entries = await this.db
+      .select({ e: ledgerEntries, number: orders.number })
+      .from(ledgerEntries)
+      .leftJoin(orders, eq(orders.id, ledgerEntries.orderId))
+      .where(and(eq(ledgerEntries.account, 'driver'), eq(ledgerEntries.partyId, c.driverId), sql`${ledgerEntries.createdAt} >= ${since}`))
+      .orderBy(asc(ledgerEntries.createdAt), asc(ledgerEntries.id));
+    const lines = entries.map(({ e, number }) => ({
+      at: e.createdAt.toISOString(),
+      kind: e.kind,
+      orderId: e.orderId,
+      orderCode: number !== null ? orderCode(number) : null,
+      amount: e.amount,
+      ref: e.ref,
+      note: e.note,
+    }));
+
+    // The orders whose cash the driver took, with their photos as evidence.
+    const takenBy = new Map<string, number>();
+    for (const l of lines) if (l.orderId && l.amount > 0) takenBy.set(l.orderId, (takenBy.get(l.orderId) ?? 0) + l.amount);
+    const orderIds = [...takenBy.keys()];
+    const orderRows = orderIds.length ? await this.db.select().from(orders).where(inArray(orders.id, orderIds)).orderBy(asc(orders.deliveredAt)) : [];
+    const photoMap = await this.photos.forOrders(orderIds);
+    const taken = lines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0);
+    const paid = -lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0);
+
+    return {
+      case: {
+        ...row,
+        owedSince: c.owedSince?.toISOString() ?? null,
+        planNote: c.planNote,
+        planAt: c.planAt?.toISOString() ?? null,
+        readyAt: c.readyAt?.toISOString() ?? null,
+        lawyerAt: c.lawyerAt?.toISOString() ?? null,
+        lawyerNote: c.lawyerNote,
+        settledAt: c.settledAt?.toISOString() ?? null,
+        settledNote: c.settledNote,
+      },
+      driver: {
+        name: d.u.name,
+        phone: d.u.phone,
+        nationalId: d.p.nationalId,
+        licenceNumber: d.p.licenceNumber,
+        vehicle: [d.p.vehicleType, d.p.vehicleModel].filter(Boolean).join(' · ') || null,
+        plate: d.p.plate,
+        registeredAt: d.p.registeredAt?.toISOString() ?? null,
+      },
+      contract: contract && { version: contract.version, signedAt: contract.signedAt, signatureUrl: contract.signatureUrl, witnessedBy: contract.witnessedBy },
+      notices: noticeRows.map((n) => ({ number: n.number as 1 | 2 | 3, sentAt: n.sentAt.toISOString(), amount: n.amount, deadline: n.deadline?.toISOString() ?? null, smsSent: n.smsSent, text: n.text })),
+      lines,
+      orders: orderRows.map((o) => ({
+        id: o.id,
+        code: orderCode(o.number),
+        deliveredAt: o.deliveredAt?.toISOString() ?? null,
+        recipientName: o.recipientName,
+        area: o.dropArea,
+        goodsAmount: o.goodsAmount,
+        collected: takenBy.get(o.id) ?? 0,
+        photos: (photoMap.get(o.id) ?? []).filter((p) => p.kind === 'pickup' || p.kind === 'delivery').map((p) => ({ kind: p.kind, url: p.url })),
+      })),
+      totals: { taken, paid, owed: row.owedNow },
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   /** The driver's own open case, for the app. */

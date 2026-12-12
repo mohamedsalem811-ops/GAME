@@ -111,7 +111,24 @@ a.button-link { padding: 10px 16px; border-radius: var(--radius); background: va
   .main { padding: 0 !important; max-width: none !important; }
   .contract-print { max-width: none; }
   .contract-print { box-shadow: none; border: 0; }
+  .statement-print { box-shadow: none; border: 0; padding: 0; }
+  .statement-print section { break-inside: avoid-page; }
+  .statement-order { break-inside: avoid; }
 }
+/* Unpaid-cash statement for the lawyer. */
+.statement-print section { margin-block-start: 24px; }
+.statement-print h2 { font-size: 18px; margin-block-end: 8px; }
+.statement-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; border-block-end: 2px solid var(--border); padding-block-end: 12px; }
+.statement-head h1 { margin: 0 0 4px; font-size: 22px; }
+.statement-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; align-items: center; }
+.statement-dl dt { font-weight: 600; }
+.statement-dl dd { margin: 0; }
+.statement-order { border-block-start: 1px solid var(--border); padding-block: 10px; }
+.statement-order p { margin: 0 0 8px; }
+.statement-photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.statement-photos figure { margin: 0; }
+.statement-photos img { width: 180px; height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.statement-foot { margin-block-start: 32px; border-block-start: 1px solid var(--border); padding-block-start: 12px; }
 .days { border: 0; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .days legend { font-weight: 600; margin-block-end: 8px; padding: 0; }
 .day { background: var(--surface-muted); color: var(--text); border-radius: 999px; padding: 6px 14px; font-weight: 600; }

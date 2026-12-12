@@ -72,7 +72,9 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
       select o.id from orders o
       where o.status in ('delivered', 'returned', 'cancelled')
         and coalesce(o.delivered_at, o.returned_at, o.cancelled_at, o.updated_at) < ${new Date(now.getTime() - days * 86_400_000)}
-        and not exists (select 1 from support_tickets t where t.order_id = o.id and t.status <> 'resolved')`;
+        and not exists (select 1 from support_tickets t where t.order_id = o.id and t.status <> 'resolved')
+        -- The driver's unpaid cash is being collected: its orders are the evidence.
+        and not exists (select 1 from collection_cases cc where cc.driver_id = o.driver_id and cc.status <> 'settled')`;
 
     // Chats first: they point at photos.
     const gone = await this.db.delete(messages).where(sql`${messages.orderId} in (${ended(s.chatDays)})`).returning({ voiceKey: messages.voiceKey, photoId: messages.photoId });

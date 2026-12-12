@@ -58,6 +58,13 @@ export class DriversService {
    * driver who signed an older text signs again before taking orders. Nothing to do on a new
    * install where nobody signed yet.
    */
+  /** A new contract version: drivers who haven't signed it go offline now, so no screen shows them as working. */
+  private async offlineUnsigned(tx: Pick<Db, 'execute'>, version: number) {
+    await tx.execute(sql`
+      update driver_profiles p set online = false, online_since = null
+      where p.online and not exists (select 1 from driver_contracts c where c.driver_id = p.user_id and c.version = ${version})`);
+  }
+
   async upgradeContractEdition(): Promise<void> {
     const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, CONTRACT_KEY) });
     const stored = row?.value as (Partial<ContractSettings> & { edition?: number }) | undefined;
@@ -72,6 +79,7 @@ export class DriversService {
         .values({ key: CONTRACT_KEY, value })
         .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date() } });
       await tx.insert(auditLog).values({ actorId: null, action: 'settings.contract', data: { version, edition: CONTRACT_EDITION } });
+      await this.offlineUnsigned(tx, version);
     });
     this.log.log(`driver contract is now edition ${CONTRACT_EDITION}, version ${version}`);
   }
@@ -121,6 +129,7 @@ export class DriversService {
         .values({ key: CONTRACT_KEY, value, updatedBy: actorId })
         .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
       await tx.insert(auditLog).values({ actorId, action: 'settings.contract', data: { version: value.version } });
+      await this.offlineUnsigned(tx, value.version);
     });
     return this.contract();
   }

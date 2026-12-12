@@ -67,3 +67,49 @@ export function collectionNoticeSms(n: 1 | 2 | 3, amount: string, deadline: stri
   if (n === 2) return `وصّلي - تنبيه ثانٍ بالسداد: ما زالت عليك أمانة تحصيل ${amount} د.ل. سلّمها في المكتب في أقرب وقت لتجنب الإجراءات القانونية.`;
   return `وصّلي - تنبيه أخير: سلّم أمانة التحصيل ${amount} د.ل في المكتب قبل ${deadline}. بعدها يُوقف حسابك ونتخذ الإجراءات القانونية وفق العقد.`;
 }
+
+/** One line of the driver's account since they last owed nothing: an order's cash, or a receipt. */
+export interface CollectionLine {
+  at: string;
+  kind: string;
+  orderId: string | null;
+  orderCode: string | null;
+  /** Positive: cash the driver took for Wasly. Negative: paid in at the office, or earned. */
+  amount: number;
+  /** Receipt or bank reference. */
+  ref: string | null;
+  note: string | null;
+}
+
+export interface CollectionOrder {
+  id: string;
+  code: string;
+  deliveredAt: string | null;
+  recipientName: string;
+  area: string | null;
+  goodsAmount: number;
+  /** Cash taken from the recipient for this order. */
+  collected: number;
+  photos: { kind: string; url: string }[];
+}
+
+/** Everything the lawyer needs for one case, printed as one statement. */
+export interface CollectionStatement {
+  case: CollectionCaseRow & {
+    owedSince: string | null;
+    planNote: string | null;
+    planAt: string | null;
+    readyAt: string | null;
+    lawyerAt: string | null;
+    lawyerNote: string | null;
+    settledAt: string | null;
+    settledNote: string | null;
+  };
+  driver: { name: string | null; phone: string; nationalId: string | null; licenceNumber: string | null; vehicle: string | null; plate: string | null; registeredAt: string | null };
+  contract: { version: number; signedAt: string; signatureUrl: string; witnessedBy: string | null } | null;
+  notices: (CollectionNoticeView & { text: string })[];
+  lines: CollectionLine[];
+  orders: CollectionOrder[];
+  totals: { taken: number; paid: number; owed: number };
+  generatedAt: string;
+}

@@ -1,0 +1,1 @@
+ALTER TABLE "collection_cases" ADD COLUMN "owed_since" timestamp with time zone;

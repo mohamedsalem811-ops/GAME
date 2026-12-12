@@ -174,6 +174,33 @@ describeDb('collecting unpaid driver cash: three notices, a plan, then the lawye
     expect((await work(d)).collection.notices).toHaveLength(1);
   });
 
+  it('puts everything for the lawyer in one statement: driver, signed contract, account lines, receipts and notices', async () => {
+    const d = await driver('0941000003', 'Statement Driver');
+    await pool.query(`update driver_profiles set national_id = '119900112233', plate = '5-12345' where user_id = $1`, [d.id]);
+    const since = new Date(Date.now() - 100 * 3600_000);
+    const tx = () => pool.query(`select gen_random_uuid() as id`).then((r) => r.rows[0].id as string);
+    // Cash taken twice, and 30 LYD paid in at the office with a receipt.
+    await pool.query(`insert into ledger_entries (tx_id, kind, account, party_id, amount, created_at) values ($1, 'adjustment', 'driver', $2, $3, $4)`, [await tx(), d.id, lyd(60), new Date(since.getTime() + 1000)]);
+    await pool.query(`insert into ledger_entries (tx_id, kind, account, party_id, amount, created_at) values ($1, 'adjustment', 'driver', $2, $3, $4)`, [await tx(), d.id, lyd(40), new Date(since.getTime() + 2000)]);
+    await pool.query(`insert into ledger_entries (tx_id, kind, account, party_id, amount, ref, created_at) values ($1, 'settlement', 'driver', $2, $3, 'R-1001', $4)`, [await tx(), d.id, -lyd(30), new Date(since.getTime() + 3000)]);
+    await owe(d.id, lyd(70), since);
+    await svc.run(new Date());
+    const c = (await cases()).find((x) => x.driverId === d.id)!;
+
+    const st = (await http().get(`/api/admin/collection/${c.id}`).set('Authorization', finance.auth).expect(200)).body;
+    expect(st.driver).toMatchObject({ name: 'Statement Driver', phone: '+218941000003', nationalId: '119900112233', plate: '5-12345' });
+    expect(st.contract.version).toBe(1);
+    expect(st.contract.signatureUrl).toBeTruthy();
+    expect(st.lines.map((l: { amount: number }) => l.amount)).toEqual([lyd(60), lyd(40), -lyd(30)]);
+    expect(st.lines[2].ref).toBe('R-1001');
+    expect(st.totals).toEqual({ taken: lyd(100), paid: lyd(30), owed: lyd(70) });
+    expect(st.notices).toHaveLength(1);
+    expect(st.notices[0].text).toContain('تنبيه أول');
+    expect(st.case.owedSince).toBe(since.toISOString());
+    // Sellers and drivers can't read it.
+    await http().get(`/api/admin/collection/${c.id}`).set('Authorization', d.auth).expect(403);
+  });
+
   it('lets only the super admin change the days between notices', async () => {
     await http().put('/api/admin/collection/settings').set('Authorization', finance.auth).send({ gapDays: 5, finalDays: 7 }).expect(403);
     await http().put('/api/admin/collection/settings').set('Authorization', admin.auth).send({ gapDays: 0, finalDays: 7 }).expect(400);

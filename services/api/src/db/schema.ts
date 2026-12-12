@@ -576,6 +576,8 @@ export const collectionCases = pgTable(
     status: collectionStatusEnum('status').notNull().default('notices'),
     /** When the hand-in deadline passed. */
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull(),
+    /** Since when the driver has held cash without coming back to zero: the statement starts here. */
+    owedSince: timestamp('owed_since', { withTimezone: true }),
     amountAtOpen: integer('amount_at_open').notNull(),
     /** When the next notice, or the move to "ready", is due. Null on a plan or once ready. */
     nextAt: timestamp('next_at', { withTimezone: true }),

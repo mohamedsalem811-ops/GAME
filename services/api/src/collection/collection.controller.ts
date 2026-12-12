@@ -32,6 +32,13 @@ export class CollectionController {
     return this.collection.updateSettings(me.sub, body);
   }
 
+  /** Everything about one case, for the printed statement. */
+  @Get(':id')
+  @Roles(...MONEY_ROLES)
+  statement(@Param('id', ParseUUIDPipe) id: string) {
+    return this.collection.statement(id);
+  }
+
   @Post(':id/plan')
   @Roles(...MONEY_ROLES)
   @HttpCode(200)
