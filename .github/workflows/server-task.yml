@@ -1,0 +1,30 @@
+name: Server task
+
+# Runs one named task from infra/server/server-task.sh on the server, over the deploy key.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        type: choice
+        options: [check]
+        default: check
+
+jobs:
+  task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: SSH access
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+      - name: Run
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          TASK: ${{ inputs.task }}
+        run: |
+          scp infra/server/server-task.sh infra/server/production-check.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
+          ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh /opt/wasly/production-check.sh && /opt/wasly/server-task.sh $TASK"
