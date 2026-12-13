@@ -1,10 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   addressSchema,
   cancelOrderSchema,
   createOrderSchema,
   customersQuerySchema,
+  mapLinkSchema,
   ORDER_STATUSES,
   quoteRequestSchema,
   sellerProfileSchema,
@@ -21,6 +22,9 @@ import { ChatService } from './chat.service';
 import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 import { OrdersService } from './orders.service';
 import { FinanceService } from '../money/finance.service';
+import { allowedMapUrl, resolveMapLink } from './map-link';
+import { ApiError } from '../common/api-error';
+import { KV_STORE, KvStore } from '../common/kv-store';
 
 export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -43,6 +47,7 @@ export class SellerController {
     private readonly tracking: TrackingService,
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
+    @Inject(KV_STORE) private readonly kv: KvStore,
   ) {}
 
   /** The seller's balance, statement and any withdrawal waiting at the office. */
@@ -72,6 +77,16 @@ export class SellerController {
   @Patch('profile')
   updateProfile(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(sellerProfileSchema)) body: z.output<typeof sellerProfileSchema>) {
     return this.orders.updateProfile(me.sub, body);
+  }
+
+  /** A short Google Maps link pasted from a chat: the pin it points to, or null. */
+  @Post('map-link')
+  @HttpCode(200)
+  async mapLink(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(mapLinkSchema)) body: z.output<typeof mapLinkSchema>) {
+    if (!allowedMapUrl(body.url)) throw new ApiError('invalid_input', HttpStatus.BAD_REQUEST);
+    if ((await this.kv.incr(`maplink:${me.sub}`, 3600)) > 60) throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
+    const point = await resolveMapLink(body.url).catch(() => null);
+    return { point };
   }
 
   /** Past recipients for the new-order form. */

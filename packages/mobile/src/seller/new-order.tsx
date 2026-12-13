@@ -52,6 +52,9 @@ export function SellerNewOrderScreen() {
   // The exact pin from this customer's last order, and whether to use it.
   const [savedPoint, setSavedPoint] = useState<LatLng | null>(null);
   const [samePin, setSamePin] = useState(false);
+  // Where the saved pin came from: a past order, or a location link in the pasted chat.
+  const [pinFrom, setPinFrom] = useState<'customer' | 'link'>('customer');
+  const [linkState, setLinkState] = useState<'reading' | 'none' | null>(null);
   const [filled, setFilled] = useState<string | null>(null);
   const [size, setSize] = useState<ParcelSize>('shoebox');
   const [pieces, setPieces] = useState('1');
@@ -86,6 +89,7 @@ export function SellerNewOrderScreen() {
     setLandmark(c.landmark ?? '');
     setSavedPoint(c.point);
     setSamePin(!!c.point);
+    setPinFrom('customer');
     if (c.point) setAskRecipient(false);
     setFilled(c.phone);
   }
@@ -176,6 +180,13 @@ export function SellerNewOrderScreen() {
   const placeOk = usePin || askRecipient || !!zoneId;
   const noAddress = addresses.data && addresses.data.length === 0;
 
+  function takeLinkPin(point: LatLng) {
+    setSavedPoint(point);
+    setSamePin(true);
+    setPinFrom('link');
+    setAskRecipient(false);
+  }
+
   async function paste() {
     let text = '';
     try {
@@ -184,7 +195,19 @@ export function SellerNewOrderScreen() {
       text = '';
     }
     const p = parseChat(text);
-    if (!p.recipientPhone && !p.recipientName) {
+    setLinkState(null);
+    if (p.point) takeLinkPin(p.point);
+    else if (p.mapLink) {
+      setLinkState('reading');
+      sellerApi
+        .mapLink(p.mapLink)
+        .then((r) => {
+          if (r.point) takeLinkPin(r.point);
+          setLinkState(r.point ? null : 'none');
+        })
+        .catch(() => setLinkState('none'));
+    }
+    if (!p.recipientPhone && !p.recipientName && !p.point && !p.mapLink) {
       setPasted('empty');
       return;
     }
@@ -324,10 +347,12 @@ export function SellerNewOrderScreen() {
       <Card style={{ backgroundColor: colors.brandSoft, borderColor: colors.brandSoft }}>
         <Txt variant="bodyStrong">{L('الطلب في محادثة واتساب أو ماسنجر؟', 'Order in a WhatsApp or Messenger chat?')}</Txt>
         <Txt variant="small" tone="muted">
-          {L('انسخ رسالة الزبون ثم اضغط هنا. نملأ الرقم والاسم والمكان والمبلغ.', 'Copy the customer’s message, then tap here. We fill the number, name, place and amount.')}
+          {L('انسخ رسالة الزبون أو موقعه ثم اضغط هنا. نملأ الرقم والاسم والمكان والمبلغ، والدبوس من رابط الموقع.', 'Copy the customer’s message or location, then tap here. We fill the number, name, place and amount, and the pin from a location link.')}
         </Txt>
         <Button variant="primary" icon="paste" title={L('الصق من المحادثة', 'Paste from chat')} onPress={paste} />
         {pasted === 'ok' ? <StatusBadge tone="done" label={L('تمت التعبئة، راجعها', 'Filled in: check it')} /> : null}
+        {linkState === 'reading' ? <StatusBadge tone="waiting" label={L('نقرأ رابط الموقع…', 'Reading the location link…')} /> : null}
+        {linkState === 'none' ? <StatusBadge tone="problem" label={L('لم نجد دبوسًا في رابط الموقع: اطلب موقعه', 'No pin in that location link: ask for their location')} /> : null}
         {pasted === 'empty' ? <StatusBadge tone="problem" label={L('لم نجد رقم هاتف في المنسوخ', 'No phone number in what you copied')} /> : null}
       </Card>
 
@@ -380,8 +405,12 @@ export function SellerNewOrderScreen() {
       <Section title={L('إلى أين؟', 'Where to?')}>
         {savedPoint ? (
           <Toggle
-            label={L('نفس المكان السابق', 'Same place as last time')}
-            detail={L('الدبوس الدقيق من طلبه الأخير. لا حاجة لطلب موقعه مرة أخرى.', 'The exact pin from their last order. No need to ask again.')}
+            label={pinFrom === 'link' ? L('الموقع من الرابط', 'The location from the link') : L('نفس المكان السابق', 'Same place as last time')}
+            detail={
+              pinFrom === 'link'
+                ? L('الزبون أرسل موقعه في المحادثة: نستعمل الدبوس الدقيق، لا حاجة لطلبه.', 'The customer sent their location in the chat: we use that exact pin, no need to ask.')
+                : L('الدبوس الدقيق من طلبه الأخير. لا حاجة لطلب موقعه مرة أخرى.', 'The exact pin from their last order. No need to ask again.')
+            }
             value={samePin}
             onChange={setSamePin}
           />

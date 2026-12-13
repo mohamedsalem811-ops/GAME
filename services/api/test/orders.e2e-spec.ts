@@ -314,6 +314,10 @@ describeDb('orders and prices (e2e)', () => {
     expect((await http().get('/api/seller/customers?q=mon').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455', '+218925550000']);
     expect((await http().get('/api/seller/customers?q=0913').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455']);
     expect((await http().get('/api/seller/customers').set('Authorization', otherSeller).expect(200)).body).toEqual([]);
+    // Location links: only Google's map hosts are opened; a link with the pin in it needs no network.
+    await http().post('/api/seller/map-link').set('Authorization', seller).send({ url: 'https://evil.example/x' }).expect(400);
+    const direct = await http().post('/api/seller/map-link').set('Authorization', seller).send({ url: 'https://www.google.com/maps/@32.8872,13.1913,15z' }).expect(200);
+    expect(direct.body.point).toEqual({ lat: 32.8872, lng: 13.1913 });
   });
 
   it('cancels free before a driver accepts, and not twice', async () => {

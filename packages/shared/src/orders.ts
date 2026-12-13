@@ -126,6 +126,8 @@ export interface SavedCustomer {
   landmark: string | null;
 }
 
+export const mapLinkSchema = z.object({ url: z.string().trim().url().max(500) });
+
 export const customersQuerySchema = z.object({ q: z.string().trim().max(40).optional() });
 
 export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });

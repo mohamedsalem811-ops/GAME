@@ -145,6 +145,8 @@ export function useSellerApi() {
         method: "POST",
         body: JSON.stringify({ version }),
       }),
+    mapLink: (url: string) =>
+      request<{ point: { lat: number; lng: number } | null }>("/seller/map-link", { method: "POST", body: JSON.stringify({ url }) }),
     customers: (q = "") => request<SavedCustomer[]>(`/seller/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`),
     addresses: () => request<PickupAddress[]>("/seller/addresses"),
     addAddress: (body: AddressInput) =>
