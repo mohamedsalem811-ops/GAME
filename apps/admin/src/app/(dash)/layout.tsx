@@ -12,6 +12,7 @@ import { TOWER_ROLES } from '@/lib/tower';
 import { MANAGE_ROLES } from '@/lib/people';
 import { SUPPORT_ROLES } from '@/lib/support';
 import { REPORT_ROLES } from '@/lib/reports';
+import { LEAD_ROLES } from '@/lib/leads';
 import { backendFetch } from '@/lib/session';
 import type { MonitorView, SupportCounts } from '@wasly/shared';
 
@@ -36,12 +37,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const casesReady: number = moneyRole
     ? await backendFetch('/admin/collection?status=ready').then((r) => (r.ok ? r.json().then((x: unknown[]) => x.length) : 0), () => 0)
     : 0;
+  const leadsNew: number = LEAD_ROLES.includes(user.role)
+    ? await backendFetch('/admin/leads/count').then((r) => (r.ok ? r.json().then((x: { new: number }) => x.new) : 0), () => 0)
+    : 0;
   const supportDue = support ? support.needsReply + (['super_admin', 'admin', 'finance'].includes(user.role) ? support.claimsPending : 0) : 0;
   return (
     <div className="shell">
       <aside className="sidebar">
         <p className="brand"><Mark size={30} onDark />{t('app.seller')}</p>
-        <SidebarNav label={L('القائمة', 'Menu')} badge={setupLeft + supportDue}>
+        <SidebarNav label={L('القائمة', 'Menu')} badge={setupLeft + supportDue + leadsNew}>
         <SearchPalette lang={lang} />
         <Link href="/">{t('nav.overview')}</Link>
         {TOWER_ROLES.includes(user.role) && <Link href="/tower">{L('برج المراقبة', 'Control tower')}</Link>}
@@ -67,6 +71,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         )}
         {REPORT_ROLES.includes(user.role) && <Link href="/reports">{L('التقارير', 'Reports')}</Link>}
         {MANAGE_ROLES.includes(user.role) && <Link href="/pilot">{L('أهداف التجربة', 'Pilot targets')}</Link>}
+        {LEAD_ROLES.includes(user.role) && (
+          <Link href="/leads" className="has-badge">
+            {L('طلبات الانضمام', 'Sign-ups')}
+            {leadsNew > 0 && <span className="badge" aria-label={L(`${leadsNew} جديدة`, `${leadsNew} new`)}>{leadsNew}</span>}
+          </Link>
+        )}
         <Link href="/sellers">{L('التجار', 'Sellers')}</Link>
         <Link href="/drivers">{lang === 'ar' ? 'السائقون' : 'Drivers'}</Link>
         <Link href="/pricing">{lang === 'ar' ? 'المناطق والأسعار' : 'Zones and prices'}</Link>

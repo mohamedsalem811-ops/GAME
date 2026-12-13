@@ -6,6 +6,7 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog } from '../db/schema';
 import { DriversService } from '../drivers/drivers.service';
+import { WebsiteService } from '../website/website.service';
 
 export const SETUP_DONE_KEY = 'setup_done';
 type DoneMap = Partial<Record<SetupItem, { at: string; by: string }>>;
@@ -17,12 +18,14 @@ export class SetupService {
     @Inject(DB) private readonly db: Db,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly drivers: DriversService,
+    private readonly website: WebsiteService,
   ) {}
 
   async status(): Promise<SetupStatus[]> {
     const marked = await this.marked();
     const office = await this.drivers.office();
     const finance = await readFinanceSettings(this.db);
+    const site = await this.website.settings();
     const auto: Record<string, boolean> = {
       office: Boolean(office.address && office.hours),
       cash_point: Boolean(finance.cashPoint.address && finance.cashPoint.hours),
@@ -30,6 +33,7 @@ export class SetupService {
       google_maps: Boolean(this.config.GOOGLE_MAPS_API_KEY),
       map_tiles: Boolean(this.config.MAP_TILE_URL),
       offsite_backups: Boolean(this.config.RCLONE_CONFIG_OFFSITE_TYPE),
+      website: site.showPrices && Boolean(site.supportWhatsapp),
     };
     return SETUP_ITEMS.map((key) => {
       const isAuto = AUTO_SETUP_ITEMS.includes(key);

@@ -31,7 +31,7 @@ export function OfficeForm({ lang, canEdit }: { lang: Language; canEdit: boolean
   return (
     <form className="card" onSubmit={save}>
       <h2>{L('مكتب تسجيل السائقين', 'Driver registration office')}</h2>
-      <p className="muted">{L('يظهر للسائق في التطبيق بعد أن يرسل طلب الانضمام.', 'Shown to drivers in the app after they send a join request.')}</p>
+      <p className="muted">{L('يظهر للسائق في التطبيق بعد أن يرسل طلب الانضمام، وفي الموقع wasl.com.ly.', 'Shown to drivers in the app after they send a join request, and on the website wasl.com.ly.')}</p>
       {!office ? (
         <p className="muted">{L('جارٍ التحميل…', 'Loading…')}</p>
       ) : (

@@ -29,6 +29,8 @@ import {
   SellerDeal,
   VEHICLE_TYPES,
   WITHDRAWAL_STATUSES,
+  LEAD_KINDS,
+  LEAD_STATUSES,
   CHAT_KINDS,
   CHAT_ROLES,
   CHAT_THREADS,
@@ -65,6 +67,8 @@ export const claimStatusEnum = pgEnum('claim_status', CLAIM_STATUSES);
 export const claimPayerEnum = pgEnum('claim_payer', CLAIM_PAYERS);
 export const collectionStatusEnum = pgEnum('collection_status', COLLECTION_STATUSES);
 export const withdrawalStatusEnum = pgEnum('withdrawal_status', WITHDRAWAL_STATUSES);
+export const leadKindEnum = pgEnum('lead_kind', LEAD_KINDS);
+export const leadStatusEnum = pgEnum('lead_status', LEAD_STATUSES);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -644,4 +648,22 @@ export const withdrawals = pgTable(
     uniqueIndex('withdrawals_open_idx').on(t.sellerId).where(sql`status in ('requested', 'ready')`),
     index('withdrawals_seller_idx').on(t.sellerId, t.requestedAt),
   ],
+);
+
+/** "Call me" from the website: a seller or driver who left their number. */
+export const leads = pgTable(
+  'leads',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    kind: leadKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    extra: text('extra').notNull().default(''),
+    status: leadStatusEnum('status').notNull().default('new'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    handledBy: uuid('handled_by').references(() => users.id),
+  },
+  (t) => [index('leads_status_idx').on(t.status, t.createdAt)],
 );

@@ -5,6 +5,7 @@ import { LegalForm } from '@/components/legal-form';
 import { OfficeForm } from '@/components/office-form';
 import { PrivacyForm } from '@/components/privacy-form';
 import { SettingsForm } from '@/components/settings-form';
+import { WebsiteForm } from '@/components/website-form';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { formatLyd, type FinanceSettings, type PricingSettings } from '@wasly/shared';
@@ -33,6 +34,7 @@ export default async function SettingsPage() {
       <FinanceForm lang={lang} canEdit={canEdit} />
       <DispatchForm lang={lang} canEdit={canEdit} />
       <OfficeForm lang={lang} canEdit={canEdit} />
+      <WebsiteForm lang={lang} canEdit={canEdit} />
       <ContractForm lang={lang} canEdit={canEdit} />
       <LegalForm lang={lang} canEdit={canEdit} />
       <PrivacyForm lang={lang} canEdit={canEdit} />

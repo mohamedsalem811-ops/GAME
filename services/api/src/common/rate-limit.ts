@@ -17,6 +17,10 @@ export interface RateLimits {
   otpVerify: Limit;
   /** Recipient pages: tracking, pin, rating, voice notes. */
   public: Limit;
+  /** "Call me" from the website, per address. */
+  lead: Limit;
+  /** Order number + phone lookups on the website, per address: guessing stays slow. */
+  lookup: Limit;
   /** Anything else, per address. */
   any: Limit;
 }
@@ -26,6 +30,8 @@ export const DEFAULT_LIMITS: RateLimits = {
   otpRequestAll: { max: 400, windowSeconds: 60 * 60 },
   otpVerify: { max: 30, windowSeconds: 10 * 60 },
   public: { max: 120, windowSeconds: 60 },
+  lead: { max: 5, windowSeconds: 60 * 60 },
+  lookup: { max: 10, windowSeconds: 10 * 60 },
   any: { max: 1200, windowSeconds: 60 },
 };
 
@@ -49,6 +55,8 @@ function bucketsFor(path: string, limits: RateLimits): [string, Limit, boolean][
     out.push(['verify', limits.otpVerify, false]);
   } else if (path.startsWith('/api/public/')) {
     out.push(['public', limits.public, false]);
+    if (path === '/api/public/site/leads') out.push(['lead', limits.lead, false]);
+    if (path === '/api/public/site/lookup') out.push(['lookup', limits.lookup, false]);
   }
   return out;
 }

@@ -5,9 +5,16 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   office: {
     ar: 'عنوان مكتب تسجيل السائقين',
     en: 'Driver registration office',
-    howAr: 'اكتب العنوان وأوقات الدوام والهاتف ورابط الخريطة. يراها السائقون الجدد في التطبيق.',
-    howEn: 'Enter the address, opening hours, phone and map link. New drivers see them in the app.',
+    howAr: 'اكتب العنوان وأوقات الدوام والهاتف ورابط الخريطة. يراها السائقون الجدد في التطبيق، والجميع في الموقع.',
+    howEn: 'Enter the address, opening hours, phone and map link. New drivers see them in the app, and everyone on the website.',
     href: '/settings',
+  },
+  website: {
+    ar: 'الموقع wasl.com.ly',
+    en: 'The website wasl.com.ly',
+    howAr: 'في الإعدادات (الموقع): اعرض الأسعار بعد اعتمادها، واكتب رقم واتساب الدعم، وروابط التطبيقين في المتاجر عند نشرهما، ومكافأة السائقين إن وُجدت. العنوان والأوقات تأتي من مكتب التسجيل. ثم تابع طلبات «اتصلوا بي» في صفحة «طلبات الانضمام».',
+    howEn: 'In Settings (Website): show prices once approved, enter the support WhatsApp number, the store links once the apps are out, and the drivers’ launch bonus if any. The address and hours come from the registration office. Then follow the “Call me” requests on the Sign-ups page.',
+    href: '/settings#website',
   },
   contract: {
     ar: 'مراجعة عقد السائق قانونياً',
