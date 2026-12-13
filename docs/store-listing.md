@@ -123,3 +123,13 @@ offline → notification disappears.
 4. Apple: App Store Connect API key on expo.dev; then `eas build --profile production` and
    `eas submit` to TestFlight.
 5. Internal testers: the pilot sellers and drivers by email (Play) and by Apple ID (TestFlight).
+
+## Next driver build (1.3.0)
+
+The driver app's `version` in `apps/driver/app.json` goes from 1.2.0 to **1.3.0** with the next
+store build, because that build carries the offer chime (`assets/sounds/wasly_offer.wav`, added
+through the `expo-notifications` plugin). From 1.3.0 the app tells the server it has the chime,
+and offers on a locked phone ring with it on their own Android channel (`offers_chime`).
+Phones still on 1.2.0 keep the usual sound when locked and get the chime inside the app.
+Updates over the air reach each build only for its own version, so the switch happens once
+drivers install 1.3.0.

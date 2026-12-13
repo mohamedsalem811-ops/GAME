@@ -1,0 +1,1 @@
+ALTER TABLE "push_tokens" ADD COLUMN "offer_sound" boolean DEFAULT false NOT NULL;

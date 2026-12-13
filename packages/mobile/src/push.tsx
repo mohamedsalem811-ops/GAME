@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { OFFER_CHANNEL, ORDER_CHANNEL, PushData } from '@wasly/shared';
+import { OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, PushData } from '@wasly/shared';
 import { useAuth } from './auth';
 import { useL } from './i18n';
 
@@ -27,8 +27,27 @@ if (Platform.OS !== 'web') {
   });
 }
 
-async function channels(L: (ar: string, en: string) => string) {
+/**
+ * The offer chime is a file inside the app build, so only builds made after it was added
+ * (driver 1.3.0 on) can ring with it. Updates over the air keep the build's version.
+ */
+export function buildHasOfferSound(app: 'seller' | 'driver') {
+  if (app !== 'driver') return false;
+  const [major = 0, minor = 0] = (Constants.expoConfig?.version ?? '0.0.0').split('.').map(Number);
+  return major > 1 || (major === 1 && minor >= 3);
+}
+
+async function channels(L: (ar: string, en: string) => string, chime: boolean) {
   if (Platform.OS !== 'android') return;
+  if (chime) {
+    await Notifications.setNotificationChannelAsync(OFFER_SOUND_CHANNEL, {
+      name: L('طلبات جديدة', 'New orders'),
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 250, 500, 250, 500],
+      sound: OFFER_SOUND,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    });
+  }
   await Notifications.setNotificationChannelAsync(OFFER_CHANNEL, {
     name: L('طلبات جديدة', 'New orders'),
     importance: Notifications.AndroidImportance.MAX,
@@ -56,13 +75,14 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
     if (!user || !pushSupported()) return;
     let cancelled = false;
     (async () => {
-      await channels(L);
+      const chime = buildHasOfferSound(app);
+      await channels(L, chime);
       let { status } = await Notifications.getPermissionsAsync();
       if (status !== 'granted') status = (await Notifications.requestPermissionsAsync()).status;
       if (status !== 'granted' || cancelled) return;
       const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
       const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS }) });
+      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS, offerSound: chime }) });
       setPushToken(token);
     })().catch(() => {
       // No notifications on this phone (no Google services, or no credentials yet): the app still checks by itself.

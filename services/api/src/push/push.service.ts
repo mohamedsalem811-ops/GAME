@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { FailReason, OFFER_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
+import { FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
 import { DB, Db } from '../db/database';
 import { OrderRow, pushTokens } from '../db/schema';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
@@ -42,8 +42,8 @@ export class PushService {
     const now = new Date();
     await this.db
       .insert(pushTokens)
-      .values({ token: input.token, userId, app: input.app, lang: input.lang, platform: input.platform, seenAt: now })
-      .onConflictDoUpdate({ target: pushTokens.token, set: { userId, app: input.app, lang: input.lang, platform: input.platform, seenAt: now } });
+      .values({ token: input.token, userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, seenAt: now })
+      .onConflictDoUpdate({ target: pushTokens.token, set: { userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, seenAt: now } });
   }
 
   /** Signing out: the phone stops getting this user's notifications. */
@@ -248,7 +248,7 @@ export class PushService {
   private async toUsers(list: { userId: string; text: Text; data: Record<string, unknown>; channelId: string; ttl?: number }[]) {
     if (!list.length) return;
     const tokens = await this.db
-      .select({ userId: pushTokens.userId, token: pushTokens.token, lang: pushTokens.lang })
+      .select({ userId: pushTokens.userId, token: pushTokens.token, lang: pushTokens.lang, offerSound: pushTokens.offerSound })
       .from(pushTokens)
       .where(inArray(pushTokens.userId, [...new Set(list.map((x) => x.userId))]));
     if (!tokens.length) return;
@@ -257,7 +257,16 @@ export class PushService {
     for (const x of list) {
       for (const tk of tokens.filter((tk) => tk.userId === x.userId)) {
         sent.push(tk.token);
-        messages.push({ to: tk.token, ...x.text(tk.lang === 'en' ? 'en' : 'ar'), data: x.data, channelId: x.channelId, ...(x.ttl ? { ttl: x.ttl } : {}) });
+        // Offers ring with Wasly's own chime on phones whose build has it.
+        const chime = x.channelId === OFFER_CHANNEL && tk.offerSound;
+        messages.push({
+          to: tk.token,
+          ...x.text(tk.lang === 'en' ? 'en' : 'ar'),
+          data: x.data,
+          channelId: chime ? OFFER_SOUND_CHANNEL : x.channelId,
+          ...(chime ? { sound: OFFER_SOUND } : {}),
+          ...(x.ttl ? { ttl: x.ttl } : {}),
+        });
       }
     }
     const results = await this.sender.send(messages);

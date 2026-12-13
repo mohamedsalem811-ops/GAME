@@ -416,6 +416,8 @@ export const pushTokens = pgTable(
     app: text('app').notNull(),
     lang: text('lang').notNull().default('ar'),
     platform: text('platform').notNull(),
+    /** This phone's build has the offer chime. */
+    offerSound: boolean('offer_sound').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
   },

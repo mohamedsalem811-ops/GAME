@@ -320,5 +320,16 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     await push.idle();
     const cancelled = (await kv.list(DEV_PUSH_LOG_KEY)).map((e) => JSON.parse(e)).find((m) => m.data.type === 'cancelled');
     expect(cancelled).toMatchObject({ to: 'ExponentPushToken[driverA]', title: 'أُلغي الطلب' });
+
+    // A build with the chime: offers go to its own channel and ring with it; other news does not.
+    await http().post('/api/push/token').set('Authorization', d.A.auth).send({ token: 'ExponentPushToken[driverA]', app: 'driver', platform: 'android', offerSound: true }).expect(204);
+    await kv.del(DEV_PUSH_LOG_KEY);
+    const third = await assigned('A');
+    await http().post(`/api/seller/orders/${third.id}/cancel`).set('Authorization', seller).send({}).expect(200);
+    await push.idle();
+    const chimed = (await kv.list(DEV_PUSH_LOG_KEY)).map((e) => JSON.parse(e)).filter((m) => m.to === 'ExponentPushToken[driverA]');
+    expect(chimed.find((m) => m.data.type === 'offer')).toMatchObject({ channelId: 'offers_chime', sound: 'wasly_offer.wav' });
+    expect(chimed.find((m) => m.data.type === 'cancelled')).toMatchObject({ channelId: 'orders' });
+    expect(chimed.find((m) => m.data.type === 'cancelled').sound).toBeUndefined();
   });
 });

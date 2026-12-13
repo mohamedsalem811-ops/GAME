@@ -76,7 +76,8 @@
       [
         "expo-notifications",
         {
-          "color": "#3E5C0A"
+          "color": "#3E5C0A",
+          "sounds": ["./assets/sounds/wasly_offer.wav"]
         }
       ],
       [

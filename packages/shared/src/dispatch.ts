@@ -215,6 +215,8 @@ export const pushTokenSchema = z.object({
   app: z.enum(['seller', 'driver']),
   lang: z.enum(['ar', 'en']).default('ar'),
   platform: z.enum(['android', 'ios']),
+  /** The app build carries Wasly's own offer chime (driver builds from 1.3.0). */
+  offerSound: z.boolean().default(false),
 });
 export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 
@@ -222,4 +224,8 @@ export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support' | 'money'; orderId?: string; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
 /** Android channel for new offers: loud, vibrating, shown over other apps. */
 export const OFFER_CHANNEL = 'offers';
+/** Android fixes a channel's sound once made, so the chime needs a channel of its own. */
+export const OFFER_SOUND_CHANNEL = 'offers_chime';
+/** The chime's file in the app build (Android res/raw, iOS bundle). */
+export const OFFER_SOUND = 'wasly_offer.wav';
 export const ORDER_CHANNEL = 'orders';

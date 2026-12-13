@@ -1,5 +1,6 @@
+import { ringOffer } from './offer-sound';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Modal, Vibration, View } from 'react-native';
+import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { DriverCollectionView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
@@ -54,7 +55,7 @@ export function WorkPanel() {
       setWork(w);
       if (w.offer && w.offer.id !== lastOffer.current) {
         lastOffer.current = w.offer.id;
-        Vibration.vibrate([0, 500, 250, 500, 250, 500]);
+        void ringOffer();
       }
     } catch {
       // Keep the last state; the next poll tries again.
