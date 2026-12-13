@@ -160,7 +160,8 @@ describeDb('managing sellers and drivers, special prices and the audit log (e2e)
     await http().post(`/api/driver/offers/${offer.id}/accept`).set('Authorization', driver.auth).expect(200);
     await pool.query(`update orders set status = 'delivered', picked_up_at = now(), delivered_at = now(), rating_stars = 4 where id = $1`, [order.id]);
 
-    await http().get(`/api/admin/drivers/${driver.id}/performance`).set('Authorization', finance).expect(403);
+    await http().get(`/api/admin/drivers/${driver.id}/performance`).set('Authorization', finance).expect(200);
+    await http().get(`/api/admin/drivers/${driver.id}/performance`).set('Authorization', seller.auth).expect(403);
     const perf = (await http().get(`/api/admin/drivers/${driver.id}/performance`).set('Authorization', support).expect(200)).body;
     expect(perf).toMatchObject({ online: true, currentOrder: null, all: { orders: 1, delivered: 1, rating: 4, ratings: 1 }, last30: { offers: 1, accepted: 1, released: 0 } });
     expect(perf.last30.earnings).toBe(order.quote.driverShare);
