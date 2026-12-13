@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { formatLibyanPhone, formatLyd, Language, WEEKDAYS } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 import { MoneyOverview, toDirhams, whenTripoli } from '@/lib/money';
 import { InlineAction } from './inline-action';
@@ -43,11 +43,10 @@ export function MoneyBoard({ lang }: { lang: Language }) {
     [L('في الخزينة', 'Cash desk'), L('نقد سلّمه السائقون للمكتب', 'Cash drivers handed in'), a.cashDesk],
     [L('في البنك', 'Bank'), L('تحويلات المستلمين وإيداعات المكتب', 'Recipient transfers and office deposits'), a.bank],
     [L('مع السائقين', 'With drivers'), L('نقد جمعوه ولم يسلّموه بعد', "Cash they collected and haven’t handed in"), a.driversHold],
-    [L('للتجار', 'Owed to sellers'), L('ينتظر يوم الدفع', 'Waiting for payout day'), a.owedToSellers],
+    [L('للتجار', 'Owed to sellers'), L('أرصدتهم حتى يسحبوها', 'Their balances until they withdraw'), a.owedToSellers],
     [L('تحويلات قبل التسليم', 'Transfers held'), L('وصلت، والطرد لم يُسلَّم بعد', 'Arrived; parcel not yet delivered'), a.transfersHeld],
     [L('إيراد وصّلي', 'Wasly revenue'), L('بعد حصص السائقين', "After drivers' shares"), a.revenue],
   ];
-  const days = m.settings.payoutDays.map((d) => L(...WEEKDAYS[d])).join(L('، ', ', '));
   const toConfirm = m.transfers.filter((t) => t.action === 'confirm');
   const toRefund = m.transfers.filter((t) => t.action === 'refund');
 
@@ -57,7 +56,9 @@ export function MoneyBoard({ lang }: { lang: Language }) {
         <div>
           <h1>{L('المال', 'Money')}</h1>
           <p className="muted">
-            {L('الدفع للتجار أيام', 'Sellers are paid on')} {days} · {L('الدفعة القادمة', 'next payout')} {whenTripoli(lang, m.nextPayout, false)}
+            {m.withdrawals.length > 0
+              ? L(`${m.withdrawals.length} طلب سحب ينتظر`, `${m.withdrawals.length} withdrawals waiting`)
+              : L('لا طلبات سحب تنتظر', 'No withdrawals waiting')}
           </p>
         </div>
         <div className="actions">
@@ -175,65 +176,89 @@ export function MoneyBoard({ lang }: { lang: Language }) {
         )}
       </section>
 
-      <section className="card">
-        <h2>{L('الدفع للتجار', 'Seller payouts')}</h2>
+      <section className="card" id="withdrawals">
+        <h2>{L('طلبات السحب', 'Withdrawals')}</h2>
         <p className="hint">
           {L(
-            'نقدًا من المكتب لما حُصّل نقدًا، وتحويلًا لما وصل بالتحويل. إذا كان على التاجر رسوم في جانب تُخصم من الآخر.',
-            'Cash from the office for what was collected in cash; a transfer for what arrived by transfer. Fees owed on one side come off the other.',
+            'التاجر يضغط «اسحب فلوسي» في التطبيق. جهّز المبلغ واضغط «جاهز» لنرسل له رسالة، ثم «سلّمته» عندما يستلمه نقدًا من المكتب.',
+            'The seller presses “Withdraw my money” in the app. Count the cash and press Ready to text them, then Handed over when they collect it at the office.',
           )}{' '}
-          {L('أقل مبلغ', 'Smallest payout')} {formatLyd(m.settings.payoutMinimum)} {L('د.ل', 'LYD')}.
+          {L('حد السحب اليومي', 'Daily limit')} {m.settings.withdrawDailyLimit > 0 ? `${formatLyd(m.settings.withdrawDailyLimit)} ${L('د.ل', 'LYD')}` : L('بلا حد', 'none')} ·{' '}
+          {L('أقل مبلغ', 'smallest')} {formatLyd(m.settings.payoutMinimum)} {L('د.ل', 'LYD')}.
+        </p>
+        {m.withdrawals.length === 0 ? (
+          <p className="muted">{L('لا طلبات الآن.', 'No requests right now.')}</p>
+        ) : (
+          <table>
+            <thead><tr><th>{L('التاجر', 'Seller')}</th><th>{L('المبلغ', 'Amount')}</th><th>{L('طُلب', 'Asked')}</th><th>{L('الحالة', 'Status')}</th><th /></tr></thead>
+            <tbody>
+              {m.withdrawals.map((w) => (
+                <tr key={w.id}>
+                  <td>
+                    <Link href={`/money/sellers/${w.sellerId}`}>{w.shop ?? w.name ?? '—'}</Link> · <bdi dir="ltr">{formatLibyanPhone(w.phone)}</bdi>
+                  </td>
+                  <td dir="ltr" className="num">{formatLyd(w.amount)}</td>
+                  <td>{whenTripoli(lang, w.requestedAt)}</td>
+                  <td>
+                    <span className={`status ${w.status === 'ready' ? 'done' : 'waiting'}`}>
+                      {w.status === 'ready' ? L('جاهز في المكتب', 'Ready at the office') : L('جديد', 'New')}
+                    </span>
+                  </td>
+                  <td className="actions">
+                    {w.status === 'requested' && (
+                      <InlineAction
+                        lang={lang}
+                        label={L('جاهز', 'Ready')}
+                        confirmLabel={L('أرسل له رسالة', 'Text the seller')}
+                        fields={[]}
+                        run={() => call(`/admin/money/withdrawals/${w.id}/ready`, {}, L('أُرسلت رسالة للتاجر', 'Seller texted'))}
+                      />
+                    )}
+                    <InlineAction
+                      lang={lang}
+                      label={L('سلّمته', 'Handed over')}
+                      confirmLabel={L(`سلّمت ${formatLyd(w.amount)} نقدًا`, `Handed over ${formatLyd(w.amount)} cash`)}
+                      fields={[]}
+                      run={(v) => call(`/admin/money/withdrawals/${w.id}/pay`, { requestId: v.requestId }, L('سُجّل التسليم وأُرسل الإيصال', 'Recorded; receipt sent'))}
+                    />
+                    <InlineAction
+                      lang={lang}
+                      tone="ghost"
+                      label={L('ألغِ', 'Cancel')}
+                      confirmLabel={L('ألغِ الطلب', 'Cancel request')}
+                      fields={[{ name: 'note', label: L('السبب (يصل للتاجر)', 'Reason (sent to the seller)'), required: true }]}
+                      run={(v) => call(`/admin/money/withdrawals/${w.id}/cancel`, { note: v.note }, L('أُلغي الطلب', 'Request cancelled'))}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>{L('أرصدة التجار', 'Seller balances')}</h2>
+        <p className="hint">
+          {L(
+            'قيمة الطلب تدخل رصيد التاجر بعد التسليم، والرسوم التي عليه تُخصم منه. يسحبه متى شاء ويستلمه نقدًا من المكتب.',
+            'An order’s value joins the seller’s balance once delivered, fees owed are taken off, and they withdraw it whenever they like, in cash at the office.',
+          )}
         </p>
         {m.sellers.length === 0 ? (
           <p className="muted">{L('لا أرصدة.', 'No balances.')}</p>
         ) : (
           <table>
-            <thead><tr><th>{L('التاجر', 'Seller')}</th><th>{L('نقدًا', 'Cash')}</th><th>{L('تحويل', 'Bank')}</th><th /></tr></thead>
+            <thead><tr><th>{L('التاجر', 'Seller')}</th><th>{L('من النقد', 'From cash')}</th><th>{L('من التحويل', 'From transfers')}</th><th>{L('الرصيد', 'Balance')}</th></tr></thead>
             <tbody>
               {m.sellers.map((s) => (
                 <tr key={s.id} className={s.due ? '' : 'faded'}>
                   <td>
                     <Link href={`/money/sellers/${s.id}`}>{s.shop ?? s.name ?? '—'}</Link> · <bdi dir="ltr">{formatLibyanPhone(s.phone)}</bdi>
-                    {!s.due && <span className="hint"> · {L('أقل من الحد', 'below minimum')}</span>}
                   </td>
                   <td dir="ltr" className="num">{formatLyd(s.cash)}</td>
                   <td dir="ltr" className="num">{formatLyd(s.bank)}</td>
-                  <td className="actions">
-                    {s.payable.cash > 0 && s.due && (
-                      <InlineAction
-                        lang={lang}
-                        label={L(`ادفع ${formatLyd(s.payable.cash)} نقدًا`, `Pay ${formatLyd(s.payable.cash)} cash`)}
-                        confirmLabel={L('دُفع', 'Paid')}
-                        fields={[
-                          { name: 'amount', label: L('المبلغ', 'Amount'), initial: formatLyd(s.payable.cash), ltr: true, required: true },
-                          { name: 'ref', label: L('رقم الإيصال', 'Receipt no.'), ltr: true },
-                        ]}
-                        run={(v) => {
-                          const amount = toDirhams(v.amount);
-                          if (!amount || amount <= 0) return Promise.resolve('bad_amount');
-                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'cash', amount, ref: v.ref || undefined, requestId: v.requestId }, L('سُجّلت الدفعة', 'Payout recorded'));
-                        }}
-                      />
-                    )}
-                    {s.payable.bank > 0 && s.due && (
-                      <InlineAction
-                        lang={lang}
-                        tone={s.hasAccount ? undefined : 'ghost'}
-                        label={s.hasAccount ? L(`حوّل ${formatLyd(s.payable.bank)}`, `Transfer ${formatLyd(s.payable.bank)}`) : L('لا حساب بنكي', 'No bank account')}
-                        disabled={!s.hasAccount}
-                        confirmLabel={L('حُوّل', 'Sent')}
-                        fields={[
-                          { name: 'amount', label: L('المبلغ', 'Amount'), initial: formatLyd(s.payable.bank), ltr: true, required: true },
-                          { name: 'ref', label: L('مرجع التحويل', 'Transfer reference'), ltr: true },
-                        ]}
-                        run={(v) => {
-                          const amount = toDirhams(v.amount);
-                          if (!amount || amount <= 0) return Promise.resolve('bad_amount');
-                          return call('/admin/money/payouts', { sellerId: s.id, channel: 'bank', amount, ref: v.ref || undefined, requestId: v.requestId }, L('سُجّل التحويل', 'Transfer recorded'));
-                        }}
-                      />
-                    )}
-                  </td>
+                  <td dir="ltr" className="num">{formatLyd(s.payable.cash + s.payable.bank)}</td>
                 </tr>
               ))}
             </tbody>

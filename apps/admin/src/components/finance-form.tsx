@@ -2,18 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { errorMessage, FinanceSettings, Language, WEEKDAYS } from '@wasly/shared';
+import { errorMessage, FinanceSettings, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
-type NumKey = 'driverCashLimit' | 'settlementHours' | 'payoutMinimum';
+type NumKey = 'driverCashLimit' | 'settlementHours' | 'payoutMinimum' | 'withdrawDailyLimit';
 /** scale: the API keeps money in dirhams; the form shows dinars. */
 const NUMBERS: { key: NumKey; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string; scale?: number }[] = [
   { key: 'driverCashLimit', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'أقصى نقد مع السائق', en: 'Most cash a driver holds', hintAr: 'إذا تجاوزه السائق تتوقف العروض حتى يسلّم النقد.', hintEn: 'Above this, offers stop until the driver hands the cash in.' },
   { key: 'settlementHours', unit: ['ساعة', 'hours'], ar: 'مهلة تسليم النقد', en: 'Time to hand cash in', hintAr: 'من أول مبلغ يحمله السائق. بعدها تتوقف العروض.', hintEn: 'From the first cash the driver holds. After that, offers stop.' },
-  { key: 'payoutMinimum', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'أقل مبلغ للدفع للتاجر', en: 'Smallest seller payout', hintAr: 'الأرصدة الأصغر تنتظر يوم الدفع التالي.', hintEn: 'Smaller balances wait for the next payout day.' },
+  { key: 'payoutMinimum', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'أقل مبلغ للسحب', en: 'Smallest withdrawal', hintAr: 'لا يستطيع التاجر سحب مبلغ أصغر.', hintEn: 'A seller cannot withdraw less than this.' },
+  { key: 'withdrawDailyLimit', unit: ['د.ل', 'LYD'], scale: 1000, ar: 'حد السحب اليومي للتاجر', en: 'Seller daily withdrawal limit', hintAr: 'أقصى ما يسحبه التاجر في اليوم. صفر = بلا حد.', hintEn: 'The most a seller withdraws per day. 0 = no limit.' },
 ];
 
-/** Cash limits, payout days and bank details; the super admin changes them, others read them. */
+/** Cash limits, withdrawal limits and bank details; the super admin changes them, others read them. */
 export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolean }) {
   const router = useRouter();
   const L = makeL(lang);
@@ -39,11 +40,6 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري فورًا.', 'Saved. It applies at once.') } : { ok: false, text: errorMessage(lang, res.error) });
   }
 
-  const toggleDay = (d: number) => {
-    if (!s) return;
-    const days = s.payoutDays.includes(d) ? s.payoutDays.filter((x) => x !== d) : [...s.payoutDays, d].sort();
-    if (days.length) setS({ ...s, payoutDays: days });
-  };
   const text = (group: 'bank' | 'cashPoint', key: string, ar: string, en: string, dirLtr = false) => (
     <label>
       {L(ar, en)}
@@ -58,11 +54,11 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
 
   return (
     <form className="card" onSubmit={save}>
-      <h2>{L('المال والدفعات', 'Money and payouts')}</h2>
+      <h2>{L('المال والسحب', 'Money and withdrawals')}</h2>
       <p className="muted">
         {L(
-          'حصة السائق ورسوم الإلغاء والإرجاع والانتظار في إعدادات الأسعار أعلاه. هنا: النقد مع السائقين، ودفعات التجار، وحساب التحويلات.',
-          "The driver’s share and the cancellation, return and waiting fees are in the price settings above. Here: cash with drivers, seller payouts and the transfer account.",
+          'حصة السائق ورسوم الإلغاء والإرجاع والانتظار في إعدادات الأسعار أعلاه. هنا: النقد مع السائقين، وسحب التجار من المكتب، وحساب التحويلات.',
+          "The driver’s share and the cancellation, return and waiting fees are in the price settings above. Here: cash with drivers, seller withdrawals at the office and the transfer account.",
         )}
       </p>
       {!s || !nums ? (
@@ -81,15 +77,6 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
               </label>
             ))}
           </div>
-
-          <fieldset className="days" disabled={!canEdit}>
-            <legend>{L('أيام الدفع للتجار', 'Seller payout days')}</legend>
-            {WEEKDAYS.map(([ar, en], d) => (
-              <button type="button" key={d} className={s.payoutDays.includes(d) ? 'day on' : 'day'} aria-pressed={s.payoutDays.includes(d)} onClick={() => toggleDay(d)}>
-                {L(ar, en)}
-              </button>
-            ))}
-          </fieldset>
 
           <label className="check" style={{ marginBlockStart: 16 }}>
             <input type="checkbox" checked={s.transferBeforeDelivery} disabled={!canEdit} onChange={(e) => setS({ ...s, transferBeforeDelivery: e.target.checked })} />{' '}

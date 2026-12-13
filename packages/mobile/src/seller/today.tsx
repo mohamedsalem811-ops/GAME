@@ -7,7 +7,6 @@ import { useAuth } from '../auth';
 import { useI18n, useL } from '../i18n';
 import { SellerOrder, useLoad, useSellerApi } from './data';
 import { statusText, zoneName } from './labels';
-import { dayTime } from '../money';
 import { useSupportUnread } from '../support';
 
 const go = (href: string) => router.push(href as never);
@@ -104,13 +103,17 @@ export function SellerHomeScreen() {
           {L('بعد خصم رسوم التوصيل التي عليك.', 'After the delivery fees you pay.')}
         </Txt>
         {money.data ? (
-          <Card onPress={() => go('/money')} label={L('رصيدي والدفعات', 'My balance and payouts')}>
+          <Card onPress={() => go('/money')} label={L('رصيدي والسحب', 'My balance and withdrawals')}>
             <Row>
               <View style={{ flex: 1 }}>
                 <Txt variant="label" tone="muted">{L('رصيدك عند وصّلي', 'Your balance with Wasly')}</Txt>
                 <Money amount={toLyd(money.data.cash + money.data.bank)} lang={lang} variant="heading" />
                 <Txt variant="small" tone="muted">
-                  {L(`الدفعة القادمة ${dayTime(money.data.nextPayout, lang, false)}`, `Next payout ${dayTime(money.data.nextPayout, lang, false)}`)}
+                  {money.data.withdrawal?.status === 'ready'
+                    ? L('مبلغك جاهز في المكتب', 'Your money is ready at the office')
+                    : money.data.withdrawal
+                      ? L('طلب السحب قيد التجهيز', 'Your withdrawal is being prepared')
+                      : L('اسحب فلوسك واستلمها من المكتب', 'Withdraw and collect it at the office')}
                 </Txt>
               </View>
               <Icon name="forward" color={colors.textMuted} size={20} rtl />

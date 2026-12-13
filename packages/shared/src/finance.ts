@@ -10,10 +10,10 @@ export const financeSettingsSchema = z.object({
   driverCashLimit: z.number().int().min(0),
   /** Hours a driver has to hand cash in at the cash point office before offers stop. */
   settlementHours: z.number().int().min(1).max(24 * 14),
-  /** Days sellers are paid, 0 = Sunday … 6 = Saturday. */
-  payoutDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-  /** Smaller balances wait for the next payout day (dirhams). */
+  /** The smallest withdrawal a seller can ask for (dirhams). */
   payoutMinimum: z.number().int().min(0),
+  /** Most a seller can withdraw in one day, Tripoli time (dirhams); 0 = no limit. */
+  withdrawDailyLimit: z.number().int().min(0),
   /** For bank-transfer orders, the driver hands over the parcel only once finance has confirmed the money arrived. */
   transferBeforeDelivery: z.boolean(),
   /** Charge sellers the waiting fee when a driver waits past the free minutes. */
@@ -37,8 +37,8 @@ export type FinanceSettings = z.infer<typeof financeSettingsSchema>;
 export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   driverCashLimit: lyd(1500),
   settlementHours: 48,
-  payoutDays: [0, 3],
   payoutMinimum: lyd(20),
+  withdrawDailyLimit: lyd(5000),
   transferBeforeDelivery: true,
   chargeWaiting: true,
   bank: { bankName: '', accountName: '', accountNumber: '', iban: '' },
@@ -90,7 +90,7 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   return_fee: ['رسوم إرجاع', 'Return fee'],
   waiting_fee: ['رسوم انتظار', 'Waiting fee'],
   settlement: ['تسوية في المكتب', 'Settled at the office'],
-  payout: ['دفعة للتاجر', 'Payout'],
+  payout: ['سحب من المكتب', 'Collected at the office'],
   deposit: ['إيداع في البنك', 'Bank deposit'],
   adjustment: ['تصحيح', 'Adjustment'],
   claim: ['تعويض', 'Compensation'],
@@ -123,12 +123,28 @@ export const adjustSchema = z.object({
   amount,
   note: z.string().trim().min(3).max(200),
 });
-export const payoutAccountSchema = z.object({
-  bankName: z.string().trim().max(80),
-  accountName: z.string().trim().max(120),
-  accountNumber: z.string().trim().max(60),
-});
-export type PayoutAccount = z.infer<typeof payoutAccountSchema>;
+/** The seller asks for their balance; it is paid in cash at the office. */
+export const withdrawSchema = z.object({ requestId: requestIdSchema });
+export const withdrawCancelSchema = z.object({ note: z.string().trim().min(3).max(200) });
+
+/**
+ * A seller's withdrawal: asked for in the app once orders are delivered, prepared by the
+ * office, then collected in cash at the office.
+ */
+export const WITHDRAWAL_STATUSES = ['requested', 'ready', 'paid', 'cancelled'] as const;
+export type WithdrawalStatus = (typeof WITHDRAWAL_STATUSES)[number];
+
+export interface WithdrawalView {
+  id: string;
+  amount: Dirhams;
+  status: WithdrawalStatus;
+  requestedAt: string;
+  readyAt: string | null;
+  paidAt: string | null;
+  cancelledAt: string | null;
+  /** The office's reason, when it cancelled. */
+  note: string | null;
+}
 
 /* ---- Views ---- */
 
@@ -162,13 +178,19 @@ export interface DriverMoney {
 }
 
 export interface SellerMoney {
-  /** What Wasly owes the seller, by how it will be paid; negative when the seller owes fees. */
+  /** What Wasly owes the seller: from cash orders and from bank-transfer orders; negative when the seller owes fees. */
   cash: Dirhams;
   bank: Dirhams;
-  nextPayout: string;
-  payoutDays: number[];
+  /** Both together, debts taken off: what the seller can withdraw before today's limit. */
+  available: Dirhams;
+  /** What a withdrawal asked for now would be: the available balance within today's limit. */
+  withdrawable: Dirhams;
   payoutMinimum: Dirhams;
-  account: PayoutAccount | null;
+  /** 0 = no limit. */
+  dailyLimit: Dirhams;
+  /** Asked for or ready at the office; only one at a time. */
+  withdrawal: WithdrawalView | null;
+  cashPoint: FinanceSettings['cashPoint'];
   lines: StatementLine[];
 }
 
@@ -183,13 +205,14 @@ export interface TransferInfo {
 
 export const DRIVER_QR_PREFIX = 'WASLY-D:';
 
-/** The next payout date (Tripoli time) on or after `from`. */
-export function nextPayoutDate(days: number[], from = new Date()): Date {
-  const tripoli = new Date(from.getTime() + 2 * 3600_000);
-  for (let i = 0; i < 9; i++) {
-    const d = new Date(Date.UTC(tripoli.getUTCFullYear(), tripoli.getUTCMonth(), tripoli.getUTCDate() + i));
-    const at = new Date(d.getTime() - 2 * 3600_000 + 9 * 3600_000);
-    if (days.includes(d.getUTCDay()) && at >= from) return at;
-  }
-  return from;
+/** Midnight in Tripoli (UTC+2, no summer time) at the start of the day `at` falls in. */
+export function tripoliDayStart(at = new Date()): Date {
+  const t = new Date(at.getTime() + 2 * 3600_000);
+  return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) - 2 * 3600_000);
+}
+
+/** What a seller can withdraw now: their balance, within what is left of today's limit (0 = no limit). */
+export function withdrawableNow(available: number, dailyLimit: number, takenToday: number): number {
+  const left = dailyLimit > 0 ? Math.max(0, dailyLimit - takenToday) : Infinity;
+  return Math.max(0, Math.min(available, left));
 }

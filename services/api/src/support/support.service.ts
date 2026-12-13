@@ -308,7 +308,7 @@ export class SupportService {
   /**
    * Approve (Wasly or the driver pays the seller) or reject a claim. An approval is booked in
    * the ledger: the seller's cash balance goes up by the amount, set against Wasly's revenue or
-   * the driver's account, and is paid out with the seller's next payout.
+   * the driver's account, and the seller withdraws it with the rest of their balance.
    */
   async decideClaim(staffId: string, ticketId: string, input: z.output<typeof claimDecisionSchema>) {
     const t = await this.ticket(ticketId);
@@ -352,8 +352,8 @@ export class SupportService {
       const text =
         input.decision === 'approve'
           ? lang === 'en'
-            ? `✅ We approved your claim: ${lyd} LYD is added to your balance and paid with your next payout. ${input.note}`
-            : `✅ قبلنا طلب التعويض: ${lyd} د.ل تُضاف إلى رصيدك وتُدفع مع دفعتك القادمة. ${input.note}`
+            ? `✅ We approved your claim: ${lyd} LYD is added to your balance. Withdraw it from the app whenever you like. ${input.note}`
+            : `✅ قبلنا طلب التعويض: ${lyd} د.ل تُضاف إلى رصيدك، واسحبها من التطبيق متى شئت. ${input.note}`
           : lang === 'en'
             ? `We did not approve your claim. ${input.note}`
             : `لم نقبل طلب التعويض. ${input.note}`;

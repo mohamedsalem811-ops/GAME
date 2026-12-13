@@ -5,7 +5,7 @@ import { capText, COMPANY, LegalPage, legalDate, legalLang, privacyInfo } from '
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'الشروط | Terms · وصّلي Wasly' };
 
-const UPDATED = '2026-12-12';
+const UPDATED = '2026-12-13';
 
 /**
  * Terms of use. Amounts are not written here: the super admin can change every fee, so the
@@ -75,7 +75,7 @@ export default async function TermsPage({ searchParams }: { searchParams: Promis
             )}
           </li>
           <li>{L('يصوّر السائق الطرد عند الاستلام، وعند كل محاولة تسليم أو إرجاع. هذه الصور هي المرجع عند أي خلاف.', 'The driver photographs the parcel at pickup, and at every failed attempt or return. These photos are the record if there is any dispute.')}</li>
-          <li>{L('يحصّل السائق ثمن الطلب نقدًا من المستلم. نحوّل لك المبالغ المحصّلة بعد خصم رسومنا، بعد مدة التسوية وفي أيام الدفع المعروضة في التطبيق.', 'The driver collects the order’s price in cash from the recipient. We pass the money collected to you, minus our fees, after the settlement period and on the payout days shown in the app.')}</li>
+          <li>{L('يحصّل السائق ثمن الطلب من المستلم. بعد أن يؤكد السائق التسليم تدخل قيمة الطلب رصيدك في التطبيق بعد خصم رسومنا. تطلب سحب رصيدك من التطبيق («اسحب فلوسي») وتستلمه نقدًا من مكتبنا في العنوان والمواعيد المعروضة في التطبيق، بعد أن نرسل لك أنه جاهز، وبإيصال. لا رسوم على السحب، وللسحب حد يومي وأقل مبلغ يظهران في التطبيق.', 'The driver collects the order’s price from the recipient. Once the driver confirms delivery, the order’s value joins your balance in the app, minus our fees. You ask to withdraw your balance in the app (“Withdraw my money”) and collect it in cash at our office, at the address and hours shown in the app, after we tell you it is ready, against a receipt. Withdrawing is free; there is a daily limit and a smallest amount, both shown in the app.')}</li>
           <li>{L('لا نضمن أن يدفع المستلم: إن رفض الدفع أو الاستلام يُرجع الطرد إليك، ولا نلتزم إلا بما حصّله السائق فعلًا.', 'We don’t guarantee that the recipient pays: if they refuse to pay or to take the parcel, it comes back to you, and we owe you only what the driver actually collected.')}</li>
           <li>{L('نخصم رسومنا وأي مبلغ مستحق علينا لك من المبالغ التي حصّلناها لك (المقاصّة)، ويظهر كل خصم في كشف حسابك في التطبيق.', 'We deduct our fees, and any amount you owe us, from the money we collected for you (set-off). Every deduction shows in your statement in the app.')}</li>
           <li>

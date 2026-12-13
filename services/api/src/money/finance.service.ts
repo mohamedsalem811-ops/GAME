@@ -9,20 +9,20 @@ import {
   FinanceSettings,
   formatLyd,
   LedgerAccount,
-  nextPayoutDate,
   orderCode,
-  PayoutAccount,
   PayoutChannel,
   payoutSchema,
   PricingSettings,
   SellerMoney,
   StatementLine,
   TransferInfo,
+  WithdrawalView,
+  withdrawableNow,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, ledgerEntries, LedgerRow, OrderRow, orders, sellerProfiles, users } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, ledgerEntries, LedgerRow, OrderRow, orders, sellerProfiles, users, withdrawals } from '../db/schema';
 import { PricingService } from '../pricing/pricing.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { deliveryLines, feeLines, Line, post, returnFeeFor, Tx, waitingFeeFor } from './ledger';
@@ -39,6 +39,19 @@ function tripoliMidnight(now: Date, daysBack = 0) {
 
 const receiptOf = (txId: string) => txId.slice(0, 8).toUpperCase();
 const dinars = (d: number) => `${formatLyd(d)} د.ل`;
+
+function withdrawalView(w: typeof withdrawals.$inferSelect): WithdrawalView {
+  return {
+    id: w.id,
+    amount: w.paidAmount ?? w.amount,
+    status: w.status,
+    requestedAt: w.requestedAt.toISOString(),
+    readyAt: w.readyAt?.toISOString() ?? null,
+    paidAt: w.paidAt?.toISOString() ?? null,
+    cancelledAt: w.cancelledAt?.toISOString() ?? null,
+    note: w.note,
+  };
+}
 
 /**
  * Money: postings from the delivery steps, the cash desk, bank transfers,
@@ -66,7 +79,6 @@ export class FinanceService {
   }
 
   async updateSettings(actorId: string, value: FinanceSettings) {
-    value = { ...value, payoutDays: [...new Set(value.payoutDays)].sort() };
     await this.db.transaction(async (tx) => {
       await tx
         .insert(appSettings)
@@ -190,67 +202,171 @@ export class FinanceService {
   async sellerMoney(sellerId: string): Promise<SellerMoney> {
     const s = await this.settings();
     const b = await this.sellerBalances(sellerId);
-    const p = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) });
-    const account: PayoutAccount | null =
-      p?.payoutAccountNumber ? { bankName: p.payoutBankName ?? '', accountName: p.payoutAccountName ?? '', accountNumber: p.payoutAccountNumber } : null;
+    const can = FinanceService.payable(b);
+    const available = can.cash + can.bank;
+    const open = await this.db.query.withdrawals.findFirst({
+      where: and(eq(withdrawals.sellerId, sellerId), inArray(withdrawals.status, ['requested', 'ready'])),
+    });
     return {
       ...b,
-      nextPayout: nextPayoutDate(s.payoutDays).toISOString(),
-      payoutDays: s.payoutDays,
+      available,
+      withdrawable: open ? 0 : withdrawableNow(available, s.withdrawDailyLimit, await this.takenToday(sellerId)),
       payoutMinimum: s.payoutMinimum,
-      account,
+      dailyLimit: s.withdrawDailyLimit,
+      withdrawal: open ? withdrawalView(open) : null,
+      cashPoint: s.cashPoint,
       lines: await this.statement(['seller_cash', 'seller_bank'], sellerId, -1),
     };
   }
 
-  async setPayoutAccount(sellerId: string, a: PayoutAccount) {
-    await this.db
-      .insert(sellerProfiles)
-      .values({ userId: sellerId, payoutBankName: a.bankName, payoutAccountName: a.accountName, payoutAccountNumber: a.accountNumber })
-      .onConflictDoUpdate({
-        target: sellerProfiles.userId,
-        set: { payoutBankName: a.bankName, payoutAccountName: a.accountName, payoutAccountNumber: a.accountNumber, updatedAt: new Date() },
+  /** Asked for or paid since midnight in Tripoli; cancelled ones don't count. */
+  private async takenToday(sellerId: string, tx: Tx | Db = this.db) {
+    const [r] = await tx
+      .select({ n: sql<string>`coalesce(sum(coalesce(${withdrawals.paidAmount}, ${withdrawals.amount})), 0)` })
+      .from(withdrawals)
+      .where(and(eq(withdrawals.sellerId, sellerId), sql`${withdrawals.status} <> 'cancelled'`, sql`${withdrawals.requestedAt} >= ${tripoliMidnight(new Date())}`));
+    return Number(r?.n ?? 0);
+  }
+
+  /**
+   * The seller asks for their balance once orders are delivered: all of it, within the
+   * daily limit. The office prepares it and the seller collects it in cash.
+   */
+  async withdraw(sellerId: string, requestId?: string) {
+    const s = await this.settings();
+    await this.firstTime('withdraw', requestId);
+    await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + sellerId}))`);
+      const open = await tx.query.withdrawals.findFirst({
+        where: and(eq(withdrawals.sellerId, sellerId), inArray(withdrawals.status, ['requested', 'ready'])),
       });
+      if (open) throw new ApiError('withdrawal_open', HttpStatus.CONFLICT);
+      const can = FinanceService.payable(await this.sellerBalances(sellerId, tx));
+      const available = can.cash + can.bank;
+      if (available <= 0) throw new ApiError('nothing_to_withdraw', HttpStatus.UNPROCESSABLE_ENTITY);
+      const amount = withdrawableNow(available, s.withdrawDailyLimit, await this.takenToday(sellerId, tx));
+      if (amount <= 0) throw new ApiError('daily_limit_reached', HttpStatus.UNPROCESSABLE_ENTITY);
+      if (amount < s.payoutMinimum) throw new ApiError('below_payout_minimum', HttpStatus.UNPROCESSABLE_ENTITY);
+      const [w] = await tx.insert(withdrawals).values({ sellerId, amount }).returning();
+      await tx.insert(auditLog).values({ actorId: sellerId, action: 'money.withdraw_request', targetId: w.id, data: { amount } });
+    });
     return this.sellerMoney(sellerId);
   }
 
-  /** Marks a payout as made: cash from the office, or a transfer from the bank. */
+  /** The seller changes their mind before collecting. */
+  async cancelWithdrawalBySeller(sellerId: string) {
+    const [w] = await this.db
+      .update(withdrawals)
+      .set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: sellerId })
+      .where(and(eq(withdrawals.sellerId, sellerId), inArray(withdrawals.status, ['requested', 'ready'])))
+      .returning();
+    if (!w) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    return this.sellerMoney(sellerId);
+  }
+
+  /** The office has counted the cash: the seller gets an SMS to come and collect it. */
+  async withdrawalReady(actorId: string, id: string) {
+    const [w] = await this.db
+      .update(withdrawals)
+      .set({ status: 'ready', readyAt: new Date(), readyBy: actorId })
+      .where(and(eq(withdrawals.id, id), eq(withdrawals.status, 'requested')))
+      .returning();
+    if (!w) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    await this.db.insert(auditLog).values({ actorId, action: 'money.withdraw_ready', targetId: id, data: { amount: w.amount } });
+    const seller = await this.db.query.users.findFirst({ where: eq(users.id, w.sellerId) });
+    const s = await this.settings();
+    const where = s.cashPoint.address ? ` العنوان: ${s.cashPoint.address}.` : '';
+    const hours = s.cashPoint.hours ? ` الأوقات: ${s.cashPoint.hours}.` : '';
+    if (seller) await this.sms.send(seller.phone, `وصّلي: مبلغك ${dinars(w.amount)} جاهز في المكتب.${where}${hours}`).catch(() => undefined);
+    return withdrawalView(w);
+  }
+
+  /** The seller collected the cash at the office: the ledger moves and they get a receipt. */
+  async payWithdrawal(actorId: string, id: string, requestId?: string) {
+    await this.firstTime('withdraw-pay', requestId);
+    const { w, paid, receipt } = await this.db.transaction(async (tx) => {
+      const [w] = await tx.select().from(withdrawals).where(eq(withdrawals.id, id)).for('update');
+      if (!w || (w.status !== 'requested' && w.status !== 'ready')) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + w.sellerId}))`);
+      const can = FinanceService.payable(await this.sellerBalances(w.sellerId, tx));
+      // A fee since the request (a return) can make the balance smaller: never pay more than is owed.
+      const paid = Math.min(w.amount, can.cash + can.bank);
+      if (paid <= 0) throw new ApiError('nothing_to_withdraw', HttpStatus.UNPROCESSABLE_ENTITY);
+      const txId = await this.postPayout(tx, actorId, w.sellerId, 'cash', paid, null);
+      const receipt = receiptOf(txId!);
+      await tx.update(ledgerEntries).set({ ref: receipt }).where(eq(ledgerEntries.txId, txId!));
+      await tx.update(withdrawals).set({ status: 'paid', paidAt: new Date(), paidBy: actorId, paidAmount: paid }).where(eq(withdrawals.id, id));
+      await tx.insert(auditLog).values({ actorId, action: 'money.withdraw_paid', targetId: id, data: { amount: paid, receipt } });
+      return { w, paid, receipt };
+    });
+    const seller = await this.db.query.users.findFirst({ where: eq(users.id, w.sellerId) });
+    if (seller) await this.sms.send(seller.phone, `وصّلي: استلمت ${dinars(paid)} من المكتب. إيصال ${receipt}`).catch(() => undefined);
+    return { receipt, paid };
+  }
+
+  /** The office cancels a withdrawal, with a reason the seller sees. */
+  async cancelWithdrawal(actorId: string, id: string, note: string) {
+    const [w] = await this.db
+      .update(withdrawals)
+      .set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: actorId, note })
+      .where(and(eq(withdrawals.id, id), inArray(withdrawals.status, ['requested', 'ready'])))
+      .returning();
+    if (!w) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    await this.db.insert(auditLog).values({ actorId, action: 'money.withdraw_cancel', targetId: id, data: { note } });
+    const seller = await this.db.query.users.findFirst({ where: eq(users.id, w.sellerId) });
+    if (seller) await this.sms.send(seller.phone, `وصّلي: ألغينا طلب سحب ${dinars(w.amount)}. ${note}`).catch(() => undefined);
+    return withdrawalView(w);
+  }
+
+  /** Withdrawals waiting at the office, oldest first. */
+  async openWithdrawals() {
+    const rows = await this.db
+      .select({ w: withdrawals, name: users.name, phone: users.phone, shop: sellerProfiles.shopName })
+      .from(withdrawals)
+      .innerJoin(users, eq(users.id, withdrawals.sellerId))
+      .leftJoin(sellerProfiles, eq(sellerProfiles.userId, withdrawals.sellerId))
+      .where(inArray(withdrawals.status, ['requested', 'ready']))
+      .orderBy(withdrawals.requestedAt)
+      .limit(200);
+    return rows.map((r) => ({ ...withdrawalView(r.w), sellerId: r.w.sellerId, name: r.name, phone: r.phone, shop: r.shop }));
+  }
+
+  /** A payout made at the desk without a request (corrections, old balances). */
   async payout(actorId: string, input: z.output<typeof payoutSchema>, role?: string) {
     const seller = await this.db.query.users.findFirst({ where: and(eq(users.id, input.sellerId), eq(users.role, 'seller')) });
     if (!seller) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     if (input.belowMinimum && role !== 'super_admin') throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
-    if (input.channel === 'bank') {
-      const p = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, input.sellerId) });
-      if (!p?.payoutAccountNumber) throw new ApiError('no_payout_account', HttpStatus.UNPROCESSABLE_ENTITY);
-    }
     const s = await this.settings();
     await this.firstTime('payout', input.requestId);
     await this.db.transaction(async (tx) => {
       // One payout per seller at a time: the balances are read again behind the lock, so two
       // staff paying the same seller at once can never pay more than is owed.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + input.sellerId}))`);
-      const balances = await this.sellerBalances(input.sellerId, tx);
-      const can = FinanceService.payable(balances);
-      if (input.amount > can[input.channel]) throw new ApiError('amount_too_high', HttpStatus.UNPROCESSABLE_ENTITY);
+      const can = FinanceService.payable(await this.sellerBalances(input.sellerId, tx));
+      if (input.amount > can.cash + can.bank) throw new ApiError('amount_too_high', HttpStatus.UNPROCESSABLE_ENTITY);
       if (can.cash + can.bank < s.payoutMinimum && !input.belowMinimum) throw new ApiError('below_payout_minimum', HttpStatus.UNPROCESSABLE_ENTITY);
-      // Each side should read right afterwards: a debt on the other side is cleared into this payout,
-      // and paying more than this side holds takes the rest from the other side.
-      const own: LedgerAccount = input.channel === 'bank' ? 'seller_bank' : 'seller_cash';
-      const other: LedgerAccount = input.channel === 'bank' ? 'seller_cash' : 'seller_bank';
-      const ownBefore = input.channel === 'bank' ? balances.bank : balances.cash;
-      const otherBefore = input.channel === 'bank' ? balances.cash : balances.bank;
-      const otherAfter = otherBefore < 0 ? 0 : otherBefore - Math.max(0, input.amount - ownBefore);
-      const ownAfter = ownBefore + otherBefore - input.amount - otherAfter;
-      // A balance counts down in the ledger, so an entry is what was owed before less what is owed after.
-      const lines: Line[] = [
-        { account: input.channel === 'bank' ? 'bank' : 'cash_desk', amount: -input.amount },
-        { account: own, partyId: input.sellerId, amount: ownBefore - ownAfter },
-        { account: other, partyId: input.sellerId, amount: otherBefore - otherAfter },
-      ];
-      await post(tx, { kind: 'payout', actorId, ref: input.ref ?? null }, lines);
+      await this.postPayout(tx, actorId, input.sellerId, input.channel, input.amount, input.ref ?? null);
       await tx.insert(auditLog).values({ actorId, action: 'money.payout', targetId: input.sellerId, data: input });
     });
     return this.sellerMoney(input.sellerId);
+  }
+
+  /** Pays `amount` out of the seller's two balances; a debt on one side is cleared into it. Inside the payout lock. */
+  private async postPayout(tx: Tx, actorId: string, sellerId: string, channel: PayoutChannel, amount: number, ref: string | null) {
+    const balances = await this.sellerBalances(sellerId, tx);
+    const own: LedgerAccount = channel === 'bank' ? 'seller_bank' : 'seller_cash';
+    const other: LedgerAccount = channel === 'bank' ? 'seller_cash' : 'seller_bank';
+    const ownBefore = channel === 'bank' ? balances.bank : balances.cash;
+    const otherBefore = channel === 'bank' ? balances.cash : balances.bank;
+    const otherAfter = otherBefore < 0 ? 0 : otherBefore - Math.max(0, amount - ownBefore);
+    const ownAfter = ownBefore + otherBefore - amount - otherAfter;
+    // A balance counts down in the ledger, so an entry is what was owed before less what is owed after.
+    const lines: Line[] = [
+      { account: channel === 'bank' ? 'bank' : 'cash_desk', amount: -amount },
+      { account: own, partyId: sellerId, amount: ownBefore - ownAfter },
+      { account: other, partyId: sellerId, amount: otherBefore - otherAfter },
+    ];
+    return post(tx, { kind: 'payout', actorId, ref }, lines);
   }
 
   /* ---- Bank transfers from recipients ---- */
@@ -399,21 +515,21 @@ export class FinanceService {
       };
     });
 
-    const sellerRows = await this.db.execute<{ id: string; name: string | null; phone: string; shop: string | null; has_account: boolean; cash: string; bank: string }>(sql`
-      select u.id, u.name, u.phone, sp.shop_name as shop, (sp.payout_account_number is not null and sp.payout_account_number <> '') as has_account,
+    const sellerRows = await this.db.execute<{ id: string; name: string | null; phone: string; shop: string | null; cash: string; bank: string }>(sql`
+      select u.id, u.name, u.phone, sp.shop_name as shop,
         -coalesce(sum(case when e.account = 'seller_cash' then e.amount end), 0) as cash,
         -coalesce(sum(case when e.account = 'seller_bank' then e.amount end), 0) as bank
       from ledger_entries e
       join users u on u.id = e.party_id
       left join seller_profiles sp on sp.user_id = u.id
       where e.account in ('seller_cash', 'seller_bank')
-      group by u.id, u.name, u.phone, sp.shop_name, sp.payout_account_number
+      group by u.id, u.name, u.phone, sp.shop_name
       having sum(e.amount) <> 0 or sum(case when e.account = 'seller_cash' then e.amount end) <> 0
       order by sum(e.amount)`);
     const sellers = sellerRows.rows.map((r) => {
       const b = { cash: Number(r.cash), bank: Number(r.bank) };
       const can = FinanceService.payable(b);
-      return { id: r.id, name: r.name, phone: r.phone, shop: r.shop, hasAccount: r.has_account, ...b, payable: can, due: can.cash + can.bank >= s.payoutMinimum };
+      return { id: r.id, name: r.name, phone: r.phone, shop: r.shop, ...b, payable: can, due: can.cash + can.bank >= s.payoutMinimum };
     });
 
     const transfers = await this.db
@@ -434,7 +550,7 @@ export class FinanceService {
 
     return {
       settings: s,
-      nextPayout: nextPayoutDate(s.payoutDays).toISOString(),
+      withdrawals: await this.openWithdrawals(),
       accounts: {
         cashDesk: total('cash_desk'),
         bank: total('bank'),

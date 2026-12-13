@@ -28,6 +28,7 @@ import {
   ROLES,
   SellerDeal,
   VEHICLE_TYPES,
+  WITHDRAWAL_STATUSES,
   CHAT_KINDS,
   CHAT_ROLES,
   CHAT_THREADS,
@@ -63,6 +64,7 @@ export const claimReasonEnum = pgEnum('claim_reason', CLAIM_REASONS);
 export const claimStatusEnum = pgEnum('claim_status', CLAIM_STATUSES);
 export const claimPayerEnum = pgEnum('claim_payer', CLAIM_PAYERS);
 export const collectionStatusEnum = pgEnum('collection_status', COLLECTION_STATUSES);
+export const withdrawalStatusEnum = pgEnum('withdrawal_status', WITHDRAWAL_STATUSES);
 
 const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -611,4 +613,35 @@ export const collectionNotices = pgTable(
     smsSent: boolean('sms_sent').notNull().default(false),
   },
   (t) => [uniqueIndex('collection_notices_case_number_idx').on(t.caseId, t.number)],
+);
+
+/**
+ * A seller's withdrawal: asked for in the app after delivery, prepared by the office,
+ * collected in cash at the office. The ledger moves only when it is paid.
+ */
+export const withdrawals = pgTable(
+  'withdrawals',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    sellerId: uuid('seller_id')
+      .notNull()
+      .references(() => users.id),
+    amount: integer('amount').notNull(),
+    status: withdrawalStatusEnum('status').notNull().default('requested'),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    readyBy: uuid('ready_by').references(() => users.id),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    paidBy: uuid('paid_by').references(() => users.id),
+    /** What was paid: the balance can shrink after the request (a return fee). */
+    paidAmount: integer('paid_amount'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
+    note: text('note'),
+  },
+  (t) => [
+    // One open withdrawal per seller at a time.
+    uniqueIndex('withdrawals_open_idx').on(t.sellerId).where(sql`status in ('requested', 'ready')`),
+    index('withdrawals_seller_idx').on(t.sellerId, t.requestedAt),
+  ],
 );

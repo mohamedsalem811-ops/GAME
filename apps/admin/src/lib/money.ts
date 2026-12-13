@@ -1,10 +1,10 @@
-import { formatLyd, KIND_LABEL, type FinanceSettings, type StatementLine } from '@wasly/shared';
+import { formatLyd, KIND_LABEL, type FinanceSettings, type StatementLine, type WithdrawalView } from '@wasly/shared';
 import type { L } from './text';
 
 /** GET /admin/money */
 export interface MoneyOverview {
   settings: FinanceSettings;
-  nextPayout: string;
+  withdrawals: (WithdrawalView & { sellerId: string; name: string | null; phone: string; shop: string | null })[];
   accounts: { cashDesk: number; bank: number; driversHold: number; owedToSellers: number; transfersHeld: number; revenue: number };
   drivers: { id: string; name: string | null; phone: string; owed: number; dueBy: string | null; blocked: 'limit' | 'late' | null }[];
   sellers: {
@@ -12,7 +12,6 @@ export interface MoneyOverview {
     name: string | null;
     phone: string;
     shop: string | null;
-    hasAccount: boolean;
     cash: number;
     bank: number;
     payable: { cash: number; bank: number };

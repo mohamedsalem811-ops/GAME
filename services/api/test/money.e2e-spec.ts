@@ -151,7 +151,7 @@ describeDb('money: a test day of cash and transfer orders balances (e2e)', () =>
     const next = { ...s, bank: { bankName: 'Bank of Tripoli', accountName: 'Wasly', accountNumber: '001-22-333', iban: '' }, cashPoint: { address: 'Dahra office', hours: '9–17' } };
     expect((await asAdmin('put', 'settings/finance').send(next).expect(200)).body.bank.bankName).toBe('Bank of Tripoli');
     await http().put('/api/admin/settings/finance').set('Authorization', seller.auth).send(next).expect(403);
-    await asAdmin('put', 'settings/finance').send({ ...next, payoutDays: [] }).expect(400);
+    await asAdmin('put', 'settings/finance').send({ ...next, withdrawDailyLimit: -1 }).expect(400);
   });
 
   it('splits a cash delivery between the driver, the seller and Wasly', async () => {
@@ -278,29 +278,82 @@ describeDb('money: a test day of cash and transfer orders balances (e2e)', () =>
     await pool.query(`update orders set status = 'cancelled' where id = $1`, [waiting.id]);
   });
 
-  it('pays sellers by cash or bank, netting a debt on one side against the other', async () => {
-    const m = await sellerMoney();
+  it('lets the seller withdraw their balance and collect it in cash at the office, within the daily limit', async () => {
+    const asSeller = (path: string, body: object = {}) => http().post(`/api/seller/${path}`).set('Authorization', seller.auth).send(body);
+    const sms = async () => (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e)).filter((e: { phone: string }) => e.phone === '+218921111111');
+    const finance = async (patch: object) => {
+      const cur = (await asAdmin('get', 'settings/finance').expect(200)).body;
+      await asAdmin('put', 'settings/finance').send({ ...cur, ...patch }).expect(200);
+    };
+    let m = await sellerMoney();
     expect(m.cash).toBeGreaterThan(0);
     expect(m.bank).toBeGreaterThan(0);
-    expect(m.payoutDays).toEqual([0, 3]);
-    const due = (await asAdmin('get', 'money').expect(200)).body.sellers.find((x: { id: string }) => x.id === seller.id);
-    expect(due).toMatchObject({ cash: m.cash, bank: m.bank, due: true });
+    expect(m).toMatchObject({ available: m.cash + m.bank, withdrawable: m.cash + m.bank, withdrawal: null, dailyLimit: lyd(5000) });
+    const start = m.available;
 
-    // A bank payout needs the seller's account.
-    expect((await asAdmin('post', 'money/payouts').send({ sellerId: seller.id, channel: 'bank', amount: m.bank }).expect(422)).body.error).toBe('no_payout_account');
-    await http().put('/api/seller/payout-account').set('Authorization', seller.auth).send({ bankName: 'Jumhouria', accountName: 'Shop', accountNumber: '123456' }).expect(200);
-    await asAdmin('post', 'money/payouts').send({ sellerId: seller.id, channel: 'bank', amount: m.bank + m.cash + 1 }).expect(422);
+    // A daily limit of 30: the request is for 30, and only one may be open.
+    await finance({ withdrawDailyLimit: lyd(30) });
+    m = (await asSeller('money/withdraw').expect(200)).body;
+    expect(m.withdrawal).toMatchObject({ amount: lyd(30), status: 'requested' });
+    expect((await asSeller('money/withdraw').expect(409)).body.error).toBe('withdrawal_open');
+    // The seller cancels; a cancelled request doesn't count towards the limit.
+    expect((await asSeller('money/withdraw/cancel').expect(200)).body.withdrawal).toBeNull();
+    const w = (await asSeller('money/withdraw').expect(200)).body.withdrawal;
+    expect(w.amount).toBe(lyd(30));
 
-    // The office first puts some cash in the bank.
-    const before = (await asAdmin('get', 'money')).body.accounts;
-    await asAdmin('post', 'money/deposit').send({ amount: lyd(50), ref: 'DEP-1' }).expect(200);
-    const afterDeposit = (await asAdmin('get', 'money')).body.accounts;
-    expect(afterDeposit.cashDesk).toBe(before.cashDesk - lyd(50));
-    expect(afterDeposit.bank).toBe(before.bank + lyd(50));
+    // The office prepares it: the seller gets an SMS with the office address.
+    const open = (await asAdmin('get', 'money').expect(200)).body.withdrawals;
+    expect(open.find((x: { id: string }) => x.id === w.id)).toMatchObject({ sellerId: seller.id, status: 'requested' });
+    await asAdmin('post', `money/withdrawals/${w.id}/ready`).send({}).expect(200);
+    await asAdmin('post', `money/withdrawals/${w.id}/ready`).send({}).expect(409);
+    expect((await sms())[0].message).toContain('Dahra office');
+    expect((await sellerMoney()).withdrawal.status).toBe('ready');
 
-    await asAdmin('post', 'money/payouts').send({ sellerId: seller.id, channel: 'bank', amount: m.bank, ref: 'TRX-1' }).expect(200);
-    const paid = (await asAdmin('post', 'money/payouts').send({ sellerId: seller.id, channel: 'cash', amount: m.cash }).expect(200)).body;
-    expect(paid).toMatchObject({ cash: 0, bank: 0, account: { accountNumber: '123456' } });
+    // Handed over, once, with a receipt.
+    const requestId = crypto.randomUUID();
+    const paid = (await asAdmin('post', `money/withdrawals/${w.id}/pay`).send({ requestId }).expect(200)).body;
+    expect(paid.paid).toBe(lyd(30));
+    await asAdmin('post', `money/withdrawals/${w.id}/pay`).send({ requestId: crypto.randomUUID() }).expect(409);
+    expect((await sms())[0].message).toContain(paid.receipt);
+    m = await sellerMoney();
+    expect(m).toMatchObject({ available: start - lyd(30), withdrawal: null, withdrawable: 0 });
+
+    // The limit is used up for today; staff can lift it.
+    expect((await asSeller('money/withdraw').expect(422)).body.error).toBe('daily_limit_reached');
+    await finance({ withdrawDailyLimit: 0 });
+
+    // The office can cancel, with a reason the seller reads.
+    const w2 = (await asSeller('money/withdraw').expect(200)).body.withdrawal;
+    expect(w2.amount).toBe(start - lyd(30));
+    await http().post(`/api/admin/money/withdrawals/${w2.id}/cancel`).set('Authorization', seller.auth).send({ note: 'no' }).expect(403);
+    await asAdmin('post', `money/withdrawals/${w2.id}/cancel`).send({ note: 'Please come with your ID' }).expect(200);
+    expect((await sms())[0].message).toContain('Please come with your ID');
+
+    // The rest, in one go: both sides reach zero and the books balance.
+    const w3 = (await asSeller('money/withdraw').expect(200)).body.withdrawal;
+    await asAdmin('post', `money/withdrawals/${w3.id}/pay`).send({}).expect(200);
+    m = await sellerMoney();
+    expect(m).toMatchObject({ cash: 0, bank: 0, available: 0 });
+    expect((await asSeller('money/withdraw').expect(422)).body.error).toBe('nothing_to_withdraw');
+    expect((await books()).ok).toBe(true);
+    await finance({ withdrawDailyLimit: lyd(5000) });
+  });
+
+  it('keeps the smallest withdrawal, and pays no more than is owed when a fee comes in after the request', async () => {
+    const order = await assigned('cash', 'recipient');
+    await deliver(order);
+    const before = await sellerMoney();
+    const cur = (await asAdmin('get', 'settings/finance').expect(200)).body;
+    await asAdmin('put', 'settings/finance').send({ ...cur, payoutMinimum: before.available + 1 }).expect(200);
+    expect((await http().post('/api/seller/money/withdraw').set('Authorization', seller.auth).send({}).expect(422)).body.error).toBe('below_payout_minimum');
+    await asAdmin('put', 'settings/finance').send({ ...cur, payoutMinimum: 0 }).expect(200);
+    const w = (await http().post('/api/seller/money/withdraw').set('Authorization', seller.auth).send({}).expect(200)).body.withdrawal;
+    // A correction against the seller lands before they collect.
+    await asAdmin('post', 'money/adjust').send({ account: 'seller_cash', partyId: seller.id, amount: -lyd(5), note: 'test fee' }).expect(200);
+    const paid = (await asAdmin('post', `money/withdrawals/${w.id}/pay`).send({}).expect(200)).body;
+    expect(paid.paid).toBe(w.amount - lyd(5));
+    expect((await sellerMoney()).available).toBe(0);
+    await asAdmin('put', 'settings/finance').send(cur).expect(200);
     expect((await books()).ok).toBe(true);
   });
 

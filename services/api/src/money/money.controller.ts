@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import { and, eq, or } from 'drizzle-orm';
 import { Inject } from '@nestjs/common';
 import { z } from 'zod';
-import { adjustSchema, depositSchema, DRIVER_QR_PREFIX, financeSettingsSchema, normalizeLibyanPhone, payoutSchema, settleSchema, transferConfirmSchema } from '@wasly/shared';
+import { adjustSchema, depositSchema, DRIVER_QR_PREFIX, financeSettingsSchema, normalizeLibyanPhone, payoutSchema, settleSchema, transferConfirmSchema, withdrawCancelSchema, withdrawSchema } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { ZodPipe } from '../common/zod-pipe';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
@@ -79,6 +79,33 @@ export class MoneyController {
   @HttpCode(HttpStatus.OK)
   payout(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(payoutSchema)) body: z.output<typeof payoutSchema>) {
     return this.finance.payout(me.sub, body, me.role);
+  }
+
+  @Get('money/withdrawals')
+  @Roles(...MONEY_ROLES)
+  withdrawals() {
+    return this.finance.openWithdrawals();
+  }
+
+  @Post('money/withdrawals/:id/ready')
+  @Roles(...MONEY_ROLES)
+  @HttpCode(HttpStatus.OK)
+  withdrawalReady(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.finance.withdrawalReady(me.sub, id);
+  }
+
+  @Post('money/withdrawals/:id/pay')
+  @Roles(...MONEY_ROLES)
+  @HttpCode(HttpStatus.OK)
+  payWithdrawal(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(withdrawSchema)) body: z.output<typeof withdrawSchema>) {
+    return this.finance.payWithdrawal(me.sub, id, body.requestId);
+  }
+
+  @Post('money/withdrawals/:id/cancel')
+  @Roles(...MONEY_ROLES)
+  @HttpCode(HttpStatus.OK)
+  cancelWithdrawal(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(withdrawCancelSchema)) body: z.output<typeof withdrawCancelSchema>) {
+    return this.finance.cancelWithdrawal(me.sub, id, body.note);
   }
 
   @Post('money/deposit')

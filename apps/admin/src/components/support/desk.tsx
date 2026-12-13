@@ -328,7 +328,7 @@ function ClaimPanel({
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
             </label>
             <p className="muted small" style={{ margin: 0 }}>
-              {L('عند القبول يُضاف المبلغ إلى رصيد التاجر ويُدفع مع دفعته القادمة.', 'When approved, the amount is added to the seller’s balance and paid with their next payout.')}
+              {L('عند القبول يُضاف المبلغ إلى رصيد التاجر ويسحبه متى شاء.', 'When approved, the amount is added to the seller’s balance; they withdraw it whenever they like.')}
             </p>
             <div className="actions">
               <button type="button" disabled={busy || note.trim().length < 3 || !(value > 0)} onClick={() => decide('approve')}>

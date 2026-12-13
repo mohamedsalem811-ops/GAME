@@ -8,7 +8,7 @@ import {
   quoteRequestSchema,
   sellerProfileSchema,
   chatQuerySchema,
-  payoutAccountSchema,
+  withdrawSchema,
   sendMessageSchema,
 } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
@@ -44,15 +44,23 @@ export class SellerController {
     private readonly finance: FinanceService,
   ) {}
 
-  /** The seller's balance, statement and next payout. */
+  /** The seller's balance, statement and any withdrawal waiting at the office. */
   @Get('money')
   money(@CurrentUser() me: AccessPayload) {
     return this.finance.sellerMoney(me.sub);
   }
 
-  @Put('payout-account')
-  payoutAccount(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(payoutAccountSchema)) body: z.output<typeof payoutAccountSchema>) {
-    return this.finance.setPayoutAccount(me.sub, body);
+  /** Asks for the balance, to collect in cash at the office. */
+  @Post('money/withdraw')
+  @HttpCode(200)
+  withdraw(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(withdrawSchema)) body: z.output<typeof withdrawSchema>) {
+    return this.finance.withdraw(me.sub, body.requestId);
+  }
+
+  @Post('money/withdraw/cancel')
+  @HttpCode(200)
+  cancelWithdraw(@CurrentUser() me: AccessPayload) {
+    return this.finance.cancelWithdrawalBySeller(me.sub);
   }
 
   @Get('profile')

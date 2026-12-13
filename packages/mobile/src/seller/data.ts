@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import type {
   AddressInput,
-  PayoutAccount,
   SellerMoney,
   AssignedDriver,
   CreateOrderInput,
@@ -124,10 +123,15 @@ export function useSellerApi() {
   return {
     profile: () => request<SellerProfile>("/seller/profile"),
     money: () => request<SellerMoney>("/seller/money"),
-    setPayoutAccount: (body: PayoutAccount) =>
-      request<SellerMoney>("/seller/payout-account", {
-        method: "PUT",
-        body: JSON.stringify(body),
+    withdraw: () =>
+      request<SellerMoney>("/seller/money/withdraw", {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    cancelWithdraw: () =>
+      request<SellerMoney>("/seller/money/withdraw/cancel", {
+        method: "POST",
+        body: JSON.stringify({}),
       }),
     updateProfile: (body: SellerProfileInput) =>
       request<SellerProfile>("/seller/profile", {

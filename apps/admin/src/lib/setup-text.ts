@@ -47,8 +47,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   money_rules: {
     ar: 'اعتماد قواعد النقد والدفع للتجار',
     en: 'Approve cash and payout rules',
-    howAr: 'أقصى نقد مع السائق، ومهلة تسليمه، وأيام الدفع للتجار، وأقل مبلغ للدفع، وهل ينتظر التسليم تأكيد التحويل، وهل تُحسب رسوم الانتظار.',
-    howEn: 'Most cash a driver holds, the time to hand it in, seller payout days, the smallest payout, whether handover waits for transfers, and whether waiting is charged.',
+    howAr: 'أقصى نقد مع السائق، ومهلة تسليمه، وحد السحب اليومي للتاجر، وأقل مبلغ للسحب، وعنوان المكتب ومواعيده حيث يستلم التجار فلوسهم، وهل ينتظر التسليم تأكيد التحويل، وهل تُحسب رسوم الانتظار.',
+    howEn: 'Most cash a driver holds, the time to hand it in, the seller daily withdrawal limit, the smallest withdrawal, the office address and hours where sellers collect their money, whether handover waits for transfers, and whether waiting is charged.',
     href: '/settings',
   },
   dispatch_rules: {

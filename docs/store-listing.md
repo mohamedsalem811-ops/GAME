@@ -25,7 +25,7 @@ keywords 100 (comma separated, no spaces needed).
 • أقرب سائق متاح يقبل الطلب خلال دقائق.
 • تابع السائق على الخريطة، ويصل للمستلم رابط يتابع منه أيضًا.
 • تحدث مع السائق برسائل مكتوبة أو صوتية أو صور.
-• الدفع عند الاستلام: يجمع السائق ثمن البضاعة ويصلك في حسابك، أو تحويل مصرفي.
+• الدفع عند الاستلام: يجمع السائق ثمن البضاعة، وبعد التسليم تدخل القيمة رصيدك. اضغط «اسحب فلوسي» واستلمها نقدًا من المكتب بدون رسوم. أو تحويل مصرفي.
 • كل طلباتك وأموالك في مكان واحد، مع كشف حساب واضح.
 
 للتجار وأصحاب المتاجر الإلكترونية والمحلات في طرابلس.
@@ -38,7 +38,7 @@ Wasly delivers your shop's parcels across Tripoli the same day.
 • The nearest available driver accepts within minutes.
 • Follow the driver on the map; the recipient gets a link to follow too.
 • Chat with the driver by text, voice note or photo.
-• Cash on delivery: the driver collects for your goods and it comes to your balance. Or bank transfer.
+• Cash on delivery: the driver collects for your goods and, once delivered, it joins your balance. Press “Withdraw my money” and collect it in cash at the office, free. Or bank transfer.
 • All your orders and money in one place, with a clear statement.
 
 For online sellers and shops in Tripoli.

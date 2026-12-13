@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { errorMessage, formatLyd, Language, SellerMoney, WEEKDAYS } from '@wasly/shared';
+import { errorMessage, formatLyd, Language, SellerMoney } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 import { toDirhams, whenTripoli } from '@/lib/money';
 import { InlineAction } from './inline-action';
 import { Statement } from './statement';
 
-/** One seller's balances, bank account and statement; payouts and corrections. */
+/** One seller's balance, withdrawal and statement; a desk payout and corrections. */
 export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; sellerId: string; canAdjust: boolean }) {
   const L = makeL(lang);
   const [m, setM] = useState<SellerMoney | null>(null);
@@ -24,10 +24,10 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
   if (!m) return <p className="muted">{L('جارٍ التحميل…', 'Loading…')}</p>;
 
   const total = m.cash + m.bank;
-  // Below the smallest payout only the super admin may pay, and says so on purpose.
+  // Below the smallest withdrawal only the super admin may pay, and says so on purpose.
   const below = total < m.payoutMinimum;
-  const belowField = canAdjust && below ? [{ name: 'below', label: L('أقل من أصغر دفعة', 'Below the smallest payout'), initial: 'no', options: [['no', L('لا، انتظر يوم الدفع', 'No, wait')], ['yes', L('ادفع الآن على أي حال', 'Pay now anyway')]] as [string, string][] }] : [];
-  const pay = (channel: 'cash' | 'bank') => async (v: Record<string, string>) => {
+  const belowField = canAdjust && below ? [{ name: 'below', label: L('أقل من أصغر سحب', 'Below the smallest withdrawal'), initial: 'no', options: [['no', L('لا', 'No')], ['yes', L('ادفع الآن على أي حال', 'Pay now anyway')]] as [string, string][] }] : [];
+  const pay = (channel: 'cash') => async (v: Record<string, string>) => {
     const amount = toDirhams(v.amount);
     if (!amount || amount <= 0) return 'bad_amount';
     const r = await api<SellerMoney>('/admin/money/payouts', { method: 'POST', body: JSON.stringify({ sellerId, channel, amount, ref: v.ref || undefined, requestId: v.requestId, belowMinimum: v.below === 'yes' || undefined }) });
@@ -50,17 +50,21 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
           <p className="hint">{L('من طلبات التحويل المصرفي', 'From bank-transfer orders')}</p>
         </div>
         <div className="tile">
-          <h3>{L('الحساب البنكي', 'Bank account')}</h3>
-          {m.account ? (
-            <p>{m.account.bankName} · {m.account.accountName}<br /><b dir="ltr">{m.account.accountNumber}</b></p>
+          <h3>{L('طلب السحب', 'Withdrawal')}</h3>
+          {m.withdrawal ? (
+            <p>
+              <b dir="ltr">{formatLyd(m.withdrawal.amount)}</b> · {m.withdrawal.status === 'ready' ? L('جاهز في المكتب', 'ready at the office') : L('جديد', 'new')}
+              <br />
+              <span className="hint">{whenTripoli(lang, m.withdrawal.requestedAt)}</span>
+            </p>
           ) : (
-            <p className="muted">{L('لم يضفه التاجر بعد. يضيفه من التطبيق.', "The seller hasn’t added one yet. They add it in the app.")}</p>
+            <p className="muted">{L('لا طلب الآن.', 'None right now.')}</p>
           )}
         </div>
       </div>
       <p className="hint">
-        {L('الدفعة القادمة', 'Next payout')} {whenTripoli(lang, m.nextPayout, false)} · {L('أيام الدفع', 'payout days')} {m.payoutDays.map((d) => L(...WEEKDAYS[d])).join(L('، ', ', '))} ·{' '}
-        {L('أقل مبلغ', 'smallest payout')} {formatLyd(m.payoutMinimum)}
+        {L('يسحب التاجر رصيده من التطبيق ويستلمه نقدًا. طلبات السحب في صفحة المال. «ادفع نقدًا» هنا للتصحيحات والأرصدة القديمة.', 'Sellers withdraw from the app and collect in cash; requests are on the Money page. “Pay cash” here is for corrections and old balances.')}{' '}
+        {L('أقل مبلغ', 'Smallest')} {formatLyd(m.payoutMinimum)} · {L('حد يومي', 'daily limit')} {m.dailyLimit > 0 ? formatLyd(m.dailyLimit) : L('بلا حد', 'none')}
       </p>
       <div className="actions">
         {total > 0 && (
@@ -70,23 +74,11 @@ export function SellerAccount({ lang, sellerId, canAdjust }: { lang: Language; s
               label={L('ادفع نقدًا', 'Pay cash')}
               confirmLabel={L('دُفع', 'Paid')}
               fields={[
-                { name: 'amount', label: L('المبلغ (د.ل)', 'Amount (LYD)'), initial: formatLyd(Math.max(0, Math.min(m.cash, total))), ltr: true, required: true },
+                { name: 'amount', label: L('المبلغ (د.ل)', 'Amount (LYD)'), initial: formatLyd(Math.max(0, m.available)), ltr: true, required: true },
                 { name: 'ref', label: L('رقم الإيصال', 'Receipt no.'), ltr: true },
                 ...belowField,
               ]}
               run={pay('cash')}
-            />
-            <InlineAction
-              lang={lang}
-              label={L('حوّل للبنك', 'Bank transfer')}
-              disabled={!m.account}
-              confirmLabel={L('حُوّل', 'Sent')}
-              fields={[
-                { name: 'amount', label: L('المبلغ (د.ل)', 'Amount (LYD)'), initial: formatLyd(Math.max(0, Math.min(m.bank, total))), ltr: true, required: true },
-                { name: 'ref', label: L('مرجع التحويل', 'Transfer reference'), ltr: true },
-                ...belowField,
-              ]}
-              run={pay('bank')}
             />
           </>
         )}

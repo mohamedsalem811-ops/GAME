@@ -5,7 +5,7 @@ import { COMPANY, LegalPage, OfficeLine, legalDate, legalLang, privacyInfo, reco
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'سياسة الخصوصية | Privacy policy · وصّلي Wasly' };
 
-const UPDATED = '2026-12-12';
+const UPDATED = '2026-12-13';
 
 /** What Wasly collects, why, who sees it and for how long. The periods come live from the dashboard. */
 export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
@@ -34,7 +34,7 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
           <li>{L('رقم الهاتف، ونرسل إليه رمز الدخول برسالة نصية.', 'Your phone number. We send your login code to it by SMS.')}</li>
           <li>{L('اسمك واسم متجرك أو صفحتك ونوع البيع ورابط الصفحة إن أضفته.', 'Your name, your shop or page name, how you sell, and your page link if you add it.')}</li>
           <li>{L('أماكن الاستلام: نقطة على الخريطة وتفاصيل للسائق.', 'Pickup places: a point on the map and details for the driver.')}</li>
-          <li>{L('بيانات حسابك المصرفي إن طلبت تحويل مستحقاتك إلى البنك.', 'Your bank account details, if you ask for your money by bank transfer.')}</li>
+          <li>{L('طلبات سحب رصيدك ووقت استلامها من المكتب.', 'Your withdrawal requests and when you collected them at the office.')}</li>
           <li>{L('طلباتك ومبالغها وصورها ومحادثاتها، ورسائلك إلى الدعم.', 'Your orders, their amounts, photos and chats, and your messages to support.')}</li>
         </ul>
         <h3>{L('السائقون', 'Drivers')}</h3>
