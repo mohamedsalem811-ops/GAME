@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { formatLibyanPhone, formatLyd, MessageKey, ReportView } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, MessageKey, ReportView, SupportCounts, TowerView, WithdrawalView } from '@wasly/shared';
+import { AutoRefresh } from '@/components/auto-refresh';
 import { TOWER_ROLES } from '@/lib/tower';
 import { SUPPORT_ROLES } from '@/lib/support';
 import { MONEY_ROLES } from '@/lib/money';
@@ -17,6 +18,16 @@ export default async function OverviewPage() {
   const r: ReportView | null = REPORT_ROLES.includes(user.role)
     ? await backendFetch(`/admin/reports?from=${today}&to=${today}`).then((x) => (x.ok ? x.json() : null), () => null)
     : null;
+  // Right now: what is moving, who is free, what needs someone. Each part only for the roles that see it.
+  const json = <T,>(path: string): Promise<T | null> => backendFetch(path).then((x) => (x.ok ? x.json() : null), () => null);
+  const [tower, withdrawals, support] = await Promise.all([
+    TOWER_ROLES.includes(user.role) ? json<TowerView>('/admin/tower') : null,
+    MONEY_ROLES.includes(user.role) ? json<WithdrawalView[]>('/admin/money/withdrawals') : null,
+    SUPPORT_ROLES.includes(user.role) ? json<SupportCounts>('/admin/support/counts') : null,
+  ]);
+  const urgent = tower?.alerts.filter((a) => a.severity === 'urgent').length ?? 0;
+  const ready = withdrawals?.filter((w) => w.status === 'ready').length ?? 0;
+  const hasNow = !!(tower || withdrawals || support);
   return (
     <div className="studio">
       <header className="studio-head">
@@ -33,6 +44,54 @@ export default async function OverviewPage() {
         {SUPPORT_ROLES.includes(user.role) && <Link className="button-link" href="/support">{L('الدعم', 'Support')}</Link>}
         {MONEY_ROLES.includes(user.role) && <Link className="button-link" href="/money/desk">{L('خزينة النقد', 'Cash desk')}</Link>}
       </nav>
+      {hasNow && (
+        <section className="card" aria-live="polite">
+          <AutoRefresh seconds={30} />
+          <div className="grid-head">
+            <h2 style={{ margin: 0 }}>{L('الآن', 'Right now')}</h2>
+            {tower && <Link href="/tower">{L('برج المراقبة', 'Control tower')}</Link>}
+          </div>
+          <div className="money-tiles now-tiles">
+            {tower && (
+              <>
+                <Link className="tile" href="/tower">
+                  <p className="muted small">{L('طلبات جارية', 'Orders moving')}</p>
+                  <p className="big">{tower.kpis.active}</p>
+                  <p className="sub">{L(`${tower.kpis.searching} تبحث عن سائق`, `${tower.kpis.searching} looking for a driver`)}</p>
+                </Link>
+                <Link className="tile" href="/tower">
+                  <p className="muted small">{L('سائقون متصلون', 'Drivers online')}</p>
+                  <p className="big">{tower.kpis.onlineDrivers}</p>
+                  <p className="sub">{L(`${tower.kpis.freeDrivers} متاحون الآن`, `${tower.kpis.freeDrivers} free now`)}</p>
+                </Link>
+                <Link className={`tile${urgent ? ' tile-alert' : ''}`} href="/tower">
+                  <p className="muted small">{L('تنبيهات', 'Alerts')}</p>
+                  <p className="big">{tower.alerts.length}</p>
+                  <p className="sub">{L(`${urgent} عاجلة`, `${urgent} urgent`)}</p>
+                </Link>
+                <Link className="tile" href={MONEY_ROLES.includes(user.role) ? '/money' : '/tower'}>
+                  <p className="muted small">{L('نقود مع السائقين', 'Cash with drivers')}</p>
+                  <p className="big">{formatLyd(tower.kpis.cashWithDrivers)} <small>{L('د.ل', 'LYD')}</small></p>
+                </Link>
+              </>
+            )}
+            {withdrawals && (
+              <Link className="tile" href="/money">
+                <p className="muted small">{L('سحوبات تنتظر', 'Withdrawals waiting')}</p>
+                <p className="big">{withdrawals.length}</p>
+                <p className="sub">{L(`${ready} جاهزة للاستلام`, `${ready} ready to collect`)}</p>
+              </Link>
+            )}
+            {support && (
+              <Link className={`tile${support.needsReply ? ' tile-alert' : ''}`} href="/support">
+                <p className="muted small">{L('الدعم', 'Support')}</p>
+                <p className="big">{support.needsReply}</p>
+                <p className="sub">{L(`تنتظر ردنا · ${support.claimsPending} مطالبة`, `waiting for us · ${support.claimsPending} claims`)}</p>
+              </Link>
+            )}
+          </div>
+        </section>
+      )}
       {r && (
         <section className="card">
           <div className="grid-head">

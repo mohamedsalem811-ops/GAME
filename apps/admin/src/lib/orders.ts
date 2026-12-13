@@ -68,8 +68,29 @@ const RELEASE_REASON_LABEL = (L: L, r: string) =>
     other: L('سبب آخر', 'Other'),
   })[r] ?? r;
 
-/** One line of an order's timeline, for staff. */
+/** A driver step by its path in the app, for staff. */
+export const STEP_LABEL = (L: L, step: string) =>
+  ({
+    arrived: L('الوصول', 'Arrived'),
+    'picked-up': L('الاستلام', 'Picked up'),
+    delivered: L('التسليم', 'Delivered'),
+    failed: L('تعذّر التسليم', 'Not delivered'),
+    returned: L('الإرجاع للتاجر', 'Returned'),
+  })[step] ?? step;
+
+/** One line of an order's timeline, for staff; a step the phone saved with no signal says so. */
 export function EVENT_LABEL(L: L, e: OrderEventView): string {
+  const d = (e.data ?? {}) as { savedOffline?: boolean; offlineTime?: string };
+  if (!d.savedOffline) return eventText(L, e);
+  return (
+    eventText(L, e) +
+    (d.offlineTime === 'server'
+      ? L(' · أُرسل لاحقًا (حُسب بوقت وصوله: الهاتف كان متصلًا)', ' · sent later (timed when it arrived: the phone was in touch)')
+      : L(' · أُرسل لاحقًا (حُفظ على الهاتف بلا إشارة)', ' · sent later (saved on the phone with no signal)'))
+  );
+}
+
+function eventText(L: L, e: OrderEventView): string {
   const d = (e.data ?? {}) as { to?: string; reason?: string; note?: string | null; cash?: number; fee?: number; by?: string; driverName?: string | null; fields?: string[] };
   const who = e.by ?? '';
   const office = d.by === 'office' ? L(` · المكتب: ${who}`, ` · office: ${who}`) : '';
@@ -98,6 +119,10 @@ export function EVENT_LABEL(L: L, e: OrderEventView): string {
     case 'return_confirmed': return L('أكّد التاجر وصول الطرد الراجع', 'The seller confirmed the parcel came back');
     case 'pin_reminder': return L('أرسلنا للمستلم تذكيرًا بتحديد موقعه', 'Texted the recipient a reminder to send their pin');
     case 'return_disputed': return L('قال التاجر إن الطرد لم يرجع', 'The seller says the parcel did not come back');
+    case 'step_refused': {
+      const r = (e.data ?? {}) as { step?: string; code?: string };
+      return L(`رُفضت خطوة حفظها هاتف السائق بلا إشارة: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`, `A step the driver's phone saved with no signal was refused: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`);
+    }
   }
 }
 

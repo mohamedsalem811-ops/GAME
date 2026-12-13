@@ -86,6 +86,21 @@ const ICONS = {
       <Circle cx="16.5" cy="17" r="2" />
     </>
   ),
+  van: (
+    <>
+      <Path d="M2.5 16.5V6.5h12.5l3.5 4.5 3 1.5v4z" />
+      <Path d="M15 6.5v5h3.5M8.5 6.5v5" />
+      <Circle cx="7" cy="17" r="2" />
+      <Circle cx="17" cy="17" r="2" />
+    </>
+  ),
+  truck: (
+    <>
+      <Path d="M2.5 16.5V5h11v11.5zM13.5 9h4.5l3 3.5v4h-7.5" />
+      <Circle cx="6.5" cy="17.5" r="2" />
+      <Circle cx="17.5" cy="17.5" r="2" />
+    </>
+  ),
   navigate: <Path d="M3.5 11L20.5 3.5 13 20.5l-2-7.5z" />,
   parcel: <Path d="M3.5 7.5L12 3.5l8.5 4v9L12 20.5l-8.5-4zM3.5 7.5L12 11.5l8.5-4M12 11.5v9" />,
   star: <Path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z" />,
@@ -143,7 +158,7 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 /** Icons that point along the reading direction flip in Arabic. */
-const DIRECTIONAL: IconName[] = ['forward', 'back', 'navigate', 'scooter', 'car', 'undo'];
+const DIRECTIONAL: IconName[] = ['forward', 'back', 'navigate', 'scooter', 'car', 'van', 'truck', 'undo'];
 
 export function Icon({
   name,

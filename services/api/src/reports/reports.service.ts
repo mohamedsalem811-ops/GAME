@@ -83,13 +83,14 @@ export class ReportsService {
       from orders o join users u on u.id = o.seller_id left join seller_profiles sp on sp.user_id = u.id
       where ${o} group by u.id, sp.shop_name, u.name order by orders desc limit 10`);
 
-    const drivers = await this.rows<{ id: string; name: string | null; phone: string; delivered: number; failed: number; rating: number | null; earnings: number; on_road: number | null }>(sql`
+    const drivers = await this.rows<{ id: string; name: string | null; phone: string; delivered: number; failed: number; rating: number | null; earnings: number; on_road: number | null; sent_later: number }>(sql`
       select u.id, u.name, u.phone,
         count(*) filter (where o.status = 'delivered') as delivered,
         count(*) filter (where o.status in ${FAILED}) as failed,
         avg(o.rating_stars) as rating,
         coalesce(sum((o.quote->>'driverShare')::int) filter (where o.status = 'delivered'), 0) as earnings,
-        percentile_cont(0.5) within group (order by extract(epoch from o.delivered_at - o.picked_up_at) / 60) filter (where o.delivered_at is not null and o.picked_up_at is not null) as on_road
+        percentile_cont(0.5) within group (order by extract(epoch from o.delivered_at - o.picked_up_at) / 60) filter (where o.delivered_at is not null and o.picked_up_at is not null) as on_road,
+        count(*) filter (where exists (select 1 from order_events e where e.order_id = o.id and e.actor_id = o.driver_id and e.data->>'savedOffline' = 'true')) as sent_later
       from orders o join users u on u.id = o.driver_id where ${o}
       group by u.id, u.name, u.phone order by delivered desc, failed asc limit 20`);
 
@@ -171,6 +172,7 @@ export class ReportsService {
         rating: d.rating === null ? null : Math.round(Number(d.rating) * 10) / 10,
         earnings: withMoney ? num(d.earnings) : 0,
         onTheRoad: minutesOrNull(d.on_road),
+        sentLater: num(d.sent_later),
       })),
       support: {
         opened: num(support.opened),

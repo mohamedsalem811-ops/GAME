@@ -40,6 +40,8 @@ export function DriverPerformanceView({ lang, driverId, p, canSeeMoney }: { lang
           extra={[
             [L('قبول العروض', 'Offers accepted'), acceptRate],
             [L('أرجعها قبل الاستلام', 'Given back before pickup'), l30.released],
+            [L('طلبات بخطوات أُرسلت لاحقًا (بلا إشارة)', 'Orders with steps sent later (no signal)'), l30.sentLater],
+            [L('خطوات محفوظة رُفضت عند وصولها', 'Saved steps refused on arrival'), l30.refusedSteps],
             [L('أرباحه', 'Earnings'), `${formatLyd(l30.earnings)} ${L('د.ل', 'LYD')}`],
           ]}
         />

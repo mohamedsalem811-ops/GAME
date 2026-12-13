@@ -367,28 +367,65 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
   });
-  it('takes steps saved on the phone with no signal: their own time and place, within limits', async () => {
+  it('takes steps saved on the phone with no signal: their own time and place only while the phone was out of reach', async () => {
     const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
     await pool.query(`update orders set status = 'cancelled' where status in ('pending', 'assigned')`);
     const order = await assigned('A');
-    const tenAgo = new Date(Date.now() - 10 * 60_000).toISOString();
-    await step('A', 'arrived', { doneAt: tenAgo }).expect(200);
-    const row = (await pool.query(`select arrived_pickup_at, assigned_at from orders where id = $1`, [order.id])).rows[0];
-    // Never before the driver had the order.
-    expect(new Date(row.arrived_pickup_at).getTime()).toBe(Math.max(new Date(tenAgo).getTime(), new Date(row.assigned_at).getTime()));
-    const ev = (await pool.query(`select data from order_events where order_id = $1 and type = 'arrived_pickup'`, [order.id])).rows[0];
-    expect(ev.data.savedOffline).toBe(true);
+    await pool.query(`update orders set assigned_at = now() - interval '2 hours' where id = $1`, [order.id]);
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    // Forget the silence before this driver's first request in this file: they have been in touch since.
+    await kv.del(`driver:gaps:${d.A.id}`);
 
-    // The distance check uses where the phone was then.
+    // The phone was in touch all along: a saved time from earlier counts as now.
+    await step('A', 'arrived', { doneAt: ago(10) }).expect(200);
+    const row = (await pool.query(`select arrived_pickup_at from orders where id = $1`, [order.id])).rows[0];
+    expect(Date.now() - new Date(row.arrived_pickup_at).getTime()).toBeLessThan(60_000);
+    const ev = (await pool.query(`select data from order_events where order_id = $1 and type = 'arrived_pickup'`, [order.id])).rows[0];
+    expect(ev.data).toMatchObject({ savedOffline: true, offlineTime: 'server' });
+
+    // And where the phone says it was is not taken on trust either: the server's last position counts.
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, stopMaxMeters: 200 }).expect(200);
     const o = await sellerOrder(order.id);
-    const far = await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')], where: { lat: o.pickup.lat + 0.05, lng: o.pickup.lng, accuracy: 10 } }).expect(409);
+
+    // The phone goes quiet for an hour; the photo was uploaded before the signal dropped.
+    const before = await photo('A', 'pickup');
+    await pool.query(`update photos set created_at = now() - interval '50 minutes' where id = $1`, [before]);
+    await kv.set(`driver:seen:${d.A.id}`, String(Date.now() - 60 * 60_000), 3600);
+    // Inside the silence, the saved place is checked.
+    const far = await step('A', 'picked-up', { photoIds: [before], where: { lat: o.pickup.lat + 0.05, lng: o.pickup.lng, accuracy: 10 }, doneAt: ago(45) }).expect(409);
     expect(far.body.error).toBe('too_far_from_stop');
-    // A time in the future counts as now.
-    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')], where: { lat: o.pickup.lat, lng: o.pickup.lng, accuracy: 10 }, doneAt: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);
+    // Done 45 minutes ago with a photo from 50 minutes ago: sent late, still accepted, at its own time.
+    await step('A', 'picked-up', { photoIds: [before], where: { lat: o.pickup.lat, lng: o.pickup.lng, accuracy: 10 }, doneAt: ago(45) }).expect(200);
     const picked = (await pool.query(`select picked_up_at from orders where id = $1`, [order.id])).rows[0];
-    expect(new Date(picked.picked_up_at).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(Math.abs(new Date(picked.picked_up_at).getTime() - (Date.now() - 45 * 60_000))).toBeLessThan(60_000);
+    const pev = (await pool.query(`select data from order_events where order_id = $1 and type = 'picked_up'`, [order.id])).rows[0];
+    expect(pev.data.offlineTime).toBe('kept');
+
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
+    // A time in the future counts as now.
+    await step('A', 'arrived', { doneAt: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);
+    const arr = (await pool.query(`select arrived_drop_at from orders where id = $1`, [order.id])).rows[0];
+    expect(new Date(arr.arrived_drop_at).getTime()).toBeLessThanOrEqual(Date.now());
+
+    // The office sees the steps sent later on the board.
+    const board = (await http().get('/api/admin/tower').set('Authorization', admin).expect(200)).body;
+    expect(board.orders.find((x: { id: string }) => x.id === order.id).sentLater).toBe(3);
+
+    // A saved step refused on arrival is reported: an alert until something happens on the order.
+    await step('A', 'refused-step', { orderId: order.id, step: 'delivered', code: 'wrong_code' }).expect(204);
+    const alerted = (await http().get('/api/admin/tower').set('Authorization', admin).expect(200)).body;
+    expect(alerted.alerts.find((a: { kind: string; orderId: string }) => a.kind === 'step_refused' && a.orderId === order.id)?.data).toEqual({ step: 'delivered', code: 'wrong_code' });
+    // Not for an order the driver never had.
+    const other = (await pool.query(`select o.id from orders o where o.driver_id is distinct from $1
+      and not exists (select 1 from order_offers f where f.order_id = o.id and f.driver_id = $1)
+      and not exists (select 1 from order_events e where e.order_id = o.id and e.actor_id = $1) limit 1`, [d.A.id])).rows[0];
+    if (other) await step('A', 'refused-step', { orderId: other.id, step: 'delivered', code: 'x' }).expect(404);
+
     await step('A', 'delivered', { cashConfirmed: true }).expect(200);
+    const after = (await http().get('/api/admin/tower').set('Authorization', admin).expect(200)).body;
+    expect(after.alerts.some((a: { kind: string; orderId: string }) => a.kind === 'step_refused' && a.orderId === order.id)).toBe(false);
+    const perf = (await http().get(`/api/admin/drivers/${d.A.id}/performance`).set('Authorization', admin).expect(200)).body;
+    expect(perf.last30.sentLater).toBeGreaterThanOrEqual(1);
+    expect(perf.last30.refusedSteps).toBeGreaterThanOrEqual(1);
   });
 });

@@ -257,6 +257,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                     <th className="num">{L('لم تصل', 'Not delivered')}</th>
                     <th className="num">{L('التقييم', 'Rating')}</th>
                     <th className="num">{L('في الطريق (الوسيط)', 'On the road (median)')}</th>
+                    <th className="num" title={L('طلبات فيها خطوات حفظها الهاتف بلا إشارة وأرسلها لاحقًا', 'Orders with steps the phone saved with no signal and sent later')}>{L('أُرسلت لاحقًا', 'Sent later')}</th>
                     {r.money && <th className="num">{L('الأرباح', 'Earnings')}</th>}
                   </tr>
                 </thead>
@@ -270,6 +271,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                       <td className="num">{d.failed}</td>
                       <td className="num">{d.rating === null ? '—' : `★ ${d.rating}`}</td>
                       <td className="num">{minutesText(d.onTheRoad, L)}</td>
+                      <td className="num">{d.sentLater || '—'}</td>
                       {r.money && <td className="num">{lyd(d.earnings)}</td>}
                     </tr>
                   ))}

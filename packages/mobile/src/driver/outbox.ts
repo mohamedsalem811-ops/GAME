@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { Directory, File, Paths } from 'expo-file-system';
-import type { PhotoKind, PhotoView, StepMeta } from '@wasly/shared';
+import type { PhotoKind, PhotoView, QueuedStep as QueuedStepPath, StepMeta } from '@wasly/shared';
 import { newRequestKey, type CallInit } from '../api';
 
 /**
@@ -10,7 +10,7 @@ import { newRequestKey, type CallInit } from '../api';
  * order once the server can be reached. Each keeps its own request key, so a step that
  * reached the server before its answer was lost is never counted twice.
  */
-export type QueuedPath = 'arrived' | 'picked-up' | 'delivered' | 'failed' | 'returned';
+export type QueuedPath = QueuedStepPath;
 
 export interface QueuedStep {
   key: string;
@@ -26,11 +26,21 @@ export interface QueuedStep {
 
 type Request = <T>(path: string, init?: CallInit) => Promise<T>;
 
+/** A saved step the server refused when it finally arrived. */
+export interface Refusal {
+  orderId: string;
+  path: QueuedPath;
+  code: string;
+  doneAt?: string;
+}
+
 let steps: QueuedStep[] = [];
+/** Refusals the office has not been told about yet. */
+let reports: Refusal[] = [];
 let loaded = false;
 let flushing: Promise<void> | null = null;
-/** The last step the server refused when it finally arrived, for the driver to see. */
-let refused: { orderId: string; path: QueuedPath; code: string } | null = null;
+/** Refusals the driver has not seen yet. */
+let refused: Refusal[] = [];
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((fn) => fn());
 
@@ -44,7 +54,14 @@ async function load() {
   if (!native) return;
   try {
     const f = store();
-    if (f.exists) steps = JSON.parse(await f.text()) as QueuedStep[];
+    if (!f.exists) return;
+    const saved = JSON.parse(await f.text()) as QueuedStep[] | { steps: QueuedStep[]; reports?: Refusal[] };
+    // The first version kept only the list of steps.
+    if (Array.isArray(saved)) steps = saved;
+    else {
+      steps = saved.steps ?? [];
+      reports = saved.reports ?? [];
+    }
   } catch {
     steps = [];
   }
@@ -56,7 +73,7 @@ async function save() {
   try {
     const f = store();
     if (!f.exists) f.create();
-    await f.write(JSON.stringify(steps));
+    await f.write(JSON.stringify({ steps, reports }));
   } catch {
     // Kept in memory until the app closes.
   }
@@ -99,6 +116,12 @@ async function here(): Promise<StepMeta['where']> {
   }
 }
 
+/** No signal, the server busy or a login to renew: the step stays and is tried again. */
+function retryLater(e: unknown) {
+  const { code, status } = e as { code?: string; status?: number };
+  return !code || code === 'network' || status === 401 || status === 429 || (status ?? 0) >= 500;
+}
+
 export const outbox = {
   /** Steps still waiting for this order (all orders when none is given). */
   pending(orderId?: string) {
@@ -136,13 +159,34 @@ export const outbox = {
             idempotencyKey: s.key,
           });
         } catch (e) {
-          const code = (e as { code?: string }).code ?? 'network';
-          if (code === 'network') break;
-          // The server said no (the order moved on, or a rule): drop it and tell the driver.
-          refused = { orderId: s.orderId, path: s.path, code };
+          if (retryLater(e)) break;
+          // The server said no (the order moved on, or a rule). The steps after it on the same order
+          // depend on it, so they go too; the driver and the office are both told.
+          const code = (e as { code?: string }).code ?? 'unknown';
+          const gone = steps.filter((x) => x.orderId === s.orderId);
+          steps = steps.filter((x) => x.orderId !== s.orderId);
+          for (const x of gone) {
+            const r: Refusal = { orderId: x.orderId, path: x.path, code: x === s ? code : 'after_refused', doneAt: x.meta.doneAt };
+            refused.push(r);
+            reports.push(r);
+            forget(x.uris);
+          }
+          await save();
+          continue;
         }
         steps.shift();
         forget(s.uris);
+        await save();
+      }
+      // Tell the office about refused steps, so the order is looked at.
+      while (reports.length) {
+        const r = reports[0];
+        try {
+          await request('/driver/job/refused-step', { method: 'POST', body: JSON.stringify({ orderId: r.orderId, step: r.path, code: r.code.slice(0, 60), doneAt: r.doneAt }) });
+        } catch (e) {
+          if (retryLater(e)) break;
+        }
+        reports.shift();
         await save();
       }
     })().finally(() => {
@@ -151,10 +195,10 @@ export const outbox = {
     return flushing;
   },
 
-  /** Takes the last refusal, once. */
-  takeRefused() {
+  /** Takes the refusals the driver has not seen yet, once. */
+  takeRefused(): Refusal[] {
     const r = refused;
-    refused = null;
+    refused = [];
     return r;
   },
 

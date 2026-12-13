@@ -1,5 +1,6 @@
 import { ringOffer } from './offer-sound';
 import { outbox, useOutboxCount } from './outbox';
+import { readWork, saveWork } from './work-cache';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -31,6 +32,18 @@ interface Work {
 }
 
 const POLL_MS = 4000;
+
+const clock = (iso: string, lang: string) =>
+  new Intl.DateTimeFormat(lang === 'ar' ? 'ar-LY-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tripoli' }).format(new Date(iso));
+
+const stepName = (path: string, L: (ar: string, en: string) => string) =>
+  ({
+    arrived: L('الوصول', 'Arrived'),
+    'picked-up': L('الاستلام', 'Picked up'),
+    delivered: L('التسليم', 'Delivered'),
+    failed: L('تعذّر التسليم', 'Not delivered'),
+    returned: L('الإرجاع للتاجر', 'Returned'),
+  })[path] ?? path;
 const km = (m: number) => (m < 1000 ? `${Math.round(m / 50) * 50}` : (m / 1000).toFixed(1));
 
 /**
@@ -45,6 +58,8 @@ export function WorkPanel() {
   const [busy, setBusy] = useState(false);
   const [tracking, setTracking] = useState<TrackingResult | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Shown from the phone's copy, with no signal: when that copy was saved. */
+  const [savedCopy, setSavedCopy] = useState<string | null>(null);
   const lastOffer = useRef<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +71,8 @@ export function WorkPanel() {
   const shown = useRef(false);
   useEffect(() => {
     shown.current = !!work;
+    // Every change the driver sees is kept, so the app can show it again with no signal.
+    if (work) void saveWork(work);
   }, [work]);
 
   const load = useCallback(async () => {
@@ -63,16 +80,30 @@ export function WorkPanel() {
       // Steps saved with no signal go first; until they are through, the screen keeps what the driver did.
       await outbox.flush(request);
       const refused = outbox.takeRefused();
-      if (refused) setNotice({ ok: false, text: `${L('خطوة محفوظة على الهاتف رُفضت عند إرسالها', 'A step saved on the phone was refused when sent')}: ${errorMessage(lang, refused.code)}` });
+      if (refused.length) {
+        const lines = refused.map((r) => `• ${stepName(r.path, L)}: ${errorMessage(lang, r.code)}`).join('\n');
+        setNotice({
+          ok: false,
+          text: `${L('خطوات محفوظة على الهاتف رُفضت عند إرسالها. اتصل بالمكتب، فقد أُبلغ بها:', 'Steps saved on the phone were refused when sent. Call the office; they have been told:')}\n${lines}`,
+        });
+      }
       if (outbox.pending() && shown.current) return;
       const w = await request<Work>('/driver/work');
+      setSavedCopy(null);
       setWork(w);
       if (w.offer && w.offer.id !== lastOffer.current) {
         lastOffer.current = w.offer.id;
         void ringOffer();
       }
     } catch {
-      // Keep the last state; the next poll tries again.
+      // Keep the last state; the next poll tries again. Opened with no signal: the phone's copy.
+      if (!shown.current) {
+        const copy = await readWork<Work>();
+        if (copy && !shown.current) {
+          setSavedCopy(copy.savedAt);
+          setWork(copy.work);
+        }
+      }
     }
   }, [request, L, lang]);
 
@@ -161,6 +192,17 @@ export function WorkPanel() {
 
   return (
     <>
+      {savedCopy ? (
+        <View style={{ backgroundColor: colors.dangerSoft, borderRadius: radii.lg, padding: space.md, gap: space.xs }} accessibilityLiveRegion="polite">
+          <Txt variant="bodyStrong">{L('لا توجد إشارة', 'No signal')}</Txt>
+          <Txt variant="small">
+            {L(
+              `نعرض طلبك كما حُفظ على الهاتف ${clock(savedCopy, lang)}. أكمل عملك: الخطوات تُحفظ وتُرسل وحدها عند عودة الإشارة.`,
+              `Showing your order as saved on the phone at ${clock(savedCopy, lang)}. Carry on: your steps are saved and sent by themselves when the signal is back.`,
+            )}
+          </Txt>
+        </View>
+      ) : null}
       {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
       {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
       {work.job ? (

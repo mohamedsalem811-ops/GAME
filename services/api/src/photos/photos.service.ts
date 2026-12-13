@@ -85,11 +85,14 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     return this.view(row);
   }
 
-  /** Attaches the uploader's own unattached photos of this kind to an order, inside the order's transaction. */
-  async attach(tx: Tx, orderId: string, userId: string, kind: PhotoKind, ids: string[], maxAgeMinutes?: number) {
+  /**
+   * Attaches the uploader's own unattached photos of this kind to an order, inside the order's transaction.
+   * With `takenAfter`, each photo must be newer than that moment.
+   */
+  async attach(tx: Tx, orderId: string, userId: string, kind: PhotoKind, ids: string[], takenAfter?: Date) {
     const unique = [...new Set(ids)];
     if (!unique.length) return;
-    const fresh = maxAgeMinutes ? gt(photos.createdAt, new Date(Date.now() - maxAgeMinutes * 60_000)) : undefined;
+    const fresh = takenAfter ? gt(photos.createdAt, takenAfter) : undefined;
     const attached = await tx
       .update(photos)
       .set({ orderId })

@@ -61,6 +61,8 @@ export function SellerNewOrderScreen() {
   const [weight, setWeight] = useState('');
   const [payment, setPayment] = useState<PaymentMethod>('cash');
   const [goods, setGoods] = useState('');
+  /** The amount was copied from the last order: highlighted until the seller looks at it. */
+  const [checkGoods, setCheckGoods] = useState(false);
   const [feePayer, setFeePayer] = useState<FeePayer>('recipient');
   const [vehicle, setVehicle] = useState<VehicleType | null>(null);
   const [notes, setNotes] = useState('');
@@ -109,6 +111,7 @@ export function SellerNewOrderScreen() {
         setWeight(o.parcel.weightKg ? String(o.parcel.weightKg) : '');
         setPayment(o.paymentMethod);
         setGoods(o.goodsAmount ? String(toLyd(o.goodsAmount)) : '');
+        setCheckGoods(o.goodsAmount > 0);
         setFeePayer(o.feePayer);
         setVehicle(o.vehicle);
         setNotes(o.notes ?? '');
@@ -495,7 +498,23 @@ export function SellerNewOrderScreen() {
           <Chip label={L('دفع مسبقًا', 'Already paid')} selected={payment === 'prepaid'} onPress={() => setPayment('prepaid')} />
         </Row>
         {payment !== 'prepaid' ? (
-          <Field label={L('ثمن البضاعة (د.ل)', 'Goods price (LYD)')} value={goods} onChangeText={setGoods} keyboardType="numeric" placeholder="0" ltr />
+          <>
+            <Field
+              label={L('ثمن البضاعة (د.ل)', 'Goods price (LYD)')}
+              value={goods}
+              onChangeText={(v) => {
+                setGoods(v);
+                setCheckGoods(false);
+              }}
+              onFocus={() => setCheckGoods(false)}
+              keyboardType="numeric"
+              placeholder="0"
+              ltr
+            />
+            {checkGoods ? (
+              <StatusBadge tone="waiting" label={L('المبلغ منسوخ من الطلب السابق: هل هو نفسه هذه المرة؟', 'Copied from the last order: is it the same this time?')} />
+            ) : null}
+          </>
         ) : null}
         <Txt variant="label">{L('من يدفع التوصيل؟', 'Who pays for delivery?')}</Txt>
         <Row accessibilityRole="radiogroup">

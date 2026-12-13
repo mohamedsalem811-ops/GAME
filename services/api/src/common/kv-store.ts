@@ -75,6 +75,7 @@ export class MemoryKvStore implements KvStore {
   }
   async del(key: string) {
     this.data.delete(key);
+    this.lists.delete(key);
   }
   async pushCapped(key: string, value: string, max: number) {
     this.lists.set(key, [value, ...(this.lists.get(key) ?? [])].slice(0, max));

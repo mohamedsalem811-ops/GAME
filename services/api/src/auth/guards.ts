@@ -11,6 +11,8 @@ import { eq } from 'drizzle-orm';
 import { Reflector } from '@nestjs/core';
 import type { Role } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
+import { heardFrom } from '../common/contact';
+import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
 import { users } from '../db/schema';
 import { AccessPayload, TokensService } from './tokens.service';
@@ -29,6 +31,7 @@ export class AuthGuard implements CanActivate {
     private readonly tokens: TokensService,
     private readonly reflector: Reflector,
     @Inject(DB) private readonly db: Db,
+    @Inject(KV_STORE) private readonly kv: KvStore,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -43,6 +46,8 @@ export class AuthGuard implements CanActivate {
     // Suspended drivers keep their app, to see why and reach the office; every work action checks they are active.
     if (user.status === 'suspended' && user.role !== 'driver') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     req.auth = { sub: claims.sub, role: user.role } satisfies AccessPayload;
+    // When a driver's phone was out of reach is what lets a step saved with no signal keep its own time.
+    if (user.role === 'driver') await heardFrom(this.kv, claims.sub).catch(() => undefined);
 
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (roles && !roles.includes(req.auth.role)) throw new ApiError('not_allowed_in_app', HttpStatus.FORBIDDEN);

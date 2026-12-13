@@ -11,6 +11,18 @@ import { backendFetch, currentUser } from '@/lib/session';
 import { formatLyd, type FinanceSettings, type PricingSettings } from '@wasly/shared';
 import '../studio.css';
 
+/** The page is long: a row of links to each section. */
+const SECTIONS = [
+  { id: 'fees', ar: 'الرسوم والحدود', en: 'Fees and limits' },
+  { id: 'money', ar: 'المال والسحب', en: 'Money and withdrawals' },
+  { id: 'dispatch', ar: 'إرسال الطلبات للسائقين', en: 'Sending orders to drivers' },
+  { id: 'office', ar: 'مكتب التسجيل', en: 'Registration office' },
+  { id: 'website', ar: 'الموقع', en: 'Website' },
+  { id: 'contract', ar: 'عقد السائق', en: 'Driver contract' },
+  { id: 'terms', ar: 'الشروط', en: 'Terms' },
+  { id: 'privacy', ar: 'الخصوصية', en: 'Privacy' },
+];
+
 export default async function SettingsPage() {
   const { lang } = await getT();
   const me = (await currentUser())!;
@@ -30,14 +42,19 @@ export default async function SettingsPage() {
           )}
         </p>
       )}
-      <SettingsForm lang={lang} canEdit={canEdit} />
-      <FinanceForm lang={lang} canEdit={canEdit} />
-      <DispatchForm lang={lang} canEdit={canEdit} />
-      <OfficeForm lang={lang} canEdit={canEdit} />
-      <WebsiteForm lang={lang} canEdit={canEdit} />
-      <ContractForm lang={lang} canEdit={canEdit} />
-      <LegalForm lang={lang} canEdit={canEdit} />
-      <PrivacyForm lang={lang} canEdit={canEdit} />
+      <nav className="jump-links" aria-label={L('أقسام الصفحة', 'On this page')}>
+        {SECTIONS.map((x) => (
+          <a key={x.id} href={`#${x.id}`}>{L(x.ar, x.en)}</a>
+        ))}
+      </nav>
+      <div id="fees" className="jump-target"><SettingsForm lang={lang} canEdit={canEdit} /></div>
+      <div id="money" className="jump-target"><FinanceForm lang={lang} canEdit={canEdit} /></div>
+      <div id="dispatch" className="jump-target"><DispatchForm lang={lang} canEdit={canEdit} /></div>
+      <div id="office" className="jump-target"><OfficeForm lang={lang} canEdit={canEdit} /></div>
+      <div id="website" className="jump-target"><WebsiteForm lang={lang} canEdit={canEdit} /></div>
+      <div id="contract" className="jump-target"><ContractForm lang={lang} canEdit={canEdit} /></div>
+      <div id="terms" className="jump-target"><LegalForm lang={lang} canEdit={canEdit} /></div>
+      <div id="privacy" className="jump-target"><PrivacyForm lang={lang} canEdit={canEdit} /></div>
     </div>
   );
 }

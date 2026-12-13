@@ -40,6 +40,11 @@
     "react-native-svg": "*",
     "react-native-worklets": "*"
   },
+  "peerDependenciesMeta": {
+    "expo-task-manager": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/react": "~19.3.0",
     "typescript": "~6.0.3"

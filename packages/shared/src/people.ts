@@ -76,6 +76,10 @@ export interface DriverPerformance {
     accepted: number;
     /** Given back before pickup. */
     released: number;
+    /** Orders with steps the phone saved with no signal and sent later. */
+    sentLater: number;
+    /** Steps saved with no signal that the server refused when they arrived. */
+    refusedSteps: number;
     earnings: Dirhams;
   };
   recent: RecentOrder[];

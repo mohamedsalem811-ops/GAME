@@ -66,10 +66,20 @@ export class FinanceService {
     @Inject(KV_STORE) private readonly kv: KvStore,
   ) {}
 
-  /** The first time a request id is seen; a repeat (a double click, a retry) is refused. */
-  private async firstTime(kind: string, requestId?: string) {
-    if (!requestId) return;
-    if ((await this.kv.incr(`once:${kind}:${requestId}`, 24 * 3600)) > 1) throw new ApiError('already_done', HttpStatus.CONFLICT);
+  /**
+   * Runs `fn` once per request id: a repeat while it runs or after it worked (a double click,
+   * a retry) is refused. If it fails, the id is free again, so the corrected form can be sent.
+   */
+  private async once<T>(kind: string, requestId: string | undefined, fn: () => Promise<T>): Promise<T> {
+    if (!requestId) return fn();
+    const key = `once:${kind}:${requestId}`;
+    if ((await this.kv.incr(key, 24 * 3600)) > 1) throw new ApiError('already_done', HttpStatus.CONFLICT);
+    try {
+      return await fn();
+    } catch (e) {
+      await this.kv.del(key).catch(() => undefined);
+      throw e;
+    }
   }
 
   /* ---- Settings ---- */
@@ -158,8 +168,7 @@ export class FinanceService {
   async settle(actorId: string, driverId: string, amount: number, note?: string, requestId?: string) {
     const driver = await this.db.query.users.findFirst({ where: and(eq(users.id, driverId), eq(users.role, 'driver')) });
     if (!driver) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    await this.firstTime('settle', requestId);
-    const { receipt, owed } = await this.db.transaction(async (tx) => {
+    const { receipt, owed } = await this.once('settle', requestId, () => this.db.transaction(async (tx) => {
       const [p] = await tx.select({ owed: driverProfiles.cashOwed }).from(driverProfiles).where(eq(driverProfiles.userId, driverId)).for('update');
       const before = p?.owed ?? 0;
       // Never take more than the driver holds, or pay more than Wasly owes them.
@@ -172,7 +181,7 @@ export class FinanceService {
       await tx.update(ledgerEntries).set({ ref: receipt }).where(eq(ledgerEntries.txId, txId!));
       await tx.insert(auditLog).values({ actorId, action: 'money.settle', targetId: driverId, data: { amount, receipt } });
       return { receipt, owed: before - amount };
-    });
+    }));
     const left = owed > 0 ? ` المتبقي عليك ${dinars(owed)}.` : owed < 0 ? ` لك عندنا ${dinars(-owed)}.` : ' لا شيء عليك الآن.';
     const text = amount > 0 ? `وصّلي: استلمنا منك ${dinars(amount)}.${left} إيصال ${receipt}` : `وصّلي: دفعنا لك ${dinars(-amount)}.${left} إيصال ${receipt}`;
     await this.sms.send(driver.phone, text).catch(() => undefined);
@@ -234,8 +243,7 @@ export class FinanceService {
    */
   async withdraw(sellerId: string, requestId?: string) {
     const s = await this.settings();
-    await this.firstTime('withdraw', requestId);
-    await this.db.transaction(async (tx) => {
+    await this.once('withdraw', requestId, () => this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + sellerId}))`);
       const open = await tx.query.withdrawals.findFirst({
         where: and(eq(withdrawals.sellerId, sellerId), inArray(withdrawals.status, ['requested', 'ready'])),
@@ -249,7 +257,7 @@ export class FinanceService {
       if (amount < s.payoutMinimum) throw new ApiError('below_payout_minimum', HttpStatus.UNPROCESSABLE_ENTITY);
       const [w] = await tx.insert(withdrawals).values({ sellerId, amount }).returning();
       await tx.insert(auditLog).values({ actorId: sellerId, action: 'money.withdraw_request', targetId: w.id, data: { amount } });
-    });
+    }));
     return this.sellerMoney(sellerId);
   }
 
@@ -283,8 +291,7 @@ export class FinanceService {
 
   /** The seller collected the cash at the office: the ledger moves and they get a receipt. */
   async payWithdrawal(actorId: string, id: string, requestId?: string) {
-    await this.firstTime('withdraw-pay', requestId);
-    const { w, paid, receipt } = await this.db.transaction(async (tx) => {
+    const { w, paid, receipt } = await this.once('withdraw-pay', requestId, () => this.db.transaction(async (tx) => {
       const [w] = await tx.select().from(withdrawals).where(eq(withdrawals.id, id)).for('update');
       if (!w || (w.status !== 'requested' && w.status !== 'ready')) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + w.sellerId}))`);
@@ -298,7 +305,7 @@ export class FinanceService {
       await tx.update(withdrawals).set({ status: 'paid', paidAt: new Date(), paidBy: actorId, paidAmount: paid }).where(eq(withdrawals.id, id));
       await tx.insert(auditLog).values({ actorId, action: 'money.withdraw_paid', targetId: id, data: { amount: paid, receipt } });
       return { w, paid, receipt };
-    });
+    }));
     const seller = await this.db.query.users.findFirst({ where: eq(users.id, w.sellerId) });
     if (seller) await this.sms.send(seller.phone, `وصّلي: استلمت ${dinars(paid)} من المكتب. إيصال ${receipt}`).catch(() => undefined);
     return { receipt, paid };
@@ -337,8 +344,7 @@ export class FinanceService {
     if (!seller) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     if (input.belowMinimum && role !== 'super_admin') throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
     const s = await this.settings();
-    await this.firstTime('payout', input.requestId);
-    await this.db.transaction(async (tx) => {
+    await this.once('payout', input.requestId, () => this.db.transaction(async (tx) => {
       // One payout per seller at a time: the balances are read again behind the lock, so two
       // staff paying the same seller at once can never pay more than is owed.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'payout:' + input.sellerId}))`);
@@ -347,7 +353,7 @@ export class FinanceService {
       if (can.cash + can.bank < s.payoutMinimum && !input.belowMinimum) throw new ApiError('below_payout_minimum', HttpStatus.UNPROCESSABLE_ENTITY);
       await this.postPayout(tx, actorId, input.sellerId, input.channel, input.amount, input.ref ?? null);
       await tx.insert(auditLog).values({ actorId, action: 'money.payout', targetId: input.sellerId, data: input });
-    });
+    }));
     return this.sellerMoney(input.sellerId);
   }
 

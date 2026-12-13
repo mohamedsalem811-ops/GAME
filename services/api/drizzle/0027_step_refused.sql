@@ -1,0 +1,1 @@
+ALTER TYPE "public"."order_event" ADD VALUE 'step_refused';

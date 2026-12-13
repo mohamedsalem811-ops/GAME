@@ -238,9 +238,12 @@ describeDb('money: a test day of cash and transfer orders balances (e2e)', () =>
     expect(found.id).toBe(driverA.id);
     expect((await asAdmin('get', 'money/drivers/find?q=0930000101').expect(200)).body.id).toBe(driverA.id);
 
-    expect((await asAdmin('post', `money/drivers/${driverA.id}/settle`).send({ amount: held + 1 }).expect(422)).body.error).toBe('amount_too_high');
+    // Too much is refused; the same form, corrected, goes through; sending it again does not.
+    const formId = crypto.randomUUID();
+    expect((await asAdmin('post', `money/drivers/${driverA.id}/settle`).send({ amount: held + 1, requestId: formId }).expect(422)).body.error).toBe('amount_too_high');
     const part = Math.floor(held / 2);
-    const res = (await asAdmin('post', `money/drivers/${driverA.id}/settle`).send({ amount: part }).expect(200)).body;
+    const res = (await asAdmin('post', `money/drivers/${driverA.id}/settle`).send({ amount: part, requestId: formId }).expect(200)).body;
+    expect((await asAdmin('post', `money/drivers/${driverA.id}/settle`).send({ amount: part, requestId: formId }).expect(409)).body.error).toBe('already_done');
     expect(res).toMatchObject({ owed: held - part });
     expect(res.receipt).toMatch(/^[0-9A-F]{8}$/);
     const sms = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e)).find((e: { phone: string }) => e.phone === '+218930000101');

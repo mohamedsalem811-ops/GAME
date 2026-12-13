@@ -144,6 +144,18 @@ export type StepMeta = z.infer<typeof stepMetaSchema>;
 /** The oldest a step saved on the phone may be when it arrives. */
 export const QUEUED_STEP_MAX_HOURS = 12;
 
+/** The steps a phone can save with no signal, by their path. */
+export const QUEUED_STEPS = ['arrived', 'picked-up', 'delivered', 'failed', 'returned'] as const;
+export type QueuedStep = (typeof QUEUED_STEPS)[number];
+
+/** The phone tells the office that a step it saved with no signal was refused when it arrived. */
+export const refusedStepSchema = z.object({
+  orderId: z.string().uuid(),
+  step: z.enum(QUEUED_STEPS),
+  code: z.string().trim().min(1).max(60),
+  doneAt: z.string().datetime().optional(),
+});
+
 const photoIds = z.array(z.string().uuid()).min(1).max(3);
 export const arrivedSchema = stepMetaSchema;
 export const pickedUpSchema = stepMetaSchema.extend({ photoIds });
@@ -177,6 +189,7 @@ export const ORDER_EVENTS = [
   'return_confirmed',
   'return_disputed',
   'pin_reminder',
+  'step_refused',
 ] as const;
 export type OrderEventType = (typeof ORDER_EVENTS)[number];
 

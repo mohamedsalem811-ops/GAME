@@ -92,6 +92,8 @@ export const API_ERRORS = [
   'no_payout_account',
   'transfer_not_confirmed',
   'already_done',
+  /** Client only: a step saved on the phone not sent because an earlier one of the same order was refused. */
+  'after_refused',
   'below_payout_minimum',
   'withdrawal_open',
   'nothing_to_withdraw',

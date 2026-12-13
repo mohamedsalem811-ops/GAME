@@ -140,7 +140,8 @@ export class OrdersService {
       lat: number | null; lng: number | null;
     }>(sql`
       with mine as (
-        select * from orders where seller_id = ${sellerId} and status <> 'cancelled'
+        -- Recipients erased by the privacy timer are not anyone's customers any more.
+        select * from orders where seller_id = ${sellerId} and status <> 'cancelled' and recipient_phone <> 'erased'
       ), latest as (
         select distinct on (recipient_phone) recipient_phone, recipient_name, created_at, drop_zone_id, drop_area, drop_landmark
         from mine order by recipient_phone, created_at desc
@@ -151,8 +152,10 @@ export class OrdersService {
         select recipient_phone, count(*)::int as n from mine group by recipient_phone
       )
       select l.recipient_name as name, l.recipient_phone as phone, c.n as orders, l.created_at as last_at,
-             l.drop_zone_id as zone_id, l.drop_area as area, l.drop_landmark as landmark, p.drop_lat as lat, p.drop_lng as lng
+             -- An area since switched off is left for the seller to choose again.
+             case when z.active then l.drop_zone_id end as zone_id, l.drop_area as area, l.drop_landmark as landmark, p.drop_lat as lat, p.drop_lng as lng
       from latest l join counts c using (recipient_phone) left join pinned p using (recipient_phone)
+      left join zones z on z.id = l.drop_zone_id
       where ${like ? sql`(l.recipient_name ilike ${like}${digits ? sql` or l.recipient_phone like ${'%' + digits + '%'}` : sql``})` : sql`true`}
       order by l.created_at desc
       limit 30

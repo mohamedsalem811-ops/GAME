@@ -97,6 +97,23 @@ export class TowerService {
     });
     const driverById = new Map(driverRows.map((d) => [d.user.id, d.p]));
 
+    // Steps the drivers' phones saved with no signal, and saved steps refused with nothing done since.
+    const ids = rows.map((r) => r.order.id);
+    const offline = ids.length
+      ? (
+          await this.db.execute<{ order_id: string; later: number; refused_at: Date | null; step: string | null; code: string | null }>(sql`
+            select e.order_id,
+              count(*) filter (where e.data->>'savedOffline' = 'true')::int as later,
+              max(e.at) filter (where e.type = 'step_refused' and not exists (
+                select 1 from order_events n where n.order_id = e.order_id and n.type <> 'step_refused' and n.at > e.at and n.type <> 'call')) as refused_at,
+              (array_agg(e.data->>'step' order by e.at desc) filter (where e.type = 'step_refused'))[1] as step,
+              (array_agg(e.data->>'code' order by e.at desc) filter (where e.type = 'step_refused'))[1] as code
+            from order_events e where e.order_id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})
+            group by e.order_id`)
+        ).rows
+      : [];
+    const offlineOf = new Map(offline.map((r) => [r.order_id, r]));
+
     const alerts: TowerAlert[] = [];
     const add = (a: TowerAlert) => alerts.push(a);
     const iso = (d: Date | null) => d?.toISOString() ?? null;
@@ -108,6 +125,8 @@ export class TowerService {
 
       if (o.status === 'pending' && o.noDriverAt) add({ ...base, kind: 'no_driver', severity: 'urgent', since: o.noDriverAt.toISOString(), data: { round: o.dispatchRound } });
       if (o.status === 'awaiting_location' && mins(o.createdAt) >= s.pinWaitMinutes) add({ ...base, kind: 'pin_wait', severity: 'watch', since: o.createdAt.toISOString() });
+      const off = offlineOf.get(o.id);
+      if (off?.refused_at) add({ ...base, kind: 'step_refused', severity: 'urgent', since: new Date(off.refused_at).toISOString(), data: { step: off.step ?? '', code: off.code ?? '' } });
       if (o.status === 'failed') add({ ...base, kind: 'failed', severity: 'soon', since: (o.failedAt ?? now).toISOString(), data: { reason: o.failReason ?? '' } });
       if (o.status === 'assigned' && o.arrivedPickupAt && mins(o.arrivedPickupAt) >= s.pickupWaitMinutes) {
         add({ ...base, kind: 'pickup_wait', severity: 'soon', since: o.arrivedPickupAt.toISOString() });
@@ -143,6 +162,7 @@ export class TowerService {
         pickedUpAt: iso(o.pickedUpAt),
         arrivedDropAt: iso(o.arrivedDropAt),
         dispatchRound: o.dispatchRound,
+        sentLater: offlineOf.get(o.id)?.later ?? 0,
         vehicle: o.vehicle,
         paymentMethod: o.paymentMethod,
         cashToCollect: o.quote?.driverCollects ?? 0,

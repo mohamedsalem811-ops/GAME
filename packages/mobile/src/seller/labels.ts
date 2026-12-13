@@ -30,7 +30,7 @@ export const sizeLabel = (s: ParcelSize, L: L) =>
 export const vehicleLabel = (v: VehicleType, L: L) =>
   ({ motorbike: L('دراجة', 'Motorbike'), car: L('سيارة', 'Car'), van: L('فان', 'Van'), truck: L('شاحنة', 'Truck') })[v];
 
-export const vehicleIcon = (v: VehicleType) => (v === 'motorbike' ? 'scooter' : 'car') as 'scooter' | 'car';
+export const vehicleIcon = (v: VehicleType) => ({ motorbike: 'scooter', car: 'car', van: 'van', truck: 'truck' } as const)[v];
 
 export const zoneName = (z: { nameAr: string; nameEn: string } | null | undefined, lang: 'ar' | 'en') => (z ? (lang === 'ar' ? z.nameAr : z.nameEn) : '');
 
@@ -82,5 +82,7 @@ export function eventText(e: OrderEventView, L: L): string {
       return L('ذكّرنا الزبون برسالة ليحدد موقعه', 'We texted the customer a reminder to send their pin');
     case 'return_disputed':
       return L('قلت إن الطرد لم يرجع: فتحنا طلب دعم', 'You said it did not come back: we opened a support request');
+    case 'step_refused':
+      return L('خطوة أرسلها هاتف السائق متأخرًا لم تُقبل: يتابعها مكتب وصّلي', 'A step the driver’s phone sent late was not accepted: Wasly’s office is on it');
   }
 }

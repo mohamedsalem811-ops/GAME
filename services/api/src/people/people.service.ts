@@ -142,6 +142,11 @@ export class PeopleService {
       .where(and(eq(orderOffers.driverId, id), sql`${orderOffers.sentAt} >= ${since}`));
     const [released] = await this.db.execute<{ n: number }>(sql`
       select count(*)::int as n from order_events where type = 'released' and actor_id = ${id} and at >= ${since}`).then((r) => r.rows);
+    // Steps the phone saved with no signal: the orders they touched, and those refused on arrival.
+    const [offline] = await this.db.execute<{ later: number; refused: number }>(sql`
+      select count(distinct order_id) filter (where data->>'savedOffline' = 'true')::int as later,
+        count(*) filter (where type = 'step_refused')::int as refused
+      from order_events where actor_id = ${id} and at >= ${since}`).then((r) => r.rows);
     const [earned] = await this.db
       .select({ n: sql<number>`coalesce(sum((${orders.quote}->>'driverShare')::int), 0)::int` })
       .from(orders)
@@ -154,7 +159,7 @@ export class PeopleService {
       currentOrder: job ? { id: job.id, code: orderCode(job.number), status: job.status } : null,
       cashOwed: p.cashOwed,
       all: await this.stats(eq(orders.driverId, id)),
-      last30: { ...last30, offers: offers?.offers ?? 0, accepted: offers?.accepted ?? 0, released: released?.n ?? 0, earnings: earned?.n ?? 0 },
+      last30: { ...last30, offers: offers?.offers ?? 0, accepted: offers?.accepted ?? 0, released: released?.n ?? 0, sentLater: offline?.later ?? 0, refusedSteps: offline?.refused ?? 0, earnings: earned?.n ?? 0 },
       recent: recent.map((o) => this.recentRow(o, o.quote?.driverShare ?? 0)),
     };
   }

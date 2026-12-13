@@ -10,6 +10,7 @@ import {
   arrivedSchema,
   pickedUpSchema,
   releaseSchema,
+  refusedStepSchema,
   returnedSchema,
   CHAT_THREADS,
   ChatThread,
@@ -158,6 +159,13 @@ export class DriverWorkController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async release(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(releaseSchema)) body: z.output<typeof releaseSchema>) {
     await this.job.release(me.sub, body);
+  }
+
+  /** A step saved with no signal was refused when it arrived: the office sees it on the order and in the tower. */
+  @Post('job/refused-step')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async refusedStep(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(refusedStepSchema)) body: z.output<typeof refusedStepSchema>) {
+    await this.job.reportRefused(me.sub, body);
   }
 }
 

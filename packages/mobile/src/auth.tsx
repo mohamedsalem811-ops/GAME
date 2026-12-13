@@ -3,6 +3,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
 import { api, ApiRequestError, call, type CallInit } from './api';
 import { storage } from './storage';
+import { clearWork } from './driver/work-cache';
 
 const REFRESH_KEY = 'wasly.refresh';
 
@@ -111,6 +112,8 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
         }
         if (refreshToken) await api.logout(refreshToken).catch(() => undefined);
         await storage.remove(REFRESH_KEY);
+        // The driver's saved work screen is theirs alone.
+        clearWork();
         access.current = null;
         setUser(null);
       },

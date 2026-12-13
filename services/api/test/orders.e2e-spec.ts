@@ -314,6 +314,19 @@ describeDb('orders and prices (e2e)', () => {
     expect((await http().get('/api/seller/customers?q=mon').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455', '+218925550000']);
     expect((await http().get('/api/seller/customers?q=0913').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455']);
     expect((await http().get('/api/seller/customers').set('Authorization', otherSeller).expect(200)).body).toEqual([]);
+    const pool = new Pool({ connectionString: DATABASE_URL });
+    // An area since switched off is left for the seller to choose again.
+    const zoneId = list[0].zoneId;
+    expect(zoneId).toBeTruthy();
+    await pool.query(`update zones set active = false where id = $1`, [zoneId]);
+    expect((await http().get('/api/seller/customers').set('Authorization', seller)).body[0].zoneId).toBeNull();
+    await pool.query(`update zones set active = true where id = $1`, [zoneId]);
+    // Recipients erased by the privacy timer are nobody's customers any more.
+    await pool.query(`update orders set recipient_phone = 'erased', recipient_name = '—' where recipient_phone = '+218913334455'`);
+    const afterErase = (await http().get('/api/seller/customers').set('Authorization', seller)).body;
+    expect(afterErase.some((c: { phone: string }) => c.phone === 'erased' || c.phone === '+218913334455')).toBe(false);
+    await pool.query(`update orders set recipient_phone = '+218913334455', recipient_name = 'Mona' where recipient_phone = 'erased'`);
+    await pool.end();
     // Location links: only Google's map hosts are opened; a link with the pin in it needs no network.
     await http().post('/api/seller/map-link').set('Authorization', seller).send({ url: 'https://evil.example/x' }).expect(400);
     const direct = await http().post('/api/seller/map-link').set('Authorization', seller).send({ url: 'https://www.google.com/maps/@32.8872,13.1913,15z' }).expect(200);

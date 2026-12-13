@@ -27,6 +27,8 @@ export const TOWER_ALERTS = [
   /** A driver holds cash past the settlement deadline, or over the limit. */
   'driver_late',
   'driver_limit',
+  /** A step the driver's phone saved with no signal was refused when it arrived: the order may not be where the driver thinks. */
+  'step_refused',
 ] as const;
 export type TowerAlertKind = (typeof TOWER_ALERTS)[number];
 
@@ -57,6 +59,8 @@ export interface TowerOrder {
   pickedUpAt: string | null;
   arrivedDropAt: string | null;
   dispatchRound: number;
+  /** Steps of this order that the driver's phone saved with no signal and sent later. */
+  sentLater: number;
   vehicle: VehicleType;
   paymentMethod: PaymentMethod;
   /** Cash the driver takes at the door. */

@@ -75,6 +75,6 @@ export interface ReportView {
   hours: number[];
   zones: { id: string | null; nameAr: string | null; nameEn: string | null; orders: number; delivered: number }[];
   sellers: { id: string; name: string | null; orders: number; delivered: number; deliveryValue: Dirhams }[];
-  drivers: { id: string; name: string | null; phone: string; delivered: number; failed: number; rating: number | null; earnings: Dirhams; onTheRoad: number | null }[];
+  drivers: { id: string; name: string | null; phone: string; delivered: number; failed: number; rating: number | null; earnings: Dirhams; onTheRoad: number | null; sentLater: number }[];
   support: { opened: number; resolved: number; firstReply: number | null; claims: number; claimsApproved: number };
 }
