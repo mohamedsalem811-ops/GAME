@@ -41,6 +41,8 @@ export const dispatchSettingsSchema = z.object({
   /** Car drivers also get motorbike orders, after motorbikes alone had this many minutes. */
   carsTakeMotorbikeOrders: z.boolean(),
   bikeOnlyMinutes: z.number().int().min(0).max(60),
+  /** Text the recipient their pin link again after this many minutes without a pin. 0: never. */
+  pinReminderMinutes: z.number().int().min(0).max(24 * 60),
   /** An order still waiting for the recipient's pin after this many hours is cancelled, free. */
   pinExpireHours: z.number().int().min(1).max(168),
   /** A driver must be within this many metres of the stop to arrive, deliver or fail. 0: not checked. */
@@ -67,6 +69,7 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   reofferMinutes: 3,
   carsTakeMotorbikeOrders: true,
   bikeOnlyMinutes: 2,
+  pinReminderMinutes: 15,
   pinExpireHours: 24,
   stopMaxMeters: 500,
 };
@@ -150,6 +153,7 @@ export const ORDER_EVENTS = [
   'code_reset',
   'return_confirmed',
   'return_disputed',
+  'pin_reminder',
 ] as const;
 export type OrderEventType = (typeof ORDER_EVENTS)[number];
 

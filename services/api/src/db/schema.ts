@@ -270,6 +270,8 @@ export const orders = pgTable(
     trackToken: text('track_token').unique(),
     /** When the tracking link went to the recipient by SMS. */
     trackSmsAt: timestamp('track_sms_at', { withTimezone: true }),
+    /** When the recipient was reminded by SMS to send their pin. */
+    pinReminderAt: timestamp('pin_reminder_at', { withTimezone: true }),
 
     parcelSize: parcelSizeEnum('parcel_size').notNull(),
     pieces: integer('pieces').notNull().default(1),

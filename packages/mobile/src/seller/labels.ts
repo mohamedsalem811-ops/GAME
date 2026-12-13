@@ -78,6 +78,8 @@ export function eventText(e: OrderEventView, L: L): string {
       return L('رمز استلام جديد: أرسله للزبون', 'New delivery code: send it to the customer');
     case 'return_confirmed':
       return L('أكّدت أن الطرد رجع إليك', 'You confirmed the parcel came back');
+    case 'pin_reminder':
+      return L('ذكّرنا الزبون برسالة ليحدد موقعه', 'We texted the customer a reminder to send their pin');
     case 'return_disputed':
       return L('قلت إن الطرد لم يرجع: فتحنا طلب دعم', 'You said it did not come back: we opened a support request');
   }

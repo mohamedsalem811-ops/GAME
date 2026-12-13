@@ -20,6 +20,7 @@ import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
+import { TrackingService } from '../orders/tracking.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { currentContractVersion, hasCurrentContract } from '../drivers/drivers.service';
 
@@ -46,6 +47,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     private readonly photos: PhotosService,
     private readonly push: PushService,
     private readonly chat: ChatService,
+    private readonly tracking: TrackingService,
   ) {}
 
   onModuleInit() {
@@ -316,6 +318,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
     const settings = await this.settings();
     await this.expirePinWaits(settings, now);
+    await this.tracking.sendPinReminders(settings.pinReminderMinutes, now).catch((e) => this.log.warn(`pin reminders failed: ${e}`));
     const waiting = await this.db
       .select()
       .from(orders)

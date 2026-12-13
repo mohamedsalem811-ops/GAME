@@ -96,6 +96,7 @@ export function EVENT_LABEL(L: L, e: OrderEventView): string {
     case 'edited': return L(`عدّل المكتب التفاصيل (${who})`, `Details changed by the office (${who})`) + (d.reason ? ` — ${d.reason}` : '');
     case 'code_reset': return L(`رمز استلام جديد (${who})`, `New delivery code (${who})`);
     case 'return_confirmed': return L('أكّد التاجر وصول الطرد الراجع', 'The seller confirmed the parcel came back');
+    case 'pin_reminder': return L('أرسلنا للمستلم تذكيرًا بتحديد موقعه', 'Texted the recipient a reminder to send their pin');
     case 'return_disputed': return L('قال التاجر إن الطرد لم يرجع', 'The seller says the parcel did not come back');
   }
 }

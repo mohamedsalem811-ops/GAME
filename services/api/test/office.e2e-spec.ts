@@ -235,6 +235,14 @@ describeDb('office tools and the audit fixes (e2e)', () => {
     await office(o.id, 'cancel', { reason: 'test over' }).expect(200);
 
     const waiting = await newOrder({ pin: false });
+    // 20 minutes without a pin: one reminder text, never a second.
+    await pool.query(`update orders set created_at = now() - interval '20 minutes' where id = $1`, [waiting.id]);
+    const reminders = async () =>
+      (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e)).filter((e: { message: string }) => e.message.includes(`/p/${waiting.locationToken}`));
+    await dispatch.tick();
+    await dispatch.tick();
+    expect(await reminders()).toHaveLength(1);
+    expect((await pool.query(`select count(*)::int as n from order_events where order_id = $1 and type = 'pin_reminder'`, [waiting.id])).rows[0].n).toBe(1);
     await pool.query(`update orders set created_at = now() - interval '25 hours' where id = $1`, [waiting.id]);
     await dispatch.tick();
     expect(await order(waiting.id)).toMatchObject({ status: 'cancelled', cancellationFee: 0, cancelReason: 'pin_expired' });

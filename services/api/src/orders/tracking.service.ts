@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   DEFAULT_DISPATCH_SETTINGS,
@@ -23,6 +23,7 @@ import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { ChatService } from './chat.service';
 import { FinanceService } from '../money/finance.service';
+import { recordEvent } from './events';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
 const ACTIVE: OrderRow['status'][] = ['assigned', 'picked_up'];
@@ -139,6 +140,38 @@ export class TrackingService {
       // A missed SMS must never stop the delivery step; the seller can still share the link.
       this.logger.warn(`Tracking SMS for ${orderId} failed: ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * Orders still waiting for the recipient's pin after the set minutes: one SMS with the pin
+   * link, in the shop's name. Marked first, so two servers never send it twice.
+   */
+  async sendPinReminders(minutes: number, now = new Date()) {
+    if (minutes <= 0) return 0;
+    const due = await this.db
+      .update(orders)
+      .set({ pinReminderAt: now })
+      .where(
+        and(
+          eq(orders.status, 'awaiting_location'),
+          isNull(orders.pinReminderAt),
+          isNotNull(orders.locationToken),
+          lt(orders.createdAt, new Date(now.getTime() - minutes * 60_000)),
+        ),
+      )
+      .returning();
+    for (const o of due) {
+      try {
+        const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
+        const shop = profile?.shopName ?? 'المتجر';
+        const base = this.config.PUBLIC_TRACK_URL.replace(/\/$/, '');
+        await this.sms.send(o.recipientPhone, `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${base}/p/${o.locationToken}`);
+        await recordEvent(this.db, o.id, 'pin_reminder', null, {}, now);
+      } catch (e) {
+        this.logger.warn(`Pin reminder for ${o.id} failed: ${(e as Error).message}`);
+      }
+    }
+    return due.length;
   }
 
   private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): Omit<SellerLiveView, 'unread'> {

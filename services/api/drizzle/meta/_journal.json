@@ -169,6 +169,13 @@
       "when": 1797125896605,
       "tag": "0023_leads",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797128223855,
+      "tag": "0024_pin_reminder",
+      "breakpoints": true
     }
   ]
 }
