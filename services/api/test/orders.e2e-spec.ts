@@ -306,6 +306,16 @@ describeDb('orders and prices (e2e)', () => {
     expect(order.body.quote.codFee).toBe(0);
   });
 
+  it('lists past customers, newest first, with the pin they sent; search by name or number', async () => {
+    const list = (await http().get('/api/seller/customers').set('Authorization', seller).expect(200)).body;
+    expect(list[0]).toMatchObject({ name: 'Mona', phone: '+218913334455', orders: 1, area: 'Janzour' });
+    expect(list[0].point.lat).toBeCloseTo(site('Janzour').lat);
+    expect(list.find((c: { name: string }) => c.name === 'Sara')).toBeTruthy();
+    expect((await http().get('/api/seller/customers?q=mon').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455', '+218925550000']);
+    expect((await http().get('/api/seller/customers?q=0913').set('Authorization', seller)).body.map((c: { phone: string }) => c.phone)).toEqual(['+218913334455']);
+    expect((await http().get('/api/seller/customers').set('Authorization', otherSeller).expect(200)).body).toEqual([]);
+  });
+
   it('cancels free before a driver accepts, and not twice', async () => {
     const { orders } = (await http().get('/api/seller/orders').set('Authorization', seller)).body;
     const res = await http().post(`/api/seller/orders/${orders[0].id}/cancel`).set('Authorization', seller).send({ reason: 'customer changed mind' }).expect(200);

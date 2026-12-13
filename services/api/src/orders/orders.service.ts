@@ -18,6 +18,7 @@ import {
   AssignedDriver,
   DEFAULT_DISPATCH_SETTINGS,
   dispatchSettingsSchema,
+  SavedCustomer,
 } from '@wasly/shared';
 import { requireTerms } from '../privacy/legal';
 import { ApiError } from '../common/api-error';
@@ -125,6 +126,47 @@ export class OrdersService {
         .onConflictDoUpdate({ target: sellerProfiles.userId, set: { ...values, updatedAt: new Date() } });
     });
     return this.profile(sellerId);
+  }
+
+  /**
+   * The seller's past recipients, newest first: the latest name and place for each phone, and the
+   * last exact pin any of their orders had. Search by name or number.
+   */
+  async customers(sellerId: string, q?: string): Promise<SavedCustomer[]> {
+    const like = q ? `%${q.replace(/[%_\\]/g, '')}%` : null;
+    const digits = q?.replace(/\D/g, '').replace(/^0/, '') ?? '';
+    const rows = await this.db.execute<{
+      name: string; phone: string; orders: number; last_at: Date; zone_id: string | null; area: string | null; landmark: string | null;
+      lat: number | null; lng: number | null;
+    }>(sql`
+      with mine as (
+        select * from orders where seller_id = ${sellerId} and status <> 'cancelled'
+      ), latest as (
+        select distinct on (recipient_phone) recipient_phone, recipient_name, created_at, drop_zone_id, drop_area, drop_landmark
+        from mine order by recipient_phone, created_at desc
+      ), pinned as (
+        select distinct on (recipient_phone) recipient_phone, drop_lat, drop_lng
+        from mine where drop_lat is not null order by recipient_phone, created_at desc
+      ), counts as (
+        select recipient_phone, count(*)::int as n from mine group by recipient_phone
+      )
+      select l.recipient_name as name, l.recipient_phone as phone, c.n as orders, l.created_at as last_at,
+             l.drop_zone_id as zone_id, l.drop_area as area, l.drop_landmark as landmark, p.drop_lat as lat, p.drop_lng as lng
+      from latest l join counts c using (recipient_phone) left join pinned p using (recipient_phone)
+      where ${like ? sql`(l.recipient_name ilike ${like}${digits ? sql` or l.recipient_phone like ${'%' + digits + '%'}` : sql``})` : sql`true`}
+      order by l.created_at desc
+      limit 30
+    `);
+    return rows.rows.map((r) => ({
+      name: r.name,
+      phone: r.phone,
+      orders: r.orders,
+      lastAt: new Date(r.last_at).toISOString(),
+      point: r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null,
+      zoneId: r.zone_id,
+      area: r.area,
+      landmark: r.landmark,
+    }));
   }
 
   async addresses(sellerId: string) {

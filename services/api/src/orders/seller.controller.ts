@@ -4,6 +4,7 @@ import {
   addressSchema,
   cancelOrderSchema,
   createOrderSchema,
+  customersQuerySchema,
   ORDER_STATUSES,
   quoteRequestSchema,
   sellerProfileSchema,
@@ -71,6 +72,12 @@ export class SellerController {
   @Patch('profile')
   updateProfile(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(sellerProfileSchema)) body: z.output<typeof sellerProfileSchema>) {
     return this.orders.updateProfile(me.sub, body);
+  }
+
+  /** Past recipients for the new-order form. */
+  @Get('customers')
+  customers(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(customersQuerySchema)) q: z.output<typeof customersQuerySchema>) {
+    return this.orders.customers(me.sub, q.q || undefined);
   }
 
   @Get('addresses')

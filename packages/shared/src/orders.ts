@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { latLngSchema, polygonSchema } from './geo';
+import { LatLng, latLngSchema, polygonSchema } from './geo';
 import { phoneSchema } from './auth';
 import {
   FEE_PAYERS,
@@ -112,6 +112,21 @@ export const createOrderSchema = quoteRequestSchema.extend({
   photoIds: z.array(z.string().uuid()).max(MAX_PARCEL_PHOTOS).default([]),
 });
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
+
+/** A recipient the seller sent to before, for one-tap reuse. Built from past orders. */
+export interface SavedCustomer {
+  name: string;
+  phone: string;
+  orders: number;
+  lastAt: string;
+  /** The exact pin from the last order that had one (the seller's or the recipient's own). */
+  point: LatLng | null;
+  zoneId: string | null;
+  area: string | null;
+  landmark: string | null;
+}
+
+export const customersQuerySchema = z.object({ q: z.string().trim().max(40).optional() });
 
 export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });
 

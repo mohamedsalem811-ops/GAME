@@ -341,6 +341,14 @@ export function SellerOrderScreen({ id }: { id: string }) {
       ) : null}
 
       <Button
+        variant="secondary"
+        icon="repeat"
+        title={L('أرسل له مرة أخرى', 'Send to them again')}
+        hint={L('طلب جديد بنفس الزبون والمكان والطرد', 'A new order with the same customer, place and parcel')}
+        onPress={() => router.push(`/orders/new?again=${o.id}` as never)}
+      />
+
+      <Button
         variant="ghost"
         icon="help"
         title={L('أبلغ عن مشكلة', 'Report a problem')}

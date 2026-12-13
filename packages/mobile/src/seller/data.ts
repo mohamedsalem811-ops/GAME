@@ -22,6 +22,7 @@ import type {
   ReturnCheckInput,
   TicketSummary,
   TermsStatus,
+  SavedCustomer,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -144,6 +145,7 @@ export function useSellerApi() {
         method: "POST",
         body: JSON.stringify({ version }),
       }),
+    customers: (q = "") => request<SavedCustomer[]>(`/seller/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`),
     addresses: () => request<PickupAddress[]>("/seller/addresses"),
     addAddress: (body: AddressInput) =>
       request<PickupAddress>("/seller/addresses", {

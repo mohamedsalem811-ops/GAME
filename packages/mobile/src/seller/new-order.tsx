@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import {
   errorMessage,
@@ -13,6 +13,8 @@ import {
   ParcelSize,
   QuoteRequest,
   QuoteResponse,
+  LatLng,
+  SavedCustomer,
   suggestVehicle,
   toLyd,
   VehicleType,
@@ -36,6 +38,9 @@ export function SellerNewOrderScreen() {
   const addresses = useLoad(sellerApi.addresses);
   const zones = useLoad(sellerApi.zones);
   const terms = useLoad(sellerApi.terms);
+  const customers = useLoad(() => sellerApi.customers());
+  // "Send again" opens this screen with the old order's id.
+  const { again } = useLocalSearchParams<{ again?: string }>();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -44,6 +49,10 @@ export function SellerNewOrderScreen() {
   const [zoneId, setZoneId] = useState<string | null>(null);
   const [area, setArea] = useState('');
   const [landmark, setLandmark] = useState('');
+  // The exact pin from this customer's last order, and whether to use it.
+  const [savedPoint, setSavedPoint] = useState<LatLng | null>(null);
+  const [samePin, setSamePin] = useState(false);
+  const [filled, setFilled] = useState<string | null>(null);
   const [size, setSize] = useState<ParcelSize>('shoebox');
   const [pieces, setPieces] = useState('1');
   const [weight, setWeight] = useState('');
@@ -69,6 +78,50 @@ export function SellerNewOrderScreen() {
     setPickupId((addresses.data.find((a) => a.isDefault) ?? addresses.data[0]).id);
   }, [addresses.data, pickupId]);
 
+  function fillCustomer(c: Pick<SavedCustomer, 'name' | 'phone' | 'point' | 'zoneId' | 'area' | 'landmark'>) {
+    setName(c.name);
+    setPhone(c.phone.replace(/^\+218/, '0'));
+    setZoneId(c.zoneId);
+    setArea(c.area ?? '');
+    setLandmark(c.landmark ?? '');
+    setSavedPoint(c.point);
+    setSamePin(!!c.point);
+    if (c.point) setAskRecipient(false);
+    setFilled(c.phone);
+  }
+
+  // Send again: the same customer, place and parcel; the seller checks the amount and sends.
+  useEffect(() => {
+    if (!again) return;
+    let live = true;
+    sellerApi
+      .order(again)
+      .then((o) => {
+        if (!live) return;
+        const point = o.drop.lat != null && o.drop.lng != null ? { lat: o.drop.lat, lng: o.drop.lng } : null;
+        fillCustomer({ name: o.recipient.name, phone: o.recipient.phone, point, zoneId: o.drop.zone?.id ?? null, area: o.drop.area, landmark: o.drop.landmark });
+        setSize(o.parcel.size);
+        setPieces(String(o.parcel.pieces));
+        setWeight(o.parcel.weightKg ? String(o.parcel.weightKg) : '');
+        setPayment(o.paymentMethod);
+        setGoods(o.goodsAmount ? String(toLyd(o.goodsAmount)) : '');
+        setFeePayer(o.feePayer);
+        setVehicle(o.vehicle);
+        setNotes(o.notes ?? '');
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [again]);
+
+  const usePin = samePin && !!savedPoint;
+  // Typing part of a number shows matching past customers.
+  const typed = phone.replace(/\D/g, '').replace(/^0/, '');
+  const matches = typed.length >= 3 ? (customers.data ?? []).filter((c) => c.phone !== filled && c.phone.includes(typed)).slice(0, 3) : [];
+  const recent = (customers.data ?? []).slice(0, 8);
+
   const pieceCount = Math.max(1, Math.round(num(pieces)));
   const weightKg = num(weight);
   const goodsAmount = payment === 'prepaid' ? 0 : lyd(num(goods));
@@ -78,19 +131,19 @@ export function SellerNewOrderScreen() {
       pickupId
         ? {
             pickup: { addressId: pickupId },
-            drop: { askRecipient, zoneId: zoneId ?? undefined },
+            drop: usePin ? { point: savedPoint! } : { askRecipient, zoneId: zoneId ?? undefined },
             parcel: { size, pieces: pieceCount, weightKg },
             paymentMethod: payment,
             feePayer,
             goodsAmount,
           }
         : null,
-    [pickupId, askRecipient, zoneId, size, pieceCount, weightKg, payment, feePayer, goodsAmount],
+    [pickupId, usePin, savedPoint, askRecipient, zoneId, size, pieceCount, weightKg, payment, feePayer, goodsAmount],
   );
   const debounced = useDebounced(request, 350);
 
   useEffect(() => {
-    if (!debounced || (!debounced.drop.askRecipient && !debounced.drop.zoneId)) {
+    if (!debounced || (!debounced.drop.askRecipient && !debounced.drop.zoneId && !debounced.drop.point)) {
       setQuote(null);
       return;
     }
@@ -120,7 +173,7 @@ export function SellerNewOrderScreen() {
   const q = picked?.quote ?? null;
 
   const phoneOk = !!normalizeLibyanPhone(phone);
-  const placeOk = askRecipient || !!zoneId;
+  const placeOk = usePin || askRecipient || !!zoneId;
   const noAddress = addresses.data && addresses.data.length === 0;
 
   async function paste() {
@@ -160,7 +213,9 @@ export function SellerNewOrderScreen() {
     try {
       const order = await sellerApi.createOrder({
         pickup: { addressId: pickupId },
-        drop: { askRecipient, zoneId: zoneId ?? undefined, area: area.trim() || undefined, landmark: landmark.trim() || undefined },
+        drop: usePin
+          ? { point: savedPoint!, area: area.trim() || undefined, landmark: landmark.trim() || undefined }
+          : { askRecipient, zoneId: zoneId ?? undefined, area: area.trim() || undefined, landmark: landmark.trim() || undefined },
         parcel: { size, pieces: pieceCount, weightKg },
         paymentMethod: payment,
         feePayer,
@@ -277,19 +332,62 @@ export function SellerNewOrderScreen() {
       </Card>
 
       <Section title={L('إلى من؟', 'To whom?')}>
+        {recent.length && !filled ? (
+          <>
+            <Txt variant="label">{L('زبائنك', 'Your customers')}</Txt>
+            <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+              {recent.map((c) => (
+                <Chip key={c.phone} label={c.name} selected={false} onPress={() => fillCustomer(c)}>
+                  <Icon name={c.point ? 'pin' : 'user'} color={colors.textMuted} />
+                </Chip>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
         <Field
           label={L('رقم هاتف الزبون', 'Customer’s phone')}
           value={phone}
-          onChangeText={setPhone}
+          onChangeText={(v) => {
+            setPhone(v);
+            // A different number is a different customer: forget the saved pin.
+            if (filled && normalizeLibyanPhone(v) !== filled) {
+              setFilled(null);
+              setSavedPoint(null);
+              setSamePin(false);
+            }
+          }}
           keyboardType="phone-pad"
           placeholder="091 234 5678"
           ltr
           hint={tried && !phoneOk ? L('اكتب رقمًا ليبيًا صحيحًا، مثل 0912345678', 'Enter a valid Libyan number, like 0912345678') : undefined}
         />
+        {matches.map((c) => (
+          <Button
+            key={c.phone}
+            variant="ghost"
+            icon={c.point ? 'pin' : 'user'}
+            title={`${c.name} · ${c.phone.replace(/^\+218/, '0')}`}
+            hint={L(`${c.orders} طلب سابق${c.point ? ' · موقعه محفوظ' : ''}`, `${c.orders} past order${c.orders === 1 ? '' : 's'}${c.point ? ' · pin saved' : ''}`)}
+            onPress={() => fillCustomer(c)}
+          />
+        ))}
         <Field label={L('الاسم', 'Name')} value={name} onChangeText={setName} placeholder={L('الزبون', 'Customer')} />
+        {filled ? (
+          <StatusBadge tone="done" label={again ? L('نفس الطلب السابق: راجع المبلغ وأرسل', 'Same as last time: check the amount and send') : L('من زبائنك السابقين', 'One of your past customers')} />
+        ) : null}
       </Section>
 
       <Section title={L('إلى أين؟', 'Where to?')}>
+        {savedPoint ? (
+          <Toggle
+            label={L('نفس المكان السابق', 'Same place as last time')}
+            detail={L('الدبوس الدقيق من طلبه الأخير. لا حاجة لطلب موقعه مرة أخرى.', 'The exact pin from their last order. No need to ask again.')}
+            value={samePin}
+            onChange={setSamePin}
+          />
+        ) : null}
+        {usePin ? null : (
+          <>
         <Toggle
           label={L('اطلب من الزبون تحديد موقعه', 'Ask the customer for their location')}
           detail={L('نعطيك رابطًا ترسله له، يضع فيه الدبوس على الخريطة.', 'You get a link to send them; they drop a pin on the map.')}
@@ -309,6 +407,8 @@ export function SellerNewOrderScreen() {
             {L('اختر المنطقة، أو اطلب الموقع من الزبون', 'Pick the area, or ask the customer for their location')}
           </Txt>
         ) : null}
+          </>
+        )}
         <Field
           label={L('أقرب معلم', 'Nearest landmark')}
           value={landmark}
