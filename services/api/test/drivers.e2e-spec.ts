@@ -89,8 +89,13 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     expect(me.body).toMatchObject({ status: 'pending', name: 'Ali Salem', vehicleType: 'motorbike', joinRequested: true });
     const list = await http().get('/api/admin/drivers?status=pending').set('Authorization', support).expect(200);
     expect(list.body).toEqual([expect.objectContaining({ id: driverId, name: 'Ali Salem', plate: null })]);
-    // Identity details stay with super admins and admins.
-    await http().get(`/api/admin/drivers/${driverId}`).set('Authorization', support).expect(403);
+    // Other staff read the file, but identity details stay with super admins and admins.
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ nationalId: '119900112233' }).expect(200);
+    const seen = (await http().get(`/api/admin/drivers/${driverId}`).set('Authorization', support).expect(200)).body;
+    expect(seen).toMatchObject({ name: 'Ali Salem', nationalId: null, licenceNumber: null, documents: [] });
+    expect((await http().get(`/api/admin/drivers/${driverId}`).set('Authorization', admin).expect(200)).body.nationalId).toBe('119900112233');
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', support).send({ notes: 'x' }).expect(403);
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ nationalId: '' }).expect(200);
   });
 
   it('registers the driver at the office: activation waits for every detail and document', async () => {

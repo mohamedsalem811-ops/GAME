@@ -2,7 +2,9 @@ import { formatLibyanPhone, MessageKey, PublicUser } from '@wasly/shared';
 import { AddStaffForm } from '@/components/add-staff-form';
 import { StaffStatusButton } from '@/components/staff-status';
 import { getT } from '@/lib/i18n';
+import { redirect } from 'next/navigation';
 import { backendFetch, currentUser } from '@/lib/session';
+import { MANAGE_ROLES } from '@/lib/people';
 import { makeL } from '@/lib/text';
 import '../studio.css';
 
@@ -10,6 +12,7 @@ export default async function StaffPage() {
   const { lang, t } = await getT();
   const L = makeL(lang);
   const me = (await currentUser())!;
+  if (!MANAGE_ROLES.includes(me.role)) redirect('/');
   const res = await backendFetch('/admin/staff');
   const staff: PublicUser[] = res.ok ? await res.json() : [];
   const isSuper = me.role === 'super_admin';

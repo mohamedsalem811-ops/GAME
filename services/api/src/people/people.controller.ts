@@ -40,7 +40,7 @@ export class PeopleController {
   }
 
   @Get('drivers/:id/performance')
-  @Roles('super_admin', 'admin', 'dispatcher', 'support')
+  @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
   performance(@Param('id', ParseUUIDPipe) id: string) {
     return this.people.driverPerformance(id);
   }

@@ -60,10 +60,13 @@ export class AdminDriversController {
     return this.drivers.list(q.status);
   }
 
+  /** Every staff role reads the file; only the super admin and admins see ID numbers and document photos. */
   @Get('drivers/:id')
-  @Roles('super_admin', 'admin')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.drivers.get(id);
+  @Roles(...STAFF_ROLES)
+  async get(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    const d = await this.drivers.get(id);
+    if (me.role === 'super_admin' || me.role === 'admin') return d;
+    return { ...d, nationalId: null, licenceNumber: null, documents: [] };
   }
 
   @Patch('drivers/:id')

@@ -26,6 +26,9 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
     <div className="studio">
       <p><Link href={`/drivers?status=${driver.status}`}>{L('→ السائقون', '← Drivers')}</Link></p>
       {(driver.deletionRequestedAt || driver.deletedAt) && <DeletionNotice lang={lang} userId={driver.id} requestedAt={driver.deletionRequestedAt} deletedAt={driver.deletedAt} canDelete={false} />}
+      {me.role !== 'super_admin' && me.role !== 'admin' && (
+        <p className="muted">{L('للاطلاع فقط. الرقم الوطني والرخصة وصور الأوراق يراها المدير وحده.', 'Read only. The ID and licence numbers and document photos are for admins only.')}</p>
+      )}
       <DriverRegistration lang={lang} initial={driver} canEdit={(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt} />
       {perf && <DriverPerformanceView lang={lang} driverId={id} p={perf} canSeeMoney={MONEY_ROLES.includes(me.role)} />}
       {(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt && driver.registeredAt && (
