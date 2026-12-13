@@ -8,6 +8,7 @@ import { makeL } from '@/lib/text';
 import { DriverPerformanceView } from '@/components/people/driver-performance';
 import { MONEY_ROLES } from '@/lib/money';
 import { DeletionNotice } from '@/components/people/deletion-notice';
+import { PauseNotice } from '@/components/drivers/pause-notice';
 import '../../studio.css';
 
 export default async function DriverPage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +30,7 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
       {me.role !== 'super_admin' && me.role !== 'admin' && (
         <p className="muted">{L('للاطلاع فقط. الرقم الوطني والرخصة وصور الأوراق يراها المدير وحده.', 'Read only. The ID and licence numbers and document photos are for admins only.')}</p>
       )}
+      {driver.pausedUntil && <PauseNotice lang={lang} driverId={driver.id} until={driver.pausedUntil} canLift={['super_admin', 'admin', 'dispatcher'].includes(me.role)} />}
       <DriverRegistration lang={lang} initial={driver} canEdit={(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt} />
       {perf && <DriverPerformanceView lang={lang} driverId={id} p={perf} canSeeMoney={MONEY_ROLES.includes(me.role)} />}
       {(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt && driver.registeredAt && (

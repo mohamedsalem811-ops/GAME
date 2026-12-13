@@ -186,6 +186,7 @@ export class JobService {
       await tx.insert(auditLog).values({ actorId: driverId, action: 'order.release', targetId: job.id, data: { reason: input.reason } });
     });
     this.push.seller('released', job);
+    await this.dispatch.applyReleaseRule(driverId, now);
   }
 
   /* ---- Helpers ---- */

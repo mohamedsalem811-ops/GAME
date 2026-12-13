@@ -332,4 +332,39 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     expect(chimed.find((m) => m.data.type === 'cancelled')).toMatchObject({ channelId: 'orders' });
     expect(chimed.find((m) => m.data.type === 'cancelled').sound).toBeUndefined();
   });
+  it('pauses a driver who gives back too many orders, until the time is up or the office lifts it', async () => {
+    const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
+    // A gave one back earlier; two within the window pauses them.
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, releaseLimit: 2, releaseWindowDays: 7, releasePauseHours: 12 }).expect(200);
+    await pool.query(`update orders set status = 'cancelled' where status in ('pending', 'assigned')`);
+    await http().put('/api/driver/online').set('Authorization', d.A.auth).send({ online: true }).expect(200);
+
+    // "Seller not ready" is not the driver's fault: never counted.
+    await assigned('A');
+    await step('A', 'release', { reason: 'seller_not_ready' }).expect(204);
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    expect((await work('A')).pausedUntil).toBeNull();
+
+    await assigned('A');
+    await step('A', 'release', { reason: 'too_far' }).expect(204);
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    const paused = await work('A');
+    expect(paused.online).toBe(false);
+    const hours = (new Date(paused.pausedUntil).getTime() - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(11.9);
+    expect(hours).toBeLessThanOrEqual(12);
+    const refused = await http().put('/api/driver/online').set('Authorization', d.A.auth).send({ online: true }).expect(403);
+    expect(refused.body.error).toBe('driver_paused');
+    expect((await http().get(`/api/admin/drivers/${d.A.id}`).set('Authorization', admin).expect(200)).body.pausedUntil).toBe(paused.pausedUntil);
+
+    // The office lifts it; give-backs before the pause don't count again.
+    await http().post(`/api/admin/drivers/${d.A.id}/unpause`).set('Authorization', seller).expect(403);
+    expect((await http().post(`/api/admin/drivers/${d.A.id}/unpause`).set('Authorization', admin).expect(200)).body.pausedUntil).toBeNull();
+    await http().put('/api/driver/online').set('Authorization', d.A.auth).send({ online: true }).expect(200);
+    await assigned('A');
+    await step('A', 'release', { reason: 'too_far' }).expect(204);
+    expect((await work('A')).pausedUntil).toBeNull();
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
+  });
 });

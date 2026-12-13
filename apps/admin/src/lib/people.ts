@@ -37,6 +37,8 @@ const ACTIONS: Record<string, [string, string]> = {
   'driver.activate': ['فعّل سائقًا', 'Activated a driver'],
   'driver.reactivate': ['أعاد تفعيل سائق', 'Reactivated a driver'],
   'driver.suspend': ['أوقف سائقًا', 'Suspended a driver'],
+  'driver.auto_pause': ['أوقفت القاعدة سائقًا مؤقتًا (إرجاع طلبات)', 'The give-back rule paused a driver'],
+  'driver.unpause': ['رفع إيقاف سائق مؤقت', 'Lifted a driver’s pause'],
   'order.create': ['أنشأ طلبًا', 'Created an order'],
   'order.cancel': ['ألغى طلبًا', 'Cancelled an order'],
   'order.accept': ['قبل طلبًا', 'Accepted an order'],

@@ -120,6 +120,10 @@ export const driverProfiles = pgTable(
     registeredAt: timestamp('registered_at', { withTimezone: true }),
     registeredBy: uuid('registered_by').references(() => users.id),
     suspendedReason: text('suspended_reason'),
+    /** Paused by the give-back rule: no orders until then. */
+    pausedUntil: timestamp('paused_until', { withTimezone: true }),
+    /** When the last pause started: give-backs before it don't count again. */
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
     /** Receiving offers now. */
     online: boolean('online').notNull().default(false),
     onlineSince: timestamp('online_since', { withTimezone: true }),

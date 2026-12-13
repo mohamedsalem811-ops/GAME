@@ -20,6 +20,8 @@ interface Work {
   online: boolean;
   /** A new contract edition is out and this driver has not signed it at the office yet. */
   contractNeeded?: boolean;
+  /** Paused by the give-back rule until then. */
+  pausedUntil?: string | null;
   offer: OfferView | null;
   job: DriverJobView | null;
   money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
@@ -163,6 +165,14 @@ export function WorkPanel() {
             {L('وقّع العقد الجديد في المكتب', 'Sign the new contract at the office')}
           </Txt>
           <Txt>{errorMessage(lang, 'contract_needed')}</Txt>
+        </View>
+      ) : work.pausedUntil && !online ? (
+        <View style={{ backgroundColor: colors.dangerSoft, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
+          <StatusBadge tone="problem" label={L('إيقاف مؤقت', 'Paused')} />
+          <Txt variant="title" accessibilityLiveRegion="polite">
+            {L(`تعود الطلبات ${pauseEnd(work.pausedUntil, lang)}`, `Orders come back ${pauseEnd(work.pausedUntil, lang)}`)}
+          </Txt>
+          <Txt>{errorMessage(lang, 'driver_paused')}</Txt>
         </View>
       ) : (
         <View style={{ backgroundColor: online ? colors.hero : colors.surfaceMuted, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
@@ -337,4 +347,9 @@ function Stop({ icon, title, detail, accent }: { icon: 'store' | 'pin'; title: s
       </View>
     </Row>
   );
+}
+
+/** "Thursday 14:30", in Tripoli time. */
+function pauseEnd(iso: string, lang: string) {
+  return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: '2-digit', minute: '2-digit' });
 }

@@ -183,6 +183,13 @@
       "when": 1797128656065,
       "tag": "0025_offer_sound",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797128912998,
+      "tag": "0026_driver_pause",
+      "breakpoints": true
     }
   ]
 }

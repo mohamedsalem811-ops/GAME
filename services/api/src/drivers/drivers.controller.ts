@@ -111,6 +111,14 @@ export class AdminDriversController {
     return this.drivers.suspend(me.sub, id, body.reason);
   }
 
+  /** Lifts a pause from the give-back rule before it ends. */
+  @Post('drivers/:id/unpause')
+  @HttpCode(200)
+  @Roles('super_admin', 'admin', 'dispatcher')
+  unpause(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.drivers.unpause(me.sub, id);
+  }
+
   /** The driver signs on the office screen, with staff present. */
   @Post('drivers/:id/contract')
   @HttpCode(200)

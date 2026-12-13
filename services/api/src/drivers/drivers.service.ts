@@ -276,6 +276,7 @@ export class DriversService {
       deletionRequestedAt: d.deletionRequestedAt?.toISOString() ?? null,
       deletedAt: d.deletedAt?.toISOString() ?? null,
       suspendedReason: d.suspendedReason,
+      pausedUntil: d.pausedUntil && d.pausedUntil > new Date() ? d.pausedUntil.toISOString() : null,
       createdAt: d.createdAt.toISOString(),
       documents,
       missing: missingForActivation({ ...d, documents, contractSigned: signed?.version === currentVersion }),
@@ -349,6 +350,14 @@ export class DriversService {
       await tx.update(orderOffers).set({ status: 'withdrawn', respondedAt: new Date() }).where(and(eq(orderOffers.driverId, id), eq(orderOffers.status, 'open')));
       await tx.insert(auditLog).values({ actorId, action: 'driver.suspend', targetId: id, data: { reason } });
     });
+    return this.get(id);
+  }
+
+  /** The office lifts a give-back pause early. */
+  async unpause(actorId: string, id: string) {
+    await this.row(id);
+    await this.db.update(driverProfiles).set({ pausedUntil: null, updatedAt: new Date() }).where(eq(driverProfiles.userId, id));
+    await this.db.insert(auditLog).values({ actorId, action: 'driver.unpause', targetId: id, data: {} });
     return this.get(id);
   }
 

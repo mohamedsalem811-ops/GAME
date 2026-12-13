@@ -74,6 +74,8 @@ export interface DriverView {
   joinRequestedAt: string | null;
   registeredAt: string | null;
   suspendedReason: string | null;
+  /** Paused by the give-back rule until then; null when not paused. */
+  pausedUntil: string | null;
   createdAt: string;
   documents: PhotoView[];
   missing: string[];

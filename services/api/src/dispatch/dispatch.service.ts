@@ -88,6 +88,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     await this.requireActive(driverId);
     // A new contract version: signed at the office before any more work.
     if (online && !(await hasCurrentContract(this.db, driverId))) throw new ApiError('contract_needed', HttpStatus.FORBIDDEN);
+    if (online) {
+      const p = await this.db.query.driverProfiles.findFirst({ where: eq(driverProfiles.userId, driverId) });
+      if (p?.pausedUntil && p.pausedUntil > new Date()) throw new ApiError('driver_paused', HttpStatus.FORBIDDEN, { until: p.pausedUntil.toISOString() });
+    }
     await this.db
       .update(driverProfiles)
       .set({ online, onlineSince: online ? new Date() : null, updatedAt: new Date() })
@@ -287,9 +291,43 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     // A new contract came out while they were online: take them offline so the app shows why.
     if (contractNeeded && p?.online) {
       await this.db.update(driverProfiles).set({ online: false }).where(eq(driverProfiles.userId, driverId));
-      return { online: false, contractNeeded };
+      return { online: false, contractNeeded, pausedUntil: null };
     }
-    return { online: p?.online ?? false, contractNeeded };
+    const pausedUntil = p?.pausedUntil && p.pausedUntil > new Date() ? p.pausedUntil.toISOString() : null;
+    return { online: p?.online ?? false, contractNeeded, pausedUntil };
+  }
+
+  /**
+   * The give-back rule, after each give-back: too many within the window pauses the driver,
+   * offline at once, until the pause ends or the office lifts it. Returns the end of the pause.
+   */
+  async applyReleaseRule(driverId: string, now = new Date()): Promise<Date | null> {
+    const s = await this.settings();
+    if (s.releaseLimit <= 0) return null;
+    const p = await this.db.query.driverProfiles.findFirst({ where: eq(driverProfiles.userId, driverId) });
+    if (!p) return null;
+    const since = new Date(Math.max(now.getTime() - s.releaseWindowDays * 86_400_000, p.pausedAt?.getTime() ?? 0));
+    const [r] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orderEvents)
+      .where(
+        and(
+          eq(orderEvents.type, 'released'),
+          eq(orderEvents.actorId, driverId),
+          sql`${orderEvents.at} > ${since}`,
+          sql`coalesce(${orderEvents.data}->>'reason', '') <> 'seller_not_ready'`,
+        ),
+      );
+    const n = r?.n ?? 0;
+    if (n < s.releaseLimit) return null;
+    const until = new Date(now.getTime() + s.releasePauseHours * 3_600_000);
+    await this.db.transaction(async (tx) => {
+      await tx.update(driverProfiles).set({ pausedUntil: until, pausedAt: now, online: false, onlineSince: null, updatedAt: now }).where(eq(driverProfiles.userId, driverId));
+      await tx.update(orderOffers).set({ status: 'withdrawn', respondedAt: now }).where(and(eq(orderOffers.driverId, driverId), eq(orderOffers.status, 'open')));
+      await tx.insert(auditLog).values({ actorId: null, action: 'driver.auto_pause', targetId: driverId, data: { releases: n, until: until.toISOString() } });
+    });
+    this.push.driverPaused(driverId, until);
+    return until;
   }
 
   /* ---- Rounds ---- */

@@ -227,6 +227,22 @@ export class PushService {
     this.later(() => this.toUser(driverId, (lang) => ({ title: t(...title)(lang), body: t(...body)(lang) }), { type: 'collection', number }, ORDER_CHANNEL));
   }
 
+  /** The give-back rule paused this driver. */
+  driverPaused(driverId: string, until: Date) {
+    const at = until.toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({
+          title: t('أوقفنا الطلبات عنك مؤقتًا', 'Orders paused for you')(lang),
+          body: t(`أعدت طلبات كثيرة بعد قبولها. تعود الطلبات ${at}.`, `You gave back too many accepted orders. Orders come back ${at}.`)(lang),
+        }),
+        { type: 'paused' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** Waits for every send started so far (tests, and a clean shutdown). */
   async idle() {
     while (this.pending.size) await Promise.all([...this.pending]);

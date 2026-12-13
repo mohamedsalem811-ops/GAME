@@ -45,6 +45,13 @@ export const dispatchSettingsSchema = z.object({
   pinReminderMinutes: z.number().int().min(0).max(24 * 60),
   /** An order still waiting for the recipient's pin after this many hours is cancelled, free. */
   pinExpireHours: z.number().int().min(1).max(168),
+  /**
+   * The give-back rule: this many orders given back after accepting, within the window,
+   * pauses the driver automatically. "Seller not ready" never counts. 0: off.
+   */
+  releaseLimit: z.number().int().min(0).max(50),
+  releaseWindowDays: z.number().int().min(1).max(90),
+  releasePauseHours: z.number().int().min(1).max(720),
   /** A driver must be within this many metres of the stop to arrive, deliver or fail. 0: not checked. */
   stopMaxMeters: z.number().int().min(0).max(5000),
 });
@@ -71,6 +78,9 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   bikeOnlyMinutes: 2,
   pinReminderMinutes: 15,
   pinExpireHours: 24,
+  releaseLimit: 3,
+  releaseWindowDays: 7,
+  releasePauseHours: 24,
   stopMaxMeters: 500,
 };
 
@@ -221,7 +231,7 @@ export const pushTokenSchema = z.object({
 export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 
 /** What a notification is about, so a tap opens the right screen. */
-export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support' | 'money'; orderId?: string; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
+export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support' | 'money' | 'paused'; orderId?: string; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
 /** Android channel for new offers: loud, vibrating, shown over other apps. */
 export const OFFER_CHANNEL = 'offers';
 /** Android fixes a channel's sound once made, so the chime needs a channel of its own. */
