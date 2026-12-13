@@ -11,7 +11,9 @@ import {
   PhotoKind,
   pickedUpSchema,
   releaseSchema,
+  QUEUED_STEP_MAX_HOURS,
   returnedSchema,
+  StepMeta,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
@@ -50,13 +52,13 @@ export class JobService {
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
-  async arrived(driverId: string): Promise<DriverJobView> {
+  async arrived(driverId: string, input: StepMeta = {}): Promise<DriverJobView> {
     const job = await this.job(driverId);
-    const now = new Date();
+    const now = doneAt(job, input);
     if (job.status === 'assigned') {
-      if (!job.arrivedPickupAt) await this.step(job, driverId, { arrivedPickupAt: now }, 'arrived_pickup', { data: await this.near(driverId, job, 'pickup') });
+      if (!job.arrivedPickupAt) await this.step(job, driverId, { arrivedPickupAt: now }, 'arrived_pickup', { at: now, data: { ...(await this.near(driverId, job, 'pickup', input)), ...late(input) } });
     } else if (job.status === 'picked_up') {
-      if (!job.arrivedDropAt) await this.step(job, driverId, { arrivedDropAt: now }, 'arrived_drop', { data: await this.near(driverId, job, 'drop') });
+      if (!job.arrivedDropAt) await this.step(job, driverId, { arrivedDropAt: now }, 'arrived_drop', { at: now, data: { ...(await this.near(driverId, job, 'drop', input)), ...late(input) } });
     } else {
       throw new ApiError('wrong_step', HttpStatus.CONFLICT);
     }
@@ -65,11 +67,12 @@ export class JobService {
 
   async pickedUp(driverId: string, input: z.output<typeof pickedUpSchema>): Promise<DriverJobView> {
     const job = await this.job(driverId, ['assigned']);
-    const gps = await this.near(driverId, job, 'pickup');
-    const now = new Date();
+    const gps = await this.near(driverId, job, 'pickup', input);
+    const now = doneAt(job, input);
     await this.step(job, driverId, { status: 'picked_up', pickedUpAt: now, arrivedPickupAt: job.arrivedPickupAt ?? now }, 'picked_up', {
       photos: { kind: 'pickup', ids: input.photoIds },
-      data: gps,
+      data: { ...gps, ...late(input) },
+      at: now,
     });
     this.push.seller('picked_up', job);
     await this.tracking.sendTrackingSms(job.id);
@@ -102,8 +105,8 @@ export class JobService {
         throw new ApiError('wrong_code', HttpStatus.UNPROCESSABLE_ENTITY);
       }
     }
-    const gps = await this.near(driverId, job, 'drop');
-    const now = new Date();
+    const gps = await this.near(driverId, job, 'drop', input);
+    const now = doneAt(job, input);
     const rules = await this.finance.rules();
     await this.step(
       job,
@@ -112,7 +115,8 @@ export class JobService {
       'delivered',
       {
         photos: { kind: 'delivery', ids: input.photoIds },
-        data: { ...gps, ...(cash ? { cash } : {}) },
+        data: { ...gps, ...(cash ? { cash } : {}), ...late(input) },
+        at: now,
         after: (tx, o) => this.finance.onDelivered(tx, o, driverId, rules),
       },
     );
@@ -126,8 +130,8 @@ export class JobService {
    */
   async failed(driverId: string, input: z.output<typeof failedSchema>): Promise<DriverJobView> {
     const job = await this.job(driverId, ['picked_up']);
-    const gps = await this.near(driverId, job, 'drop');
-    const now = new Date();
+    const gps = await this.near(driverId, job, 'drop', input);
+    const now = doneAt(job, input);
     if (FAIL_REASONS_NEEDING_WAIT.includes(input.reason)) {
       const s = await this.dispatch.settings();
       if (!job.arrivedDropAt) throw new ApiError('fail_locked', HttpStatus.CONFLICT);
@@ -140,7 +144,7 @@ export class JobService {
       driverId,
       { status: 'failed', failedAt: now, failReason: input.reason, arrivedDropAt: job.arrivedDropAt ?? now },
       'failed',
-      { photos: { kind: 'attempt', ids: input.photoIds }, data: { ...gps, reason: input.reason, note: input.note ?? null } },
+      { photos: { kind: 'attempt', ids: input.photoIds }, data: { ...gps, reason: input.reason, note: input.note ?? null, ...late(input) }, at: now },
     );
     this.push.seller('failed', job, { reason: input.reason });
     return this.view(driverId);
@@ -149,11 +153,13 @@ export class JobService {
   /** The parcel is back with the seller after a failed delivery. */
   async returned(driverId: string, input: z.output<typeof returnedSchema>) {
     const job = await this.job(driverId, ['failed']);
-    const gps = await this.near(driverId, job, 'pickup');
+    const gps = await this.near(driverId, job, 'pickup', input);
     const rules = await this.finance.rules();
-    await this.step(job, driverId, { status: 'returned', returnedAt: new Date() }, 'returned', {
+    const now = doneAt(job, input);
+    await this.step(job, driverId, { status: 'returned', returnedAt: now }, 'returned', {
       photos: { kind: 'return', ids: input.photoIds },
-      data: gps,
+      data: { ...gps, ...late(input) },
+      at: now,
       after: (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
     });
     this.push.seller('returned', job);
@@ -209,12 +215,15 @@ export class JobService {
    * A step at a stop must happen at that stop: a recent phone position further than the set distance
    * (beyond its own accuracy) is refused. With no recent position the step goes ahead, marked unknown for the office.
    */
-  private async near(driverId: string, job: OrderRow, stop: 'pickup' | 'drop'): Promise<Record<string, unknown>> {
+  private async near(driverId: string, job: OrderRow, stop: 'pickup' | 'drop', input: StepMeta = {}): Promise<Record<string, unknown>> {
     const { stopMaxMeters } = await this.dispatch.settings();
     if (!stopMaxMeters) return {};
     const to = stop === 'pickup' ? { lat: job.pickupLat, lng: job.pickupLng } : job.dropLat != null && job.dropLng != null ? { lat: job.dropLat, lng: job.dropLng } : null;
     if (!to) return {};
-    const [p] = await this.db
+    // A step saved with no signal: where the phone was when the driver did it.
+    const [p] = input.where
+      ? [{ ...input.where, accuracy: input.where.accuracy ?? null, at: new Date() }]
+      : await this.db
       .select({ lat: driverProfiles.lastLat, lng: driverProfiles.lastLng, accuracy: driverProfiles.lastAccuracy, at: driverProfiles.lastLocationAt })
       .from(driverProfiles)
       .where(eq(driverProfiles.userId, driverId));
@@ -231,7 +240,7 @@ export class JobService {
     driverId: string,
     set: Partial<typeof orders.$inferInsert>,
     event: Parameters<typeof recordEvent>[2],
-    extra: { photos?: { kind: PhotoKind; ids: string[] }; data?: Record<string, unknown>; after?: (tx: Tx, order: OrderRow) => Promise<void> } = {},
+    extra: { photos?: { kind: PhotoKind; ids: string[] }; data?: Record<string, unknown>; after?: (tx: Tx, order: OrderRow) => Promise<void>; at?: Date } = {},
   ) {
     const now = new Date();
     await this.db.transaction(async (tx: Tx) => {
@@ -246,7 +255,21 @@ export class JobService {
       if (extra.photos) {
         await this.photos.attach(tx, job.id, driverId, extra.photos.kind, extra.photos.ids, STEP_PHOTO_MAX_AGE_MINUTES);
       }
-      await recordEvent(tx, job.id, event, driverId, extra.data, now);
+      await recordEvent(tx, job.id, event, driverId, extra.data, extra.at ?? now);
     });
   }
 }
+
+/**
+ * When a step happened: now, or the time the phone saved it with no signal, never in the
+ * future, never before the order reached this driver, at most QUEUED_STEP_MAX_HOURS back.
+ */
+export function doneAt(job: Pick<OrderRow, 'assignedAt'>, input: StepMeta, now = new Date()): Date {
+  if (!input.doneAt) return now;
+  const t = new Date(input.doneAt).getTime();
+  const floor = Math.max(now.getTime() - QUEUED_STEP_MAX_HOURS * 3_600_000, job.assignedAt?.getTime() ?? 0);
+  return new Date(Math.min(now.getTime(), Math.max(t, floor)));
+}
+
+/** Marks a step that reached the server later than it happened. */
+const late = (input: StepMeta) => (input.doneAt ? { savedOffline: true } : {});

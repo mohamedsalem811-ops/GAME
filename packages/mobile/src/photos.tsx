@@ -84,6 +84,10 @@ export function usePhotoUploads(kind: PhotoKind, max = MAX_PARCEL_PHOTOS) {
     ids: items.flatMap((i) => (i.photo ? [i.photo.id] : [])),
     uploading: items.some((i) => i.state === 'uploading'),
     failed: items.some((i) => i.state === 'failed'),
+    /** Photos that could not go up for lack of signal: a driver's step keeps them to send later. */
+    waiting: items.flatMap((i) => (i.state === 'failed' && i.error === 'network' ? [i.uri] : [])),
+    /** A photo the server refused (not just no signal). */
+    refused: items.some((i) => i.state === 'failed' && i.error !== 'network'),
   };
 }
 

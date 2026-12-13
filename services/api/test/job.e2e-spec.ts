@@ -367,4 +367,28 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
   });
+  it('takes steps saved on the phone with no signal: their own time and place, within limits', async () => {
+    const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
+    await pool.query(`update orders set status = 'cancelled' where status in ('pending', 'assigned')`);
+    const order = await assigned('A');
+    const tenAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+    await step('A', 'arrived', { doneAt: tenAgo }).expect(200);
+    const row = (await pool.query(`select arrived_pickup_at, assigned_at from orders where id = $1`, [order.id])).rows[0];
+    // Never before the driver had the order.
+    expect(new Date(row.arrived_pickup_at).getTime()).toBe(Math.max(new Date(tenAgo).getTime(), new Date(row.assigned_at).getTime()));
+    const ev = (await pool.query(`select data from order_events where order_id = $1 and type = 'arrived_pickup'`, [order.id])).rows[0];
+    expect(ev.data.savedOffline).toBe(true);
+
+    // The distance check uses where the phone was then.
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, stopMaxMeters: 200 }).expect(200);
+    const o = await sellerOrder(order.id);
+    const far = await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')], where: { lat: o.pickup.lat + 0.05, lng: o.pickup.lng, accuracy: 10 } }).expect(409);
+    expect(far.body.error).toBe('too_far_from_stop');
+    // A time in the future counts as now.
+    await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')], where: { lat: o.pickup.lat, lng: o.pickup.lng, accuracy: 10 }, doneAt: new Date(Date.now() + 3_600_000).toISOString() }).expect(200);
+    const picked = (await pool.query(`select picked_up_at from orders where id = $1`, [order.id])).rows[0];
+    expect(new Date(picked.picked_up_at).getTime()).toBeLessThanOrEqual(Date.now());
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send(settings).expect(200);
+    await step('A', 'delivered', { cashConfirmed: true }).expect(200);
+  });
 });

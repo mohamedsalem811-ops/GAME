@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
-import { DriverJobView, errorMessage, FAIL_REASONS, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
+import { DriverJobView, errorMessage, FAIL_REASONS, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
 import { useL } from '../i18n';
-import { PhotoPicker, usePhotoUploads } from '../photos';
+import { PhotoPicker, PhotoUploads, usePhotoUploads } from '../photos';
+import { outbox, QueuedPath } from './outbox';
 import { sizeLabel, zoneName } from '../seller/labels';
 
 type L = ReturnType<typeof useL>['L'];
@@ -29,6 +30,16 @@ const releaseReasonLabel = (r: ReleaseReason, L: L) =>
     other: L('سبب آخر', 'Another reason'),
   })[r];
 
+/** A step's photos: uploaded, and taken with no signal (sent later with the step). */
+export interface StepPhotos {
+  ids: string[];
+  waiting: string[];
+}
+const stepPhotos = (u: PhotoUploads): StepPhotos => ({ ids: u.ids, waiting: u.waiting });
+/** Enough photos for a step that needs one, counting those waiting for signal. */
+const hasPhotos = (u: PhotoUploads) => u.ids.length + u.waiting.length > 0 && !u.uploading && !u.refused;
+const NETWORK = Symbol('network');
+
 /** Done is the end of the job: delivered, or the parcel is back with the seller. */
 export interface JobDone {
   text: string;
@@ -50,7 +61,7 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
   const nav = target.lat != null && target.lng != null ? `${target.lat},${target.lng}` : null;
   const open = (url: string) => Linking.openURL(url).catch(() => undefined);
 
-  async function send<T>(path: string, body?: object): Promise<T | null> {
+  async function send<T>(path: string, body?: object, quietNetwork = false): Promise<T | null | typeof NETWORK> {
     setBusy(true);
     setError(null);
     try {
@@ -59,11 +70,41 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
       const code = (e as { code?: string }).code ?? 'network';
       // On a weak network the step may have gone through and only the answer was lost.
       if (['network', 'wrong_step', 'not_found', 'in_progress'].includes(code) && (await alreadyDone(path))) return null;
+      if (code === 'network' && quietNetwork) return NETWORK;
       setError(errorMessage(lang, code));
       return null;
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * A step that also works with no signal: sent now when it can be, otherwise saved on the
+   * phone (photos too) and the screen moves on; the phone sends it once there is signal.
+   */
+  async function act<T>(path: QueuedPath, body: Record<string, unknown>, photos?: { kind: PhotoKind; p: StepPhotos }): Promise<T | null | 'queued'> {
+    // Behind a step already waiting on the phone, or with a photo still on it: wait in line.
+    const mustQueue = outbox.pending(job.orderId) > 0 || (photos?.p.waiting.length ?? 0) > 0;
+    if (!mustQueue) {
+      const r = await send<T>(path, photos ? { ...body, photoIds: photos.p.ids } : body, true);
+      if (r !== NETWORK) return r;
+    }
+    // The recipient's code is checked by the server there and then: it needs signal.
+    if (path === 'delivered' && job.needsCode) {
+      setError(L('لا اتصال: رمز الاستلام يحتاج اتصالًا. انتظر الإشارة ثم اسحب مرة أخرى.', 'No connection: the recipient’s code needs signal. Wait for it, then swipe again.'));
+      return null;
+    }
+    await outbox.add({ orderId: job.orderId, path, body, photoKind: photos?.kind, uris: photos?.p.waiting, photoIds: photos?.p.ids });
+    void outbox.flush(request);
+    const now = new Date().toISOString();
+    if (path === 'arrived') onChange(job.status === 'assigned' ? { ...job, arrivedPickupAt: job.arrivedPickupAt ?? now } : { ...job, arrivedDropAt: job.arrivedDropAt ?? now });
+    if (path === 'picked-up') onChange({ ...job, status: 'picked_up', arrivedPickupAt: job.arrivedPickupAt ?? now });
+    if (path === 'failed') onChange({ ...job, status: 'failed', arrivedDropAt: job.arrivedDropAt ?? now });
+    if (path === 'delivered' || path === 'returned') {
+      onChange(null);
+      onDone({ text: L('حفظنا الخطوة على الهاتف لعدم وجود اتصال. تُرسل وحدها عند عودة الإشارة.', 'Saved on the phone: there is no connection. It sends by itself when the signal is back.') });
+    }
+    return 'queued';
   }
 
   /** Reads the job again; if it moved on, shows where it is now instead of an error. */
@@ -85,9 +126,9 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
     return false;
   }
 
-  async function step(path: string, body?: object) {
-    const next = await send<DriverJobView>(path, body);
-    if (next) onChange(next);
+  async function step(path: QueuedPath, body: Record<string, unknown> = {}, photos?: { kind: PhotoKind; p: StepPhotos }) {
+    const next = await act<DriverJobView>(path, body, photos);
+    if (next && next !== 'queued') onChange(next);
   }
 
   function call(to: 'seller' | 'recipient') {
@@ -157,7 +198,7 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.status === 'assigned' ? (
         job.arrivedPickupAt ? (
-          <PickupStep key="pickup" busy={busy} onSubmit={(photoIds) => step('picked-up', { photoIds })} />
+          <PickupStep key="pickup" busy={busy} onSubmit={(p) => step('picked-up', {}, { kind: 'pickup', p })} />
         ) : (
           <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: وصلت إلى التاجر', 'Swipe: I’m at the seller')} onConfirm={() => !busy && step('arrived')} />
         )
@@ -165,12 +206,12 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.status === 'picked_up' ? (
         job.arrivedDropAt ? (
-          <DropStep key="drop" job={job} busy={busy} onDeliver={(body) => send<{ cashCollected: number; earnings: number }>('delivered', body).then((r) => {
-            if (r) {
+          <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
+            if (r && r !== 'queued') {
               onChange(null);
               onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل.`, `Delivered. You earned ${toLyd(r.earnings)} LYD.`) });
             }
-          })} onFail={(body) => step('failed', body)} />
+          })} onFail={({ photos, ...body }) => step('failed', body, { kind: 'attempt', p: photos })} />
         ) : (
           <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: وصلت إلى الزبون', 'Swipe: I’m at the recipient')} onConfirm={() => !busy && step('arrived')} />
         )
@@ -180,9 +221,9 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
         <ReturnStep
           key="return"
           busy={busy}
-          onSubmit={(photoIds) =>
-            send('returned', { photoIds }).then((r) => {
-              if (r) {
+          onSubmit={(p) =>
+            act('returned', {}, { kind: 'return', p }).then((r) => {
+              if (r && r !== 'queued') {
                 onChange(null);
                 onDone({ text: L('أرجعت الطرد للتاجر. شكرًا لك.', 'The parcel is back with the seller. Thank you.') });
               }
@@ -222,26 +263,37 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
         {job.notes ? <Txt variant="small">{job.notes}</Txt> : null}
       </Card>
 
-      {job.status === 'assigned' ? <ReleaseLink busy={busy} onRelease={(body) => send('release', body).then((r) => r !== null && onChange(null))} /> : null}
+      {job.status === 'assigned' ? <ReleaseLink busy={busy} onRelease={(body) => send('release', body).then((r) => r !== null && r !== NETWORK && onChange(null))} /> : null}
     </>
   );
 }
 
 /* ---- At the seller: photograph the parcel, then swipe ---- */
 
-function PickupStep({ busy, onSubmit }: { busy: boolean; onSubmit: (photoIds: string[]) => void }) {
+function PickupStep({ busy, onSubmit }: { busy: boolean; onSubmit: (p: StepPhotos) => void }) {
   const { L } = useL();
   const uploads = usePhotoUploads('pickup', 3);
-  const ready = uploads.ids.length > 0 && !uploads.uploading;
+  const ready = hasPhotos(uploads);
   return (
     <Card>
       <Txt variant="bodyStrong">{L('صوّر الطرد قبل أن تستلمه', 'Photograph the parcel before you take it')}</Txt>
       <PhotoPicker uploads={uploads} cameraOnly hint={L('من الكاميرا فقط. تأكد أن الطرد واضح وسليم.', 'Camera only. Make sure the parcel is clear and undamaged.')} />
       {ready ? (
-        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: استلمت الطرد', 'Swipe: I have the parcel')} onConfirm={() => !busy && onSubmit(uploads.ids)} />
+        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: استلمت الطرد', 'Swipe: I have the parcel')} onConfirm={() => !busy && onSubmit(stepPhotos(uploads))} />
       ) : null}
+      <WaitingPhotos uploads={uploads} />
     </Card>
   );
+}
+
+/** Photos taken with no signal: they go with the step later. */
+function WaitingPhotos({ uploads }: { uploads: PhotoUploads }) {
+  const { L } = useL();
+  return uploads.waiting.length ? (
+    <Txt variant="small" tone="muted" accessibilityLiveRegion="polite">
+      {L('لا اتصال الآن: نحفظ الصور مع الخطوة ونرسلها عند عودة الإشارة.', 'No connection now: the photos are kept with the step and sent when the signal is back.')}
+    </Txt>
+  ) : null;
 }
 
 /* ---- At the recipient: deliver, or report why not ---- */
@@ -254,8 +306,8 @@ function DropStep({
 }: {
   job: DriverJobView;
   busy: boolean;
-  onDeliver: (body: { photoIds: string[]; cashConfirmed: boolean; code?: string }) => void;
-  onFail: (body: { reason: FailReason; note?: string; photoIds: string[] }) => void;
+  onDeliver: (body: { photos: StepPhotos; cashConfirmed: boolean; code?: string }) => void;
+  onFail: (body: { reason: FailReason; note?: string; photos: StepPhotos }) => void;
 }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
@@ -264,10 +316,10 @@ function DropStep({
   const [cash, setCash] = useState(false);
   const [code, setCode] = useState('');
   const needsCash = job.cashToCollect > 0;
-  const photoOk = !job.deliveryPhotoRequired || uploads.ids.length > 0;
+  const photoOk = !job.deliveryPhotoRequired || uploads.ids.length + uploads.waiting.length > 0;
   // A bank-transfer order waits until the office sees the money arrive.
   const transferWait = !!job.transfer && job.transfer.mustConfirm && !job.transfer.confirmed;
-  const ready = !transferWait && photoOk && !uploads.uploading && !uploads.failed && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
+  const ready = !transferWait && photoOk && !uploads.uploading && !uploads.refused && (!needsCash || cash) && (!job.needsCode || /^\d{4}$/.test(code));
 
   if (failing) return <FailStep job={job} busy={busy} onFail={onFail} onBack={() => setFailing(false)} />;
 
@@ -325,7 +377,7 @@ function DropStep({
         {ready ? (
           <SwipeToConfirm
             label={busy ? L('لحظة…', 'One moment…') : L('اسحب: سلّمت الطرد', 'Swipe: delivered')}
-            onConfirm={() => !busy && onDeliver({ photoIds: uploads.ids, cashConfirmed: cash, code: job.needsCode ? code : undefined })}
+            onConfirm={() => !busy && onDeliver({ photos: stepPhotos(uploads), cashConfirmed: cash, code: job.needsCode ? code : undefined })}
           />
         ) : (
           <Txt variant="small" tone="muted">
@@ -356,7 +408,7 @@ function useSince(iso: string | null) {
   return iso ? Math.max(0, now - new Date(iso).getTime()) : 0;
 }
 
-function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boolean; onFail: (body: { reason: FailReason; note?: string; photoIds: string[] }) => void; onBack: () => void }) {
+function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boolean; onFail: (body: { reason: FailReason; note?: string; photos: StepPhotos }) => void; onBack: () => void }) {
   const { L } = useL();
   const { colors } = useTheme();
   const [reason, setReason] = useState<FailReason | null>(null);
@@ -369,7 +421,7 @@ function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boo
   const waitOk = waitedMs >= waitMs;
   const left = Math.max(0, waitMs - waitedMs);
   const mmss = `${Math.floor(left / 60_000)}:${String(Math.floor((left % 60_000) / 1000)).padStart(2, '0')}`;
-  const ready = !!reason && (!needsWait || (callsOk && waitOk)) && uploads.ids.length > 0 && !uploads.uploading && (reason !== 'other' || note.trim().length > 2);
+  const ready = !!reason && (!needsWait || (callsOk && waitOk)) && hasPhotos(uploads) && (reason !== 'other' || note.trim().length > 2);
 
   const Check = ({ ok, text }: { ok: boolean; text: string }) => (
     <Row gap={space.sm}>
@@ -415,7 +467,7 @@ function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boo
         busy={busy}
         disabled={!ready}
         title={L('تأكيد: لم يتم التسليم', 'Confirm: not delivered')}
-        onPress={() => reason && onFail({ reason, note: note.trim() || undefined, photoIds: uploads.ids })}
+        onPress={() => reason && onFail({ reason, note: note.trim() || undefined, photos: stepPhotos(uploads) })}
       />
       <Button variant="ghost" title={L('رجوع للتسليم', 'Back to delivery')} onPress={onBack} />
     </Card>
@@ -424,17 +476,18 @@ function FailStep({ job, busy, onFail, onBack }: { job: DriverJobView; busy: boo
 
 /* ---- After a failed delivery: back to the seller ---- */
 
-function ReturnStep({ busy, onSubmit }: { busy: boolean; onSubmit: (photoIds: string[]) => void }) {
+function ReturnStep({ busy, onSubmit }: { busy: boolean; onSubmit: (p: StepPhotos) => void }) {
   const { L } = useL();
   const uploads = usePhotoUploads('return', 3);
-  const ready = uploads.ids.length > 0 && !uploads.uploading;
+  const ready = hasPhotos(uploads);
   return (
     <Card>
       <Txt variant="bodyStrong">{L('سلّم الطرد للتاجر', 'Hand the parcel back to the seller')}</Txt>
       <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر الطرد عند التاجر، من الكاميرا فقط.', 'Photograph the parcel at the seller, camera only.')} />
       {ready ? (
-        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: أرجعت الطرد', 'Swipe: parcel returned')} onConfirm={() => !busy && onSubmit(uploads.ids)} />
+        <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: أرجعت الطرد', 'Swipe: parcel returned')} onConfirm={() => !busy && onSubmit(stepPhotos(uploads))} />
       ) : null}
+      <WaitingPhotos uploads={uploads} />
     </Card>
   );
 }

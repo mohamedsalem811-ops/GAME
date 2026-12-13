@@ -21,6 +21,7 @@
     "@expo-google-fonts/ibm-plex-sans-arabic": "*",
     "expo-audio": "*",
     "expo-clipboard": "*",
+    "expo-file-system": "*",
     "expo-constants": "*",
     "expo-font": "*",
     "expo-haptics": "*",

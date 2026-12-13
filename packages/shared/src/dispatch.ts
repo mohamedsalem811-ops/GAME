@@ -132,17 +132,30 @@ export const FAIL_REASONS_NEEDING_WAIT: readonly FailReason[] = ['no_answer', 'w
 export const RELEASE_REASONS = ['vehicle_problem', 'too_far', 'seller_not_ready', 'emergency', 'other'] as const;
 export type ReleaseReason = (typeof RELEASE_REASONS)[number];
 
+/**
+ * A step done with no signal reaches the server later: when it happened and where the
+ * phone was then. Without them, the step is now, where the phone last reported.
+ */
+export const stepMetaSchema = z.object({
+  doneAt: z.string().datetime().optional(),
+  where: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100_000).optional() }).optional(),
+});
+export type StepMeta = z.infer<typeof stepMetaSchema>;
+/** The oldest a step saved on the phone may be when it arrives. */
+export const QUEUED_STEP_MAX_HOURS = 12;
+
 const photoIds = z.array(z.string().uuid()).min(1).max(3);
-export const pickedUpSchema = z.object({ photoIds });
-export const deliveredSchema = z.object({
+export const arrivedSchema = stepMetaSchema;
+export const pickedUpSchema = stepMetaSchema.extend({ photoIds });
+export const deliveredSchema = stepMetaSchema.extend({
   /** Optional unless the super admin requires it in the settings. */
   photoIds: z.array(z.string().uuid()).max(3).default([]),
   /** The driver confirms collecting the exact cash; required when there is cash to collect. */
   cashConfirmed: z.boolean().default(false),
   code: z.string().regex(/^\d{4}$/).optional(),
 });
-export const failedSchema = z.object({ reason: z.enum(FAIL_REASONS), note: z.string().trim().max(300).optional(), photoIds });
-export const returnedSchema = z.object({ photoIds });
+export const failedSchema = stepMetaSchema.extend({ reason: z.enum(FAIL_REASONS), note: z.string().trim().max(300).optional(), photoIds });
+export const returnedSchema = stepMetaSchema.extend({ photoIds });
 export const releaseSchema = z.object({ reason: z.enum(RELEASE_REASONS), note: z.string().trim().max(300).optional() });
 export const callSchema = z.object({ to: z.enum(['seller', 'recipient']) });
 

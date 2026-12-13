@@ -1,4 +1,5 @@
 import { ringOffer } from './offer-sound';
+import { outbox, useOutboxCount } from './outbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -51,8 +52,19 @@ export function WorkPanel() {
     return () => setLocationSender(null);
   }, [request]);
 
+  // Whether the screen has shown the server's state once (after that, steps saved on the phone win).
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = !!work;
+  }, [work]);
+
   const load = useCallback(async () => {
     try {
+      // Steps saved with no signal go first; until they are through, the screen keeps what the driver did.
+      await outbox.flush(request);
+      const refused = outbox.takeRefused();
+      if (refused) setNotice({ ok: false, text: `${L('خطوة محفوظة على الهاتف رُفضت عند إرسالها', 'A step saved on the phone was refused when sent')}: ${errorMessage(lang, refused.code)}` });
+      if (outbox.pending() && shown.current) return;
       const w = await request<Work>('/driver/work');
       setWork(w);
       if (w.offer && w.offer.id !== lastOffer.current) {
@@ -62,13 +74,15 @@ export function WorkPanel() {
     } catch {
       // Keep the last state; the next poll tries again.
     }
-  }, [request]);
+  }, [request, L, lang]);
 
   // Poll while online or holding an order (the office may give one to an offline driver),
   // and while the app is open; also once on start.
   const online = work?.online ?? false;
   const onJob = !!work?.job;
-  const active = online || onJob;
+  const queued = useOutboxCount();
+  // Steps waiting on the phone keep the checks going until they are through.
+  const active = online || onJob || queued > 0;
   useEffect(() => {
     load();
     if (!active) return;
@@ -194,6 +208,12 @@ export function WorkPanel() {
           />
         </View>
       )}
+      {queued ? (
+        <StatusBadge
+          tone="waiting"
+          label={L(`${queued} خطوة محفوظة على الهاتف: تُرسل وحدها عند عودة الإشارة`, `${queued} step${queued === 1 ? '' : 's'} saved on the phone: sent by itself when the signal is back`)}
+        />
+      ) : null}
       {notice ? (
         <Txt tone={notice.ok ? 'brand' : 'danger'} accessibilityLiveRegion="polite">
           {notice.text}

@@ -7,6 +7,7 @@ import {
   driverLocationSchema,
   driverOnlineSchema,
   failedSchema,
+  arrivedSchema,
   pickedUpSchema,
   releaseSchema,
   returnedSchema,
@@ -119,8 +120,8 @@ export class DriverWorkController {
 
   @Post('job/arrived')
   @HttpCode(HttpStatus.OK)
-  arrived(@CurrentUser() me: AccessPayload) {
-    return this.job.arrived(me.sub);
+  arrived(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(arrivedSchema.optional().default({}))) body: z.output<typeof arrivedSchema>) {
+    return this.job.arrived(me.sub, body);
   }
 
   @Post('job/picked-up')
