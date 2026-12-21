@@ -6,6 +6,10 @@ name: iPhone IPA (Sideloadly)
 # the Google map key only works for those IDs.
 # Needs the repository secret GOOGLE_MAPS_IOS_KEY; without it the map stays blank.
 on:
+  # Also starts when .github/ipa-build.txt changes on a branch (a new workflow can only be
+  # started by hand once it is on the main branch); that builds both apps.
+  push:
+    paths: ['.github/ipa-build.txt']
   workflow_dispatch:
     inputs:
       app:
@@ -18,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.app == 'both' && '["seller","driver"]' || format('["{0}"]', inputs.app)) }}
+        app: ${{ fromJSON((inputs.app || 'both') == 'both' && '["seller","driver"]' || format('["{0}"]', inputs.app)) }}
     runs-on: macos-latest
     timeout-minutes: 90
     env:
