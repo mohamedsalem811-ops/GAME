@@ -4,6 +4,9 @@ import { useFocusEffect } from "expo-router";
 import type {
   AddressInput,
   SellerMoney,
+  AutoPayout,
+  BankAccountView,
+  PayoutChannel,
   AssignedDriver,
   CreateOrderInput,
   FailReason,
@@ -156,10 +159,26 @@ export function useSellerApi() {
   return {
     profile: () => request<SellerProfile>("/seller/profile"),
     money: () => request<SellerMoney>("/seller/money"),
-    withdraw: () =>
+    withdraw: (body: { channel?: PayoutChannel; amount?: number; requestId?: string } = {}) =>
       request<SellerMoney>("/seller/money/withdraw", {
         method: "POST",
+        body: JSON.stringify(body),
+      }),
+    setAutoPayout: (body: AutoPayout) =>
+      request<AutoPayout>("/seller/money/auto", {
+        method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    bankAccount: () => request<{ account: BankAccountView | null }>("/seller/bank-account"),
+    bankAccountCode: () =>
+      request<unknown>("/seller/bank-account/code", {
+        method: "POST",
         body: JSON.stringify({}),
+      }),
+    setBankAccount: (body: { iban: string; holderName: string; password: string; code: string }) =>
+      request<BankAccountView>("/seller/bank-account", {
+        method: "PUT",
+        body: JSON.stringify(body),
       }),
     cancelWithdraw: () =>
       request<SellerMoney>("/seller/money/withdraw/cancel", {

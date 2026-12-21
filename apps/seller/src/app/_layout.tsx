@@ -3,5 +3,5 @@ import { RootStack } from '@wasly/mobile';
 export { ErrorBoundary } from '@wasly/mobile';
 
 export default function RootLayout() {
-  return <RootStack app="seller" screens={['home', 'orders', 'account', 'money', 'support']} />;
+  return <RootStack app="seller" screens={['home', 'orders', 'account', 'money', 'bank', 'support']} />;
 }
