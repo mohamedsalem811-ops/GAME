@@ -167,6 +167,21 @@ export const API_ERRORS = [
   'passkey_failed',
   'device_key_invalid',
   'password_change_required',
+  /* Next build */
+  'feature_off',
+  'address_limit',
+  'last_address',
+  'address_in_use',
+  'shop_closed',
+  'handling_clash',
+  'packaging_photo_needed',
+  'wrong_iban',
+  'account_on_hold',
+  'bank_account_needed',
+  'self_approval',
+  'second_approval_needed',
+  'places_limit',
+  'window_locked',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
 

@@ -1,3 +1,4 @@
+import { FeaturesService } from '../features/features.service';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, lt, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -112,6 +113,7 @@ export class OrdersService {
     private readonly push: PushService,
     private readonly finance: FinanceService,
     private readonly geocode: GeocodeService,
+    private readonly features: FeaturesService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -128,6 +130,8 @@ export class OrdersService {
       pageUrl: profile?.pageUrl ?? null,
       deal: profile?.deal ?? null,
       complete: !!(user.name && profile?.shopName),
+      /** The next build's switches for this shop; an app shows only what is on. */
+      features: await this.features.flags(sellerId),
     };
   }
 

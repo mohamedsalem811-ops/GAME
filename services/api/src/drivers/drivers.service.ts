@@ -1,3 +1,4 @@
+import { FeaturesService } from '../features/features.service';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, count, desc, eq, inArray, sql, SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -53,6 +54,7 @@ export class DriversService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly photos: PhotosService,
+    private readonly features: FeaturesService,
   ) {}
 
   /**
@@ -206,6 +208,7 @@ export class DriversService {
       joinRequested: !!d.joinRequestedAt,
       suspendedReason: d.status === 'suspended' ? d.suspendedReason : null,
       office: await this.office(),
+      features: await this.features.flags(driverId),
     };
   }
 

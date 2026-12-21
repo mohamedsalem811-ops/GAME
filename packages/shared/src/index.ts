@@ -28,3 +28,4 @@ export * from './monitor';
 export * from './legal';
 export * from './collection';
 export * from './website';
+export * from './features';

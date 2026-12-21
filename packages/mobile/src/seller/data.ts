@@ -1,3 +1,4 @@
+import type { FeatureFlags } from "@wasly/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import type {
@@ -43,6 +44,8 @@ export interface SellerProfile {
   pageUrl: string | null;
   deal: SellerDeal | null;
   complete: boolean;
+  /** Missing from a server older than the next build: read it with featuresOf(). */
+  features?: Partial<FeatureFlags>;
 }
 
 export interface PickupAddress {

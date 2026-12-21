@@ -201,3 +201,82 @@ export const sellerDealUpdateSchema = z.object({ deal: sellerDealSchema.nullable
 
 /** Short code shown to people: WS-1042. */
 export const orderCode = (number: number) => `WS-${number}`;
+
+/* ---- Handling options (next build, phase 1) ---- */
+
+/** How a parcel must be handled. The shop ticks them; the driver sees them from the offer to the door. */
+export const HANDLING_OPTIONS = [
+  /** No opening before paying. */
+  'no_open',
+  /** The customer may open and check before paying; the driver waits a little. */
+  'inspect',
+  /** No trying on. */
+  'no_try',
+  /** Try at the door: the driver waits 5 or 10 minutes, for a fee. */
+  'try_on',
+  'fragile',
+  'this_side_up',
+  /** Food: straight there, no other stops. */
+  'food',
+  'documents',
+  /** High value: handed over only with the customer's code. */
+  'high_value',
+] as const;
+export type HandlingOption = (typeof HANDLING_OPTIONS)[number];
+
+/** Pairs that can't both be ticked: you can't look inside or try on without opening, nor try on what can't be tried. */
+export const HANDLING_CLASHES: readonly (readonly [HandlingOption, HandlingOption])[] = [
+  ['no_open', 'inspect'],
+  ['no_open', 'try_on'],
+  ['no_try', 'try_on'],
+];
+
+/** The first clashing pair in a choice, or null when they all fit together. */
+export function handlingClash(options: readonly HandlingOption[]): readonly [HandlingOption, HandlingOption] | null {
+  return HANDLING_CLASHES.find(([a, b]) => options.includes(a) && options.includes(b)) ?? null;
+}
+
+/** The options a choice greys out. */
+export function handlingBlocked(options: readonly HandlingOption[]): HandlingOption[] {
+  const blocked = new Set<HandlingOption>();
+  for (const [a, b] of HANDLING_CLASHES) {
+    if (options.includes(a)) blocked.add(b);
+    if (options.includes(b)) blocked.add(a);
+  }
+  return [...blocked].filter((o) => !options.includes(o));
+}
+
+/** The waits offered for trying at the door, in minutes. */
+export const TRY_MINUTES = [5, 10] as const;
+export type TryMinutes = (typeof TRY_MINUTES)[number];
+
+/** A list of options: no repeats, no clashes. The server answers a clash with handling_clash. */
+export const handlingSchema = z
+  .array(z.enum(HANDLING_OPTIONS))
+  .max(HANDLING_OPTIONS.length)
+  .refine((o) => new Set(o).size === o.length, 'repeated option');
+
+export const HANDLING_LABELS: Record<HandlingOption, { ar: string; en: string; icon: string }> = {
+  no_open: { ar: 'ممنوع الفتح', en: 'No opening', icon: '🔒' },
+  inspect: { ar: 'يسمح بالمعاينة', en: 'May inspect', icon: '👀' },
+  no_try: { ar: 'ممنوع القياس', en: 'No trying on', icon: '🚫' },
+  try_on: { ar: 'يسمح بالقياس', en: 'Try at the door', icon: '👗' },
+  fragile: { ar: 'قابل للكسر', en: 'Fragile', icon: '🥚' },
+  this_side_up: { ar: 'هذا الجانب للأعلى', en: 'This side up', icon: '⬆️' },
+  food: { ar: 'أكل', en: 'Food', icon: '🍲' },
+  documents: { ar: 'مستندات', en: 'Documents', icon: '📄' },
+  high_value: { ar: 'قيمة عالية', en: 'High value', icon: '💎' },
+};
+
+/** What each option tells the customer on the tracking page. */
+export const HANDLING_CUSTOMER_TEXT: Record<HandlingOption, { ar: string; en: string }> = {
+  no_open: { ar: 'الدفع قبل الفتح.', en: 'Pay before opening.' },
+  inspect: { ar: 'تقدر تفتح الطرد وتشوفه قبل ما تدفع.', en: 'You may open and check the parcel before paying.' },
+  no_try: { ar: 'القياس غير مسموح.', en: 'Trying on is not allowed.' },
+  try_on: { ar: 'تقدر تقيس عند الباب، والسائق ينتظرك {minutes} دقائق.', en: 'You can try it on at the door; the driver waits {minutes} minutes.' },
+  fragile: { ar: 'الطرد قابل للكسر.', en: 'The parcel is fragile.' },
+  this_side_up: { ar: 'الطرد يُحمل وهذا الجانب للأعلى.', en: 'The parcel is carried this side up.' },
+  food: { ar: 'أكل: السائق جاي لك مباشرة.', en: 'Food: the driver comes straight to you.' },
+  documents: { ar: 'مستندات.', en: 'Documents.' },
+  high_value: { ar: 'قيمة عالية: جهّز رمز الاستلام.', en: 'High value: have your delivery code ready.' },
+};

@@ -1,3 +1,4 @@
+import type { FeatureFlags } from '@wasly/shared';
 import { SignInSettings } from '../screens/sign-in-settings';
 import { useState } from 'react';
 import { Linking, RefreshControl, View } from 'react-native';
@@ -25,6 +26,7 @@ interface DriverMe {
   joinRequested: boolean;
   suspendedReason: string | null;
   office: OfficeSettings;
+  features?: Partial<FeatureFlags>;
 }
 
 /** The driver app's home: join, then visit the office, then work. */
