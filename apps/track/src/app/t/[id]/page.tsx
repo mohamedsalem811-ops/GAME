@@ -13,9 +13,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const t = TOKEN_RE.test(id) ? await getTrack(id) : null;
   const shop = t?.shopName ?? 'وصّلي';
-  const title = t ? `طلبك من ${shop} مع وصّلي` : 'تتبّع طلبك مع وصّلي';
-  const description = 'تابع السائق على الخريطة واعرف متى يصل طلبك.';
-  return { title, description, openGraph: { title, description, siteName: 'وصّلي', locale: 'ar_LY', type: 'website', images: [{ url: '/og.png', width: 1200, height: 630 }] }, robots: { index: false } };
+  // Delivered: the link shows the "Delivered" card, for the seller to share.
+  const delivered = t?.status === 'delivered';
+  const title = delivered ? `وصل طلبك من ${shop}` : t ? `طلبك من ${shop} مع وصّلي` : 'تتبّع طلبك مع وصّلي';
+  const description = delivered ? 'شكرًا لطلبك. وصّلي: توصيل فوري في طرابلس.' : 'تابع السائق على الخريطة واعرف متى يصل طلبك.';
+  const image = delivered ? `/t/${id}/card` : '/og.png';
+  return { title, description, openGraph: { title, description, siteName: 'وصّلي', locale: 'ar_LY', type: 'website', images: [{ url: image, width: 1200, height: 630 }] }, robots: { index: false } };
 }
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {

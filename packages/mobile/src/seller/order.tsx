@@ -348,6 +348,28 @@ export function SellerOrderScreen({ id }: { id: string }) {
       {o.returnConfirmedAt ? <Txt tone="muted">{L('أكّدت استلام الطرد المُرجَع.', 'You confirmed you got the parcel back.')}</Txt> : null}
       {o.returnDisputedAt ? <Txt tone="muted">{L('أبلغت عن مشكلة في الطرد المُرجَع؛ الدعم يتابعها.', 'You reported a problem with the returned parcel; support is on it.')}</Txt> : null}
 
+      {o.status === 'delivered' && o.trackToken ? (
+        <Card>
+          <Txt variant="heading">{L('أرسل للزبون بطاقة «وصل طلبك»', 'Send the customer a “Delivered” card')}</Txt>
+          <Txt tone="muted">
+            {L('رسالة شكر برابط، يظهر معه في واتساب صورة باسم متجرك ووقت التسليم.', 'A thank-you with a link; WhatsApp shows it as a picture with your shop’s name and the delivery time.')}
+          </Txt>
+          <Button
+            variant="accent"
+            icon="share"
+            title={L('شارك البطاقة', 'Share the card')}
+            onPress={() =>
+              Share.share({
+                message: L(
+                  `وصل طلبك ${o.code} بالسلامة، شكرًا لثقتك بنا 🌟\n${trackLink(o.trackToken!)}`,
+                  `Your order ${o.code} has arrived. Thank you for shopping with us 🌟\n${trackLink(o.trackToken!)}`,
+                ),
+              }).catch(() => undefined)
+            }
+          />
+        </Card>
+      ) : null}
+
       <RateDriverCard o={o} onDone={(next) => order.setData({ ...o, ...next })} />
 
       {o.status === 'cancelled' && o.cancellationFee > 0 ? (
