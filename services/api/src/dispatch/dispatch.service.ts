@@ -151,6 +151,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           : null,
       pickupZone: names.get(order.pickupZoneId) ?? null,
       dropZone: order.dropZoneId ? (names.get(order.dropZoneId) ?? null) : null,
+      pickupAt: { lat: order.pickupLat, lng: order.pickupLng },
+      dropNear: order.dropLat != null && order.dropLng != null ? { lat: roughly(order.dropLat), lng: roughly(order.dropLng) } : null,
       vehicle: order.vehicle,
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg },
       photoUrl: photo?.url ?? null,
@@ -523,3 +525,6 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     return new Map(rows.map((r) => [r.id, { nameAr: r.nameAr, nameEn: r.nameEn }]));
   }
 }
+
+/** Two decimals: about 1 km, enough to judge the trip without showing the door. */
+const roughly = (n: number) => Math.round(n * 100) / 100;

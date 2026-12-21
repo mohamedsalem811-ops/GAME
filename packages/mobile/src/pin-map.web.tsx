@@ -9,3 +9,6 @@ export const inAppMap = false;
 export function PinMap(_: { pins: MapPin[]; showsMe?: boolean; height?: number }) {
   return null;
 }
+export function PinPicker(_: { start: { lat: number; lng: number }; onChange: (p: { lat: number; lng: number }) => void; height?: number; label: string }) {
+  return null;
+}

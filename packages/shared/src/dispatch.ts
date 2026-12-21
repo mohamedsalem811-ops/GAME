@@ -118,6 +118,10 @@ export interface OfferView {
   tripMeters: number | null;
   pickupZone: { nameAr: string; nameEn: string } | null;
   dropZone: { nameAr: string; nameEn: string } | null;
+  /** The shop's pin, for the offer's map. */
+  pickupAt: { lat: number; lng: number };
+  /** Only roughly (about 1 km), so the recipient's door stays private until a driver accepts. */
+  dropNear: { lat: number; lng: number } | null;
   vehicle: VehicleType;
   parcel: { size: ParcelSize; pieces: number; weightKg: number };
   photoUrl: string | null;

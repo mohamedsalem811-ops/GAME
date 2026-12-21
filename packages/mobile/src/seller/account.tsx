@@ -8,6 +8,7 @@ import { useL } from '../i18n';
 import { SellerProfile, useLoad, useSellerApi } from './data';
 import { zoneName } from './labels';
 import { AccountPrivacy } from '../account-privacy';
+import { inAppMap, PinPicker } from '../pin-map';
 
 type SellerType = (typeof SELLER_TYPES)[number];
 
@@ -204,7 +205,14 @@ function NewAddress({ first, onSaved }: { first: boolean; onSaved: () => void })
         {L('قف في متجرك أو مخزنك واضغط «استخدم موقعي الآن».', 'Stand in your shop or store room and tap “Use my location now”.')}
       </Txt>
       <Button variant={point ? 'secondary' : 'primary'} icon="navigate" title={point ? L('تم تحديد الموقع ✓', 'Location found ✓') : L('استخدم موقعي الآن', 'Use my location now')} onPress={locate} busy={locating} />
-      {point ? (
+      {point && inAppMap ? (
+        <>
+          <Txt variant="small" tone="muted">
+            {L('حرّك الخريطة حتى يقع الدبوس على باب متجرك بالضبط.', 'Move the map until the pin sits exactly on your shop’s door.')}
+          </Txt>
+          <PinPicker start={point} onChange={setPoint} label={L('اختر مكان متجرك على الخريطة', 'Choose your shop on the map')} />
+        </>
+      ) : point ? (
         <Txt variant="small" tone="muted" style={{ writingDirection: 'ltr' }}>
           {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
         </Txt>

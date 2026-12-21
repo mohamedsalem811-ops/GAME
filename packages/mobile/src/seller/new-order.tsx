@@ -27,6 +27,7 @@ import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
 import { PhotoPicker, usePhotoUploads } from '../photos';
 import { newRequestKey } from '../api';
 import { TermsGate } from './terms';
+import { inAppMap, PinPicker } from '../pin-map';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 
@@ -53,7 +54,9 @@ export function SellerNewOrderScreen() {
   const [savedPoint, setSavedPoint] = useState<LatLng | null>(null);
   const [samePin, setSamePin] = useState(false);
   // Where the saved pin came from: a past order, or a location link in the pasted chat.
-  const [pinFrom, setPinFrom] = useState<'customer' | 'link'>('customer');
+  const [pinFrom, setPinFrom] = useState<'customer' | 'link' | 'map'>('customer');
+  /** Choosing the drop-off on the map: where the map's pin is now. */
+  const [picking, setPicking] = useState<LatLng | null>(null);
   const [linkState, setLinkState] = useState<'reading' | 'none' | null>(null);
   const [filled, setFilled] = useState<string | null>(null);
   const [size, setSize] = useState<ParcelSize>('shoebox');
@@ -408,15 +411,62 @@ export function SellerNewOrderScreen() {
       <Section title={L('إلى أين؟', 'Where to?')}>
         {savedPoint ? (
           <Toggle
-            label={pinFrom === 'link' ? L('الموقع من الرابط', 'The location from the link') : L('نفس المكان السابق', 'Same place as last time')}
-            detail={
+            label={
               pinFrom === 'link'
+                ? L('الموقع من الرابط', 'The location from the link')
+                : pinFrom === 'map'
+                  ? L('المكان الذي اخترته على الخريطة', 'The place you chose on the map')
+                  : L('نفس المكان السابق', 'Same place as last time')
+            }
+            detail={
+              pinFrom === 'map'
+                ? L('نستعمل هذا الدبوس، لا حاجة لطلب موقعه.', 'We use this pin, no need to ask for their location.')
+                : pinFrom === 'link'
                 ? L('الزبون أرسل موقعه في المحادثة: نستعمل الدبوس الدقيق، لا حاجة لطلبه.', 'The customer sent their location in the chat: we use that exact pin, no need to ask.')
                 : L('الدبوس الدقيق من طلبه الأخير. لا حاجة لطلب موقعه مرة أخرى.', 'The exact pin from their last order. No need to ask again.')
             }
             value={samePin}
             onChange={setSamePin}
           />
+        ) : null}
+        {!usePin && inAppMap ? (
+          picking ? (
+            <>
+              <Txt variant="small" tone="muted">
+                {L('حرّك الخريطة حتى يقع الدبوس على مكان الزبون.', 'Move the map until the pin sits on the customer’s place.')}
+              </Txt>
+              <PinPicker start={picking} onChange={setPicking} label={L('اختر مكان التسليم على الخريطة', 'Choose the drop-off on the map')} />
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" title={L('إلغاء', 'Cancel')} onPress={() => setPicking(null)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    variant="primary"
+                    icon="check"
+                    title={L('استخدم هذا الدبوس', 'Use this pin')}
+                    onPress={() => {
+                      setSavedPoint(picking);
+                      setSamePin(true);
+                      setPinFrom('map');
+                      setAskRecipient(false);
+                      setPicking(null);
+                    }}
+                  />
+                </View>
+              </Row>
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              icon="pin"
+              title={L('اختر المكان على الخريطة', 'Choose the place on the map')}
+              onPress={() => {
+                const shop = addresses.data?.find((a) => a.id === pickupId);
+                setPicking(savedPoint ?? (shop ? { lat: shop.lat, lng: shop.lng } : { lat: 32.8872, lng: 13.1913 }));
+              }}
+            />
+          )
         ) : null}
         {usePin ? null : (
           <>

@@ -74,3 +74,34 @@ export function PinMap({ pins, showsMe = false, height = 180 }: { pins: MapPin[]
     </View>
   );
 }
+
+/**
+ * Move the map under a fixed pin to choose a spot exactly. The pin is the map's centre,
+ * so it works with one finger and never hides under the finger.
+ */
+export function PinPicker({ start, onChange, height = 260, label }: { start: { lat: number; lng: number }; onChange: (p: { lat: number; lng: number }) => void; height?: number; label: string }) {
+  const { colors } = useTheme();
+  if (!inAppMap) return null;
+  return (
+    <View style={{ height, borderRadius: radii.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
+      <MapView
+        provider={PROVIDER_GOOGLE}
+        style={{ flex: 1 }}
+        initialRegion={{ latitude: start.lat, longitude: start.lng, latitudeDelta: 0.004, longitudeDelta: 0.004 }}
+        onRegionChangeComplete={(r) => onChange({ lat: r.latitude, lng: r.longitude })}
+        showsUserLocation
+        toolbarEnabled={false}
+        rotateEnabled={false}
+        pitchEnabled={false}
+        accessibilityLabel={label}
+      />
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>
+        {/* The pin's tip sits on the centre. */}
+        <View style={{ alignItems: 'center', marginBottom: 34 }}>
+          <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.danger, borderWidth: 3, borderColor: '#FFFFFF' }} />
+          <View style={{ width: 3, height: 12, backgroundColor: colors.danger }} />
+        </View>
+      </View>
+    </View>
+  );
+}

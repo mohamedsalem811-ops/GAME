@@ -17,6 +17,7 @@ import { onPush } from '../push-token';
 import { router } from 'expo-router';
 import { CashStrip } from './money';
 import { CollectionCard } from './collection';
+import { MapPin, PinMap } from '../pin-map';
 
 interface Work {
   online: boolean;
@@ -332,6 +333,15 @@ function OfferModal({ offer, onAccept, onReject, onTimeout }: { offer: OfferView
             <View style={{ height: 20, borderStartWidth: 2, borderColor: colors.border, borderStyle: 'dashed', marginStart: 11 }} />
             <Stop icon="pin" title={L('تسليم', 'Drop off')} detail={zoneName(offer.dropZone, lang) || L('ينتظر موقع الزبون', 'Waiting for the recipient’s pin')} accent />
           </Card>
+
+          <PinMap
+            height={150}
+            pins={[
+              { ...offer.pickupAt, kind: 'pickup', label: L('الاستلام', 'Pickup') },
+              ...(offer.dropNear ? [{ ...offer.dropNear, kind: 'drop', label: L('التسليم (تقريبًا)', 'Drop-off (roughly)') } as MapPin] : []),
+            ]}
+            showsMe
+          />
 
           <Row gap={space.md}>
             <Card style={{ flex: 1, alignItems: 'center' }}>
