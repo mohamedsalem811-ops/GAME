@@ -138,6 +138,7 @@ export class JobService {
     );
     this.push.seller('delivered', job);
     this.cards.afterDelivery(job.sellerId, driverId);
+    void this.tracking.sendDelivered(job.id);
     if (bonus.target) this.push.targetReached(driverId, rules.incentives.daily.deliveries, bonus.target);
     // A saved door: the driver may leave a tip for the next driver.
     return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, bonus: bonus.launch + bonus.target, cashCollected: cash, canTip: !!job.dropPlaceId };
@@ -213,6 +214,7 @@ export class JobService {
       .returning({ id: orders.id });
     if (!moved) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
     await recordEvent(this.db, job.id, 'try_started', driverId, { minutes: job.tryMinutes }, now);
+    void this.tracking.sendTryStarted(job);
     return this.view(driverId);
   }
 

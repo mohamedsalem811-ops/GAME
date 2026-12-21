@@ -43,10 +43,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             )}
           </p>
         </div>
-        <Link className="link-btn btn-secondary" href="/reports/cards">{L('بطاقات الشهر', 'Month cards')}</Link>
-        <a className="link-btn btn-secondary" href={`/api/backend/admin/reports/orders.csv?${qs}`} download={`wasly-orders-${from}-to-${to}.csv`}>
-          {L('نزّل الطلبات (CSV)', 'Download orders (CSV)')}
-        </a>
+        <div className="actions">
+          <Link className="link-btn btn-secondary" href="/reports/cards">{L('بطاقات الشهر', 'Month cards')}</Link>
+          <Link className="link-btn btn-secondary" href="/reports/whatsapp">{L('واتساب', 'WhatsApp')}</Link>
+          <a className="link-btn btn-secondary" href={`/api/backend/admin/reports/orders.csv?${qs}`} download={`wasly-orders-${from}-to-${to}.csv`}>
+            {L('نزّل الطلبات (CSV)', 'Download orders (CSV)')}
+          </a>
+        </div>
       </header>
 
       <div className="report-filters">

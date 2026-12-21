@@ -85,7 +85,10 @@ export function SupportDesk({ lang, me, initial }: { lang: Language; me: { id: s
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    const ok = await run<ChatView>(`/admin/support/${t.id}/messages`, 'POST', { kind: 'text', text: text.trim(), internal }, (c) => merge(c.messages));
+    const ok = await run<ChatView & { whatsappSent?: boolean }>(`/admin/support/${t.id}/messages`, 'POST', { kind: 'text', text: text.trim(), internal }, (c) => {
+      merge(c.messages);
+      if (c.whatsappSent === false) setError(L('حُفظ الرد هنا، لكن واتساب لم يقبله. اتصل بالزبون.', 'The reply is kept here, but WhatsApp did not take it. Call the customer.'));
+    });
     if (ok) {
       setText('');
       if (!internal) setTicket((x) => ({ ...x, status: x.status === 'resolved' ? 'resolved' : 'waiting', awaitingStaff: false, assignee: x.assignee ?? { id: me.id, name: L('أنت', 'You') } }));
@@ -147,7 +150,9 @@ export function SupportDesk({ lang, me, initial }: { lang: Language; me: { id: s
             <form onSubmit={send} className="support-reply">
               {!t.opener.id && !internal && (
                 <p className="muted small">
-                  {L('هذا الشخص بلا تطبيق: الرد يُحفظ هنا فقط. اتصل به على رقمه.', 'This person has no app: a reply is only kept here. Call them on their number.')}
+                  {t.whatsappUntil
+                    ? L(`يصله ردّك على واتساب، حتى ${when.format(new Date(t.whatsappUntil))}.`, `Your reply reaches them on WhatsApp, until ${when.format(new Date(t.whatsappUntil))}.`)
+                    : L('هذا الشخص بلا تطبيق: الرد يُحفظ هنا فقط. اتصل به على رقمه.', 'This person has no app: a reply is only kept here. Call them on their number.')}
                 </p>
               )}
               <textarea

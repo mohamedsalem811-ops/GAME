@@ -6,6 +6,7 @@ import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, shareCards, deviceKeys, passkeys, sellerProfiles, supportMessages, users } from '../db/schema';
 import { FILE_STORE, FileStore } from '../photos/file-store';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { SupportService } from '../support/support.service';
 
 export const PRIVACY_KEY = 'privacy';
@@ -28,6 +29,7 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
     @Inject(FILE_STORE) private readonly files: FileStore,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly support: SupportService,
+    private readonly whatsapp: WhatsappService,
   ) {}
 
   onModuleInit() {
@@ -113,6 +115,8 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
       .set({ recipientName: '—', recipientPhone: 'erased', dropLat: null, dropLng: null, dropLandmark: null, dropArea: null, dropDetails: null, ratingComment: null })
       .where(sql`${orders.id} in (${ended(s.recipientDays)}) and ${orders.recipientPhone} <> 'erased'`)
       .returning({ id: orders.id });
+
+    await this.whatsapp.eraseOlderThan(s.recipientDays);
 
     if (gone.length || old.length || people.length) this.log.log(`privacy sweep: ${gone.length} messages, ${old.length} photos, ${people.length} recipients erased`);
     return { messages: gone.length, photos: old.length, recipients: people.length };

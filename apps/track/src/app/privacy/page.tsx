@@ -61,6 +61,12 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
               <>Your saved places (such as “Home”), only if you tick “save my place”, and drivers’ tips about the door. See, change or delete all of them on the <Link href="/places">My places</Link> page. [For the lawyer to confirm]</>,
             )}
           </li>
+          <li>
+            {L(
+              'رسائل واتساب بيننا وبينك عن طلبك، حين تصلك رسائلنا عليه: ما ترسله لنا من موقع أو نص أو صوت، ووقت وصول الرسالة. تمر عبر شركة ميتا، مالكة واتساب. أرسل «إيقاف» لتصلك رسائل نصية فقط. [يؤكدها المحامي]',
+              'WhatsApp messages between us about your order, when our messages reach you there: the location, text or voice you send us, and when a message arrived. They pass through Meta, which owns WhatsApp. Send “إيقاف” to get text messages only. [For the lawyer to confirm]',
+            )}
+          </li>
           <li>{L('رقم التحويل إن دفعت ثمن الطلب بتحويل مصرفي.', 'The transfer reference, if you pay for the order by bank transfer.')}</li>
         </ul>
         <h3>{L('الجميع', 'Everyone')}</h3>

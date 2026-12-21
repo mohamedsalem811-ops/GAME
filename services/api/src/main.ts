@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 import { loadConfig } from './config';
 import { KV_STORE, KvStore } from './common/kv-store';
 import { rateLimit } from './common/rate-limit';
+import { keepWebhookBody } from './whatsapp/whatsapp.controller';
 
 async function bootstrap() {
   const config = loadConfig();
@@ -14,6 +15,7 @@ async function bootstrap() {
   app.set('trust proxy', 'loopback, linklocal, uniquelocal');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(rateLimit(app.get<KvStore>(KV_STORE)));
+  keepWebhookBody(app);
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
   const origins = config.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);

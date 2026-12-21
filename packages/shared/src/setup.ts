@@ -21,6 +21,7 @@ export const SETUP_ITEMS = [
   'money_test_day',
   'offsite_backups',
   'website',
+  'whatsapp',
   // Before the official launch
   'google_maps',
   'map_tiles',
@@ -37,7 +38,7 @@ export const SETUP_LAUNCH_ITEMS: readonly SetupItem[] = ['google_maps', 'map_til
 export const setupPhase = (key: SetupItem): SetupPhase => (SETUP_LAUNCH_ITEMS.includes(key) ? 'launch' : 'pilot');
 
 /** Items the system checks itself; the others are confirmed by the super admin. */
-export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'cash_point', 'bank_account', 'bank_payouts', 'google_maps', 'map_tiles', 'offsite_backups', 'website'];
+export const AUTO_SETUP_ITEMS: readonly SetupItem[] = ['office', 'cash_point', 'bank_account', 'bank_payouts', 'google_maps', 'map_tiles', 'offsite_backups', 'website', 'whatsapp'];
 
 export interface SetupStatus {
   key: SetupItem;

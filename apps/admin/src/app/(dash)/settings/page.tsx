@@ -1,5 +1,6 @@
 import { ContractForm } from '@/components/contract-form';
 import { DispatchForm } from '@/components/dispatch-form';
+import { WhatsappForm } from '@/components/whatsapp-form';
 import { FeaturesForm } from '@/components/features-form';
 import { FinanceForm } from '@/components/finance-form';
 import { IncentivesForm } from '@/components/incentives-form';
@@ -16,6 +17,7 @@ import '../studio.css';
 /** The page is long: a row of links to each section. */
 const SECTIONS = [
   { id: 'features', ar: 'الميزات الجديدة', en: 'New features' },
+  { id: 'whatsapp', ar: 'واتساب', en: 'WhatsApp' },
   { id: 'fees', ar: 'الرسوم والحدود', en: 'Fees and limits' },
   { id: 'money', ar: 'المال والسحب', en: 'Money and withdrawals' },
   { id: 'bonuses', ar: 'مكافآت السائقين', en: 'Driver bonuses' },
@@ -52,6 +54,7 @@ export default async function SettingsPage() {
         ))}
       </nav>
       {(me.role === 'super_admin' || me.role === 'admin') && <div id="features" className="jump-target"><FeaturesForm lang={lang} canEdit={canEdit} /></div>}
+      {(me.role === 'super_admin' || me.role === 'admin') && <div id="whatsapp" className="jump-target"><WhatsappForm lang={lang} canEdit={canEdit} /></div>}
       <div id="fees" className="jump-target"><SettingsForm lang={lang} canEdit={canEdit} /></div>
       <div id="money" className="jump-target"><FinanceForm lang={lang} canEdit={canEdit} /></div>
       <div id="bonuses" className="jump-target"><IncentivesForm lang={lang} canEdit={canEdit} /></div>

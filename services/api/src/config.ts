@@ -17,6 +17,14 @@ const configSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Meta's WhatsApp Cloud API. While any is empty, everything goes by text message as before. */
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_ACCOUNT_ID: z.string().optional(),
+  WHATSAPP_APP_ID: z.string().optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  /** Any long random text; the same one is typed in Meta's webhook page. */
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
   SUPER_ADMIN_PHONE: z.string().optional(),
   CORS_ORIGINS: z.string().default(''),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().default(15 * 60),

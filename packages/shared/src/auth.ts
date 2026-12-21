@@ -100,6 +100,7 @@ export const API_ERRORS = [
   'too_many_attempts',
   'too_many_requests',
   'sms_failed',
+  'whatsapp_failed',
   'not_allowed_in_app',
   'account_suspended',
   'unauthorized',

@@ -51,7 +51,7 @@ import { GeocodeService } from '../geo/geocode.service';
 import { FinanceService } from '../money/finance.service';
 import { PlacesService } from './places.service';
 import { WindowsService } from './windows.service';
-import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
@@ -149,7 +149,7 @@ export class OrdersService {
     private readonly addresses: AddressesService,
     private readonly voice: VoiceService,
     private readonly places: PlacesService,
-    @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly whatsapp: WhatsappService,
     private readonly windows: WindowsService,
   ) {}
 
@@ -426,8 +426,16 @@ export class OrdersService {
       await this.places.touch(placeUsed.id);
       await recordEvent(this.db, row.id, 'located', null, { savedPlace: true });
       const shop = (await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) }))?.shopName ?? 'المتجر';
-      await this.sms
-        .send(row.recipientPhone, smsSentToPlace(shop, placeUsed.name, this.places.pinLink(row.locationToken)))
+      await this.whatsapp
+        .send({
+          template: 'savedPlace',
+          phone: row.recipientPhone,
+          sellerId,
+          orderId: row.id,
+          params: [shop, placeUsed.name],
+          link: `${row.locationToken}.${this.places.key(row.locationToken)}`,
+          text: smsSentToPlace(shop, placeUsed.name, this.places.pinLink(row.locationToken)),
+        })
         .catch(() => undefined);
     }
     return this.view(row, ctx);

@@ -124,6 +124,8 @@ export interface StaffTicketDetail extends StaffTicketSummary {
     seller: { id: string; name: string | null; phone: string };
     recipient: { name: string; phone: string };
   } | null;
+  /** Until when an answer reaches this customer on WhatsApp; null when it doesn't. */
+  whatsappUntil: string | null;
 }
 
 export interface SupportCounts {

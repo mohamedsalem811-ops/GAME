@@ -21,11 +21,11 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles, users } from '../db/schema';
-import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { ChatService } from './chat.service';
 import { FinanceService } from '../money/finance.service';
 import { PlacesService } from './places.service';
 import { WindowsService } from './windows.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { recordEvent } from './events';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
@@ -50,7 +50,7 @@ export class TrackingService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
-    @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly whatsapp: WhatsappService,
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
     private readonly places: PlacesService,
@@ -137,7 +137,12 @@ export class TrackingService {
   /** The driver picked the parcel up: text the recipient their tracking link, once. */
   async sendTrackingSms(orderId: string) {
     try {
-      if (!(await this.smsOn())) return;
+      const before = await this.db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+      if (!before) return;
+      const cashDue = before.paymentMethod === 'cash' && before.quote ? before.quote.recipientPays : 0;
+      const template = cashDue > 0 ? 'onTheWayCash' : 'onTheWay';
+      const smsOn = await this.smsOn();
+      if (!smsOn && !(await this.whatsapp.canSend({ template, sellerId: before.sellerId, phone: before.recipientPhone }))) return;
       const [o] = await this.db
         .update(orders)
         .set({ trackSmsAt: new Date() })
@@ -146,8 +151,17 @@ export class TrackingService {
       if (!o?.trackToken) return;
       const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
       const shop = profile?.shopName ?? 'المتجر';
-      const cash = o.paymentMethod === 'cash' && o.quote && o.quote.recipientPays > 0 ? ` جهّز ${toLyd(o.quote.recipientPays)} د.ل.` : '';
-      await this.sms.send(o.recipientPhone, `طلبك من ${shop} في الطريق مع وصّلي.${cash} تابعه هنا: ${this.link(o.trackToken)}`);
+      const cash = cashDue > 0 ? ` جهّز ${toLyd(cashDue)} د.ل.` : '';
+      const driver = o.driverId ? (await this.driver(o.driverId))?.name?.split(/\s+/)[0] : null;
+      await this.whatsapp.send({
+        template,
+        phone: o.recipientPhone,
+        sellerId: o.sellerId,
+        orderId: o.id,
+        params: [shop, driver ?? 'وصّلي', ...(cashDue > 0 ? [String(toLyd(cashDue))] : [])],
+        link: o.trackToken,
+        text: smsOn ? `طلبك من ${shop} في الطريق مع وصّلي.${cash} تابعه هنا: ${this.link(o.trackToken)}` : null,
+      });
     } catch (e) {
       // A missed SMS must never stop the delivery step; the seller can still share the link.
       this.logger.warn(`Tracking SMS for ${orderId} failed: ${(e as Error).message}`);
@@ -178,14 +192,55 @@ export class TrackingService {
         const shop = profile?.shopName ?? 'المتجر';
         const link = this.places.pinLink(o.locationToken!);
         // An area order only needs a "ready" (or a pin); the others need the pin.
-        const text = smsPinReminder(shop, link, { areaKnown: !!(o.dropZoneId && o.quote), windows: await this.windows.on(o.sellerId) });
-        await this.sms.send(o.recipientPhone, text);
+        const areaKnown = !!(o.dropZoneId && o.quote);
+        const windows = await this.windows.on(o.sellerId);
+        const key = this.places.key(o.locationToken!);
+        const saved = !areaKnown && (await this.places.choices(o.sellerId, o.recipientPhone, o.locationToken!, key)).length > 0;
+        await this.whatsapp.send({
+          template: areaKnown ? (windows ? 'readyWindows' : 'ready') : saved ? 'locationSaved' : 'location',
+          phone: o.recipientPhone,
+          sellerId: o.sellerId,
+          orderId: o.id,
+          params: [shop],
+          link: `${o.locationToken}.${key}`,
+          text: smsPinReminder(shop, link, { areaKnown, windows }),
+        });
         await recordEvent(this.db, o.id, 'pin_reminder', null, {}, now);
       } catch (e) {
         this.logger.warn(`Pin reminder for ${o.id} failed: ${(e as Error).message}`);
       }
     }
     return due.length;
+  }
+
+  /** The delivered card, on WhatsApp only. Never holds up the driver. */
+  async sendDelivered(orderId: string) {
+    try {
+      const o = await this.db.query.orders.findFirst({ where: eq(orders.id, orderId) });
+      if (!o?.trackToken || o.status !== 'delivered') return;
+      const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
+      await this.whatsapp.send({
+        template: 'delivered',
+        phone: o.recipientPhone,
+        sellerId: o.sellerId,
+        orderId: o.id,
+        params: [profile?.shopName ?? 'المتجر'],
+        link: o.trackToken,
+        image: `${this.link(o.trackToken)}/card`,
+        text: null,
+      });
+    } catch (e) {
+      this.logger.warn(`Delivered message for ${orderId} failed: ${(e as Error).message}`);
+    }
+  }
+
+  /** The driver started the try-on wait: tell the customer how long it is, on WhatsApp only. */
+  async sendTryStarted(o: Pick<OrderRow, 'id' | 'sellerId' | 'recipientPhone' | 'tryMinutes'>) {
+    try {
+      await this.whatsapp.send({ template: 'tryAtDoor', phone: o.recipientPhone, sellerId: o.sellerId, orderId: o.id, params: [String(o.tryMinutes)], text: null });
+    } catch (e) {
+      this.logger.warn(`Try message for ${o.id} failed: ${(e as Error).message}`);
+    }
   }
 
   private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): Omit<SellerLiveView, 'unread'> {

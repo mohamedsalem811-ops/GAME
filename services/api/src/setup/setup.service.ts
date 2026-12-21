@@ -6,6 +6,7 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog } from '../db/schema';
 import { DriversService } from '../drivers/drivers.service';
+import { WhatsappClient } from '../whatsapp/whatsapp-client';
 import { WebsiteService } from '../website/website.service';
 
 export const SETUP_DONE_KEY = 'setup_done';
@@ -19,6 +20,7 @@ export class SetupService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly drivers: DriversService,
     private readonly website: WebsiteService,
+    private readonly whatsapp: WhatsappClient,
   ) {}
 
   async status(): Promise<SetupStatus[]> {
@@ -30,6 +32,7 @@ export class SetupService {
       office: Boolean(office.address && office.hours),
       cash_point: Boolean(finance.cashPoint.address && finance.cashPoint.hours),
       bank_account: Boolean(finance.bank.bankName && finance.bank.accountName && (finance.bank.accountNumber || finance.bank.iban)),
+      whatsapp: this.whatsapp.configured,
       bank_payouts: finance.banks.length > 0,
       google_maps: Boolean(this.config.GOOGLE_MAPS_API_KEY),
       map_tiles: Boolean(this.config.MAP_TILE_URL || this.config.GOOGLE_MAPS_WEB_KEY),

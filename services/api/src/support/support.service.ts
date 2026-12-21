@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gt, inArray, isNull, SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, ne, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   ChatMessage,
@@ -30,6 +30,7 @@ import { DB, Db } from '../db/database';
 import { auditLog, OrderRow, orders, photos, sellerProfiles, supportMessages, supportTickets, TicketRow, users } from '../db/schema';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { VoiceService } from '../voice/voice.service';
 import { FeaturesService } from '../features/features.service';
 import { post } from '../money/ledger';
@@ -54,6 +55,7 @@ export class SupportService {
     private readonly push: PushService,
     private readonly voice: VoiceService,
     private readonly features: FeaturesService,
+    private readonly whatsapp: WhatsappService,
   ) {}
 
   /* ---- Sellers and drivers, in the app ---- */
@@ -190,6 +192,36 @@ export class SupportService {
     return { code: ticketCode(t.number) };
   }
 
+  /**
+   * What a customer wrote (or said) on WhatsApp: added to their open request for the order, or a
+   * new one. True when it is new, so they get one "we received it" and not one per message.
+   */
+  async fromWhatsapp(phone: string, orderId: string | null, content: Content): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      // Two messages sent together must not open two requests.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'support:wa:' + phone}))`);
+      const [open] = await tx
+        .select()
+        .from(supportTickets)
+        .where(
+          and(
+            eq(supportTickets.openerRole, 'recipient'),
+            eq(supportTickets.phone, phone),
+            orderId ? eq(supportTickets.orderId, orderId) : isNull(supportTickets.orderId),
+            ne(supportTickets.status, 'resolved'),
+          ),
+        )
+        .orderBy(desc(supportTickets.lastMessageAt))
+        .limit(1);
+      const text = content.kind === 'voice' ? '🎤 رسالة صوتية على واتساب' : content.kind === 'location' ? '📍 موقع على واتساب' : (content.text ?? '');
+      const [t] = open
+        ? [open]
+        : await tx.insert(supportTickets).values({ openerRole: 'recipient', phone, orderId, category: orderId ? 'order' : 'other', subject: subjectOf(text), lastFrom: 'recipient' }).returning();
+      await this.insert(tx, t, 'recipient', null, content);
+      return !open;
+    });
+  }
+
   /* ---- Staff, in the dashboard ---- */
 
   async counts(): Promise<SupportCounts> {
@@ -241,14 +273,15 @@ export class SupportService {
         recipient: { name: o.recipientName, phone: o.recipientPhone },
       };
     }
-    return { ticket: { ...summary, orderInfo }, chat: await this.view(t, 'staff', undefined, true) };
+    const until = t.openerRole === 'recipient' && t.phone ? await this.whatsapp.canReplyUntil(t.phone) : null;
+    return { ticket: { ...summary, orderInfo, whatsappUntil: until?.toISOString() ?? null }, chat: await this.view(t, 'staff', undefined, true) };
   }
 
   async staffChat(ticketId: string, after?: string) {
     return this.view(await this.ticket(ticketId), 'staff', after, true);
   }
 
-  async staffSend(staffId: string, ticketId: string, input: z.output<typeof staffMessageSchema>): Promise<ChatView> {
+  async staffSend(staffId: string, ticketId: string, input: z.output<typeof staffMessageSchema>): Promise<ChatView & { whatsappSent?: boolean }> {
     const t = await this.ticket(ticketId);
     const { internal, ...msg } = input;
     const at = await this.db.transaction(async (tx) => {
@@ -267,7 +300,12 @@ export class SupportService {
       const preview: [string, string] = msg.kind === 'text' ? [msg.text, msg.text] : msg.kind === 'photo' ? ['📷 صورة', '📷 Photo'] : ['📍 موقع', '📍 Location'];
       this.push.support(t.userId, ticketCode(t.number), preview, t.id);
     }
-    return this.view(t, 'staff', new Date(at.getTime() - 1).toISOString(), true);
+    const view = await this.view(t, 'staff', new Date(at.getTime() - 1).toISOString(), true);
+    // A customer has no app: the answer goes to WhatsApp, while their 24 hours are open.
+    if (!internal && t.openerRole === 'recipient' && t.phone && (await this.whatsapp.canReplyUntil(t.phone))) {
+      return { ...view, whatsappSent: msg.kind === 'text' && (await this.whatsapp.reply(t.phone, { text: msg.text }, { orderId: t.orderId })) };
+    }
+    return view;
   }
 
   async update(staffId: string, ticketId: string, input: z.output<typeof updateTicketSchema>) {

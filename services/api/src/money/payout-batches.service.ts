@@ -5,10 +5,12 @@ import { ApiError } from '../common/api-error';
 import { APP_CONFIG, AppConfig } from '../config';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { auditLog, ledgerEntries, payoutBatches, sellerBankAccounts, sellerProfiles, withdrawals } from '../db/schema';
+import { auditLog, ledgerEntries, payoutBatches, sellerBankAccounts, sellerProfiles, users, withdrawals } from '../db/schema';
 import { FeaturesService } from '../features/features.service';
 import { readFinanceSettings } from './finance-settings';
 import { post, Tx } from './ledger';
+import { SellerDocsService } from './seller-docs.service';
+import { WhatsappService } from '../whatsapp/whatsapp.service';
 import { payoutView } from './payouts.service';
 
 const EVERY_MS = 5 * 60_000;
@@ -35,6 +37,8 @@ export class PayoutBatchesService implements OnModuleInit, OnModuleDestroy {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly features: FeaturesService,
+    private readonly docs: SellerDocsService,
+    private readonly whatsapp: WhatsappService,
   ) {}
 
   onModuleInit() {
@@ -139,7 +143,7 @@ export class PayoutBatchesService implements OnModuleInit, OnModuleDestroy {
 
   /** Finance uploaded the file at the bank: the payouts are on their way and the books move. */
   async markSent(actorId: string, id: string, bankRef: string, note?: string) {
-    await this.db.transaction(async (tx: Tx) => {
+    const paid = await this.db.transaction(async (tx: Tx) => {
       const [b] = await tx.select().from(payoutBatches).where(eq(payoutBatches.id, id)).for('update');
       if (!b) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
       if (b.status !== 'closed') throw new ApiError('wrong_step', HttpStatus.CONFLICT);
@@ -153,7 +157,19 @@ export class PayoutBatchesService implements OnModuleInit, OnModuleDestroy {
       if (list.length) await tx.update(withdrawals).set({ status: 'sent', sentAt: now }).where(inArray(withdrawals.id, list.map((w) => w.id)));
       await tx.update(payoutBatches).set({ status: 'sent', sentAt: now, sentBy: actorId, bankRef, note: note ?? null, total, count: list.length }).where(eq(payoutBatches.id, id));
       await tx.insert(auditLog).values({ actorId, action: 'money.batch_sent', targetId: id, data: { number: b.number, total, bankRef } });
+      return list;
     });
+    void this.tellShops(paid).catch((e) => this.log.warn(`payout messages failed: ${(e as Error).message}`));
     return this.view(id);
+  }
+
+  /** The amount and the expected day, on WhatsApp only: the app shows the same. */
+  private async tellShops(list: (typeof withdrawals.$inferSelect)[]) {
+    for (const w of list) {
+      const shop = await this.db.query.users.findFirst({ where: eq(users.id, w.sellerId), columns: { phone: true } });
+      if (!shop || !(await this.whatsapp.canSend({ template: 'payoutSent', phone: shop.phone, sellerId: w.sellerId }))) continue;
+      const link = await this.docs.receiptToken(w.sellerId, w.id);
+      await this.whatsapp.send({ template: 'payoutSent', phone: shop.phone, sellerId: w.sellerId, params: [String(w.amount / 1000)], link, text: null });
+    }
   }
 }

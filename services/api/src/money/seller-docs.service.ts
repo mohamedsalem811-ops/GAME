@@ -49,6 +49,13 @@ export class SellerDocsService {
     return { token };
   }
 
+  /** The receipt button on WhatsApp: it is opened later, so the link lasts a week. */
+  async receiptToken(sellerId: string, withdrawalId: string) {
+    const token = randomBytes(18).toString('base64url');
+    await this.kv.set(`sellerdoc:${token}`, JSON.stringify({ kind: 'receipt', id: withdrawalId, sellerId }), 7 * 86_400);
+    return token;
+  }
+
   private async stored(token: string): Promise<Stored> {
     const raw = await this.kv.get(`sellerdoc:${token}`);
     if (!raw) throw new ApiError('not_found', HttpStatus.NOT_FOUND);

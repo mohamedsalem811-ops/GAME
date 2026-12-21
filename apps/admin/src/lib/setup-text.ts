@@ -16,6 +16,13 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howEn: 'In Settings (Website): show prices once approved, enter the support WhatsApp number, the store links once the apps are out, and the drivers’ launch bonus if any. The address and hours come from the registration office. Then follow the “Call me” requests on the Sign-ups page.',
     href: '/settings#website',
   },
+  whatsapp: {
+    ar: 'واتساب الأعمال (ميتا)',
+    en: 'WhatsApp Business (Meta)',
+    howAr: 'التحقق من الشركة أطول خطوة، فابدأ بها: افتح Meta Business Manager وقدّم أوراق الشركة، وجهّز رقمًا جديدًا ليس على واتساب. بعد القبول احفظ مفاتيح WHATSAPP_ الستة في ملف ‎/opt/wasly/.env على السيرفر (لا ترسلها في المحادثة)، والصق عنوان الـwebhook الظاهر في الإعدادات ← واتساب داخل صفحة ميتا، ثم اضغط «أرسل القوالب لميتا». حتى ذلك الحين كل شيء يذهب برسائل نصية كما هو اليوم.',
+    howEn: 'Meta’s business check takes the longest, so start with it: open Meta Business Manager, submit the company papers, and get a new number that is not on WhatsApp. Once accepted, save the six WHATSAPP_ keys in /opt/wasly/.env on the server (never in chat), paste the webhook address shown in Settings → WhatsApp into Meta’s page, then press “Send the templates to Meta”. Until then everything goes by text message, as today.',
+    href: '/settings#whatsapp',
+  },
   contract: {
     ar: 'مراجعة عقد السائق قانونياً',
     en: 'Legal review of the driver contract',

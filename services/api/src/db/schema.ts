@@ -958,3 +958,42 @@ export const shareCards = pgTable(
   },
   (t) => [uniqueIndex('share_cards_once_idx').on(t.userId, t.kind, t.period), index('share_cards_earned_idx').on(t.earnedAt)],
 );
+
+/** WhatsApp messages we sent, for delivery status, the text that goes instead, and the monthly report. No message text is kept once it is settled. */
+export const whatsappMessages = pgTable(
+  'whatsapp_messages',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    /** WhatsApp's id for the message; null until Meta accepts it. */
+    wamid: text('wamid').unique(),
+    phone: text('phone').notNull(),
+    /** WhatsApp's own id for the person, for when Meta leaves the number out. */
+    waUserId: text('wa_user_id'),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    /** A WhatsappType, or 'reply'. */
+    type: text('type').notNull(),
+    template: text('template'),
+    /** queued, sent, delivered, read or failed. */
+    status: text('status').notNull().default('queued'),
+    errorCode: integer('error_code'),
+    /** The text message waiting to go if this one is not delivered. */
+    fallbackText: text('fallback_text'),
+    fallbackAt: timestamp('fallback_at', { withTimezone: true }),
+    textSent: boolean('text_sent').notNull().default(false),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('whatsapp_messages_phone_idx').on(t.phone, t.createdAt),
+    index('whatsapp_messages_user_idx').on(t.waUserId),
+    index('whatsapp_messages_created_idx').on(t.createdAt),
+    index('whatsapp_messages_waiting_idx').on(t.createdAt).where(sql`fallback_text is not null and fallback_at is null`),
+  ],
+);
+
+/** People who asked for text messages only. */
+export const whatsappOptOuts = pgTable('whatsapp_opt_outs', {
+  phone: text('phone').primaryKey(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+});
