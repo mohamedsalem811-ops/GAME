@@ -18,7 +18,7 @@ import { ApiError } from '../common/api-error';
 import { tripoliToday } from '../common/tripoli-day';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, orderEvents, orderOffers, orders, OrderRow, sellerProfiles, users, zones } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, orderEvents, orderOffers, orders, OrderRow, photos, pickupAddresses, sellerProfiles, users, zones } from '../db/schema';
 import { recordEvent } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
@@ -251,7 +251,16 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       failRules: { minCalls: s.failMinCalls, waitMinutes: s.failWaitMinutes },
       deliveryPhotoRequired: s.deliveryPhotoRequired,
       unread: await this.chat.unread(order.id, 'driver'),
-      pickup: { lat: order.pickupLat, lng: order.pickupLng, details: order.pickupDetails, zone: names.get(order.pickupZoneId) ?? null },
+      pickup: {
+        lat: order.pickupLat,
+        lng: order.pickupLng,
+        details: order.pickupDetails,
+        zone: names.get(order.pickupZoneId) ?? null,
+        label: order.pickupLabel,
+        note: order.pickupNote,
+        phone: order.pickupPhone,
+        ...(await this.pickupPlace(order.pickupAddressId)),
+      },
       seller: { name: seller?.name ?? null, shopName: seller?.shopName ?? null, phone: seller?.phone ?? '' },
       drop: {
         lat: order.dropLat,
@@ -272,6 +281,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       notes: order.notes,
       photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
     };
+  }
+
+  /** The building and storefront photo of the saved address an order left from, as they are now. */
+  private async pickupPlace(addressId: string | null): Promise<{ building: string | null; storefrontUrl: string | null }> {
+    if (!addressId) return { building: null, storefrontUrl: null };
+    const a = await this.db.query.pickupAddresses.findFirst({ where: eq(pickupAddresses.id, addressId), columns: { building: true, storefrontPhotoId: true } });
+    if (!a) return { building: null, storefrontUrl: null };
+    const photo = a.storefrontPhotoId ? await this.db.query.photos.findFirst({ where: eq(photos.id, a.storefrontPhotoId) }) : null;
+    return { building: a.building, storefrontUrl: photo ? this.photos.view(photo).url : null };
   }
 
   /** Calls to the recipient since the driver arrived at the drop-off. */

@@ -232,6 +232,13 @@
       "when": 1797840934515,
       "tag": "0032_session_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797869326440,
+      "tag": "0033_shop_addresses",
+      "breakpoints": true
     }
   ]
 }

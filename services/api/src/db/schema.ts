@@ -19,6 +19,8 @@ import {
 import {
   FEE_PAYERS,
   GeoPolygon,
+  HandlingOption,
+  ShopHours,
   OFFER_STATUSES,
   ORDER_EVENTS,
   ORDER_STATUSES,
@@ -285,6 +287,16 @@ export const pickupAddresses = pgTable(
     lng: doublePrecision('lng').notNull(),
     details: text('details'),
     isDefault: boolean('is_default').notNull().default(false),
+    building: text('building'),
+    /** The standing note every driver sees at this pickup. */
+    note: text('note'),
+    /** The branch's own phone. */
+    phone: text('phone'),
+    /** Opening hours; empty means none set (always open). */
+    hours: jsonb('hours').$type<ShopHours>().notNull().default([]),
+    storefrontPhotoId: uuid('storefront_photo_id'),
+    /** Handling options ticked on every order from here. */
+    handling: text('handling').array().$type<HandlingOption[]>().notNull().default(sql`'{}'::text[]`),
     ...timestamps,
   },
   (t) => [index('pickup_addresses_seller_idx').on(t.sellerId)],
@@ -302,6 +314,14 @@ export const orders = pgTable(
     pickupLng: doublePrecision('pickup_lng').notNull(),
     pickupZoneId: uuid('pickup_zone_id').notNull().references(() => zones.id),
     pickupDetails: text('pickup_details'),
+    /** The saved address the order left from, and its name, note and phone as they were then. */
+    pickupAddressId: uuid('pickup_address_id').references(() => pickupAddresses.id, { onDelete: 'set null' }),
+    pickupLabel: text('pickup_label'),
+    pickupNote: text('pickup_note'),
+    pickupPhone: text('pickup_phone'),
+    /** Where the driver really was at pickup, to suggest moving a pin that is off. */
+    pickedUpLat: doublePrecision('picked_up_lat'),
+    pickedUpLng: doublePrecision('picked_up_lng'),
 
     recipientName: text('recipient_name').notNull(),
     recipientPhone: text('recipient_phone').notNull(),
@@ -426,6 +446,8 @@ export const photos = pgTable(
     driverId: uuid('driver_id').references(() => users.id),
     /** A photo sent in a support conversation. */
     ticketId: uuid('ticket_id'),
+    /** A shop's storefront photo, kept while the address uses it. */
+    addressId: uuid('address_id').references(() => pickupAddresses.id, { onDelete: 'set null' }),
     storageKey: text('storage_key').notNull().unique(),
     bytes: integer('bytes').notNull(),
     width: integer('width').notNull(),

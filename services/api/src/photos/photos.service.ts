@@ -151,11 +151,11 @@ export class PhotosService implements OnModuleInit, OnModuleDestroy {
     const stale = await this.db
       .select()
       .from(photos)
-      .where(and(isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId), lt(photos.createdAt, cutoff)))
+      .where(and(isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId), isNull(photos.addressId), lt(photos.createdAt, cutoff)))
       .limit(500);
     for (const row of stale) {
       await this.files.remove(row.storageKey);
-      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId)));
+      await this.db.delete(photos).where(and(eq(photos.id, row.id), isNull(photos.orderId), isNull(photos.driverId), isNull(photos.ticketId), isNull(photos.addressId)));
     }
     return stale.length;
   }

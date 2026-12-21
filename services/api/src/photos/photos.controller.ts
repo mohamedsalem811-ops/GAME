@@ -10,11 +10,11 @@ import { PhotosService } from './photos.service';
 
 /** Which photos each role takes. */
 const KINDS_BY_ROLE: Partial<Record<Role, PhotoKind[]>> = {
-  seller: ['parcel', 'chat'],
+  seller: ['parcel', 'chat', 'storefront'],
   driver: ['pickup', 'delivery', 'attempt', 'return', 'chat'],
 };
 
-const uploadSchema = z.object({ kind: z.enum(['parcel', 'pickup', 'delivery', 'attempt', 'return', 'chat']) });
+const uploadSchema = z.object({ kind: z.enum(['parcel', 'pickup', 'delivery', 'attempt', 'return', 'chat', 'storefront']) });
 const fileQuerySchema = z.object({ e: z.coerce.number().int(), s: z.string().max(64) });
 
 @Controller('photos')

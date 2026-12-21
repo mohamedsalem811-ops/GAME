@@ -11,6 +11,7 @@ import { AccountStatus } from '@/components/people/account-status';
 import { StatsCard, RecentOrders } from '@/components/people/stats';
 import { DeletionNotice } from '@/components/people/deletion-notice';
 import { DeleteAccount } from '@/components/people/delete-account';
+import { SellerAddresses } from '@/components/people/seller-addresses';
 import '../../studio.css';
 
 export default async function SellerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -66,6 +67,9 @@ export default async function SellerPage({ params }: { params: Promise<{ id: str
           {canManage && !s.deletedAt && <AccountStatus lang={lang} path={`/admin/sellers/${s.id}`} status={s.status} />}
           {canManage && !s.deletedAt && <DeleteAccount lang={lang} userId={s.id} requested={!!s.deletionRequestedAt} />}
         </section>
+      </div>
+      <div className="settings-grid" style={{ marginBlockStart: 16 }}>
+        <SellerAddresses lang={lang} sellerId={s.id} canEdit={['super_admin', 'admin', 'support'].includes(me.role) && !s.deletedAt} />
       </div>
       <RecentOrders lang={lang} orders={s.recent} amountLabel={L('سعر التوصيل', 'Delivery price')} />
     </div>

@@ -5,3 +5,4 @@ export { SellerOrderScreen } from './order';
 export { SellerChatScreen } from './chat';
 export { SellerAccountScreen } from './account';
 export { SellerMoneyScreen } from './money';
+export { SellerAddressesScreen } from './addresses';

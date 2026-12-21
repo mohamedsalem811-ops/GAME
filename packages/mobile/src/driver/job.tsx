@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
@@ -169,7 +170,7 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
     request('/driver/job/call', { method: 'POST', body: JSON.stringify({ to }) })
       .then(async () => onChange(await request<{ job: DriverJobView | null }>('/driver/work').then((w) => w.job)))
       .catch(() => undefined);
-    open(`tel:${to === 'seller' ? job.seller.phone : job.recipient.phone}`);
+    open(`tel:${to === 'seller' ? (job.pickup.phone ?? job.seller.phone) : job.recipient.phone}`);
   }
 
   const headline =
@@ -195,6 +196,11 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
         <Txt variant="title" tone={job.status === 'failed' ? 'default' : 'onHero'}>
           {toSeller ? (job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller')) : job.recipient.name}
         </Txt>
+        {toSeller && (job.pickup.label || job.pickup.building) ? (
+          <Txt variant="bodyStrong" tone={job.status === 'failed' ? 'default' : 'onHero'}>
+            {[job.pickup.label, job.pickup.building].filter(Boolean).join(' · ')}
+          </Txt>
+        ) : null}
         <Txt tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'}>
           {[zoneName(target.zone, lang), toSeller ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
         </Txt>
@@ -230,6 +236,21 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
       </View>
 
       <PinMap pins={jobPins(job, L)} showsMe />
+
+      {toSeller && (job.pickup.note || job.pickup.storefrontUrl || (job.status === 'assigned' && job.notes)) ? (
+        <Card>
+          <Txt variant="label" tone="muted">{L('عند الاستلام', 'At pickup')}</Txt>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, gap: space.xs }}>
+              {job.pickup.note ? <Txt variant="bodyStrong">📝 {job.pickup.note}</Txt> : null}
+              {job.status === 'assigned' && job.notes ? <Txt>{job.notes}</Txt> : null}
+            </View>
+            {job.pickup.storefrontUrl ? (
+              <Image source={{ uri: job.pickup.storefrontUrl }} style={{ width: 96, height: 96, borderRadius: radii.md }} accessibilityLabel={L('واجهة المحل', 'Storefront')} />
+            ) : null}
+          </Row>
+        </Card>
+      ) : null}
 
       {near ? (
         <Card style={{ borderColor: colors.brand, borderWidth: 2 }}>

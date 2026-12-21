@@ -27,6 +27,8 @@ import { CollectionService } from './collection/collection.service';
 import { PilotService } from './pilot/pilot.service';
 import { PilotController } from './pilot/pilot.controller';
 import { FeaturesService } from './features/features.service';
+import { AddressesService } from './orders/addresses.service';
+import { AdminAddressesController } from './orders/admin-addresses.controller';
 import { AdminFeaturesController } from './features/features.controller';
 import { MonitorService } from './monitor/monitor.service';
 import { MonitorController } from './monitor/monitor.controller';
@@ -126,8 +128,8 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
     return {
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
-      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController, LegalController, CollectionController, PilotController, MonitorController, PublicSiteController, AdminWebsiteController, AdminFeaturesController],
-      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, FeaturesService, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, SignInService, PasskeyService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, DocumentExpiryService, SellerSummaryService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService, GeocodeService],
+      controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController, LegalController, CollectionController, PilotController, MonitorController, PublicSiteController, AdminWebsiteController, AdminFeaturesController, AdminAddressesController],
+      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, FeaturesService, AddressesService, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, SignInService, PasskeyService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, DocumentExpiryService, SellerSummaryService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService, GeocodeService],
     };
   }
 

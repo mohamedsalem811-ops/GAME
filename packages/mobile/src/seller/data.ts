@@ -1,4 +1,4 @@
-import type { FeatureFlags } from "@wasly/shared";
+import type { FeatureFlags, HandlingOption, ShopHours } from "@wasly/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import type {
@@ -56,6 +56,15 @@ export interface PickupAddress {
   details: string | null;
   isDefault: boolean;
   zone: ZoneRef | null;
+  /* From the next build; missing on an older server. */
+  building?: string | null;
+  note?: string | null;
+  phone?: string | null;
+  hours?: ShopHours;
+  handling?: HandlingOption[];
+  storefront?: PhotoView | null;
+  /** The most addresses a shop may save. */
+  limit?: number;
 }
 
 export interface SellerOrder {
@@ -163,6 +172,10 @@ export function useSellerApi() {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    updateAddress: (id: string, body: AddressInput) =>
+      request<PickupAddress>(`/seller/addresses/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    makeDefaultAddress: (id: string) =>
+      request<PickupAddress[]>(`/seller/addresses/${id}/default`, { method: "POST" }),
     deleteAddress: (id: string) =>
       request<void>(`/seller/addresses/${id}`, { method: "DELETE" }),
     zones: () => request<(ZoneRef & { color: string })[]>("/seller/zones"),

@@ -238,7 +238,20 @@ export interface DriverJobView {
   deliveryPhotoRequired: boolean;
   /** Unread chat messages, per conversation. */
   unread: import('./chat').ChatUnread;
-  pickup: { lat: number; lng: number; details: string | null; zone: { nameAr: string; nameEn: string } | null };
+  pickup: {
+    lat: number;
+    lng: number;
+    details: string | null;
+    zone: { nameAr: string; nameEn: string } | null;
+    /* From the shop's saved address (next build); missing on an older server. */
+    label?: string | null;
+    building?: string | null;
+    /** The shop's standing note for every driver. */
+    note?: string | null;
+    /** The branch phone, when the shop gave one. */
+    phone?: string | null;
+    storefrontUrl?: string | null;
+  };
   seller: { name: string | null; shopName: string | null; phone: string };
   drop: { lat: number | null; lng: number | null; details: string | null; landmark: string | null; area: string | null; zone: { nameAr: string; nameEn: string } | null };
   recipient: { name: string; phone: string };

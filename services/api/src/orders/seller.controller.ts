@@ -1,3 +1,4 @@
+import { AddressesService } from './addresses.service';
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
@@ -50,6 +51,7 @@ export class SellerController {
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
     @Inject(KV_STORE) private readonly kv: KvStore,
+    private readonly addressBook: AddressesService,
   ) {}
 
   /** The seller's balance, statement and any withdrawal waiting at the office. */
@@ -104,12 +106,12 @@ export class SellerController {
 
   @Get('addresses')
   addresses(@CurrentUser() me: AccessPayload) {
-    return this.orders.addresses(me.sub);
+    return this.addressBook.list(me.sub);
   }
 
   @Post('addresses')
   addAddress(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(addressSchema)) body: z.output<typeof addressSchema>) {
-    return this.orders.saveAddress(me.sub, body);
+    return this.addressBook.save(me.sub, body);
   }
 
   @Patch('addresses/:id')
@@ -118,13 +120,19 @@ export class SellerController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodPipe(addressSchema)) body: z.output<typeof addressSchema>,
   ) {
-    return this.orders.saveAddress(me.sub, body, id);
+    return this.addressBook.save(me.sub, body, id);
   }
 
   @Delete('addresses/:id')
   @HttpCode(204)
   async deleteAddress(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
-    await this.orders.deleteAddress(me.sub, id);
+    await this.addressBook.remove(me.sub, id);
+  }
+
+  @Post('addresses/:id/default')
+  @HttpCode(200)
+  makeDefault(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.addressBook.makeDefault(me.sub, id);
   }
 
   /** Zones for the area picker, with outlines so the app can show them. */

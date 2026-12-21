@@ -1,3 +1,4 @@
+import { AddressesService } from './addresses.service';
 import { FeaturesService } from '../features/features.service';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, lt, SQL, sql } from 'drizzle-orm';
@@ -114,6 +115,7 @@ export class OrdersService {
     private readonly finance: FinanceService,
     private readonly geocode: GeocodeService,
     private readonly features: FeaturesService,
+    private readonly addresses: AddressesService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -211,61 +213,7 @@ export class OrdersService {
     }));
   }
 
-  async addresses(sellerId: string) {
-    const ctx = await this.pricing.context();
-    const rows = await this.db.query.pickupAddresses.findMany({
-      where: eq(pickupAddresses.sellerId, sellerId),
-      orderBy: (a, { desc: d, asc }) => [d(a.isDefault), asc(a.createdAt)],
-    });
-    return rows.map((a) => ({ ...a, zone: zoneSummary(this.pricing.zoneAt(ctx, a)) }));
-  }
-
-  async saveAddress(sellerId: string, input: AddressInput, id?: string) {
-    const ctx = await this.pricing.context();
-    if (!this.pricing.zoneAt(ctx, input)) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
-    return this.db.transaction(async (tx) => {
-      const count = await tx.$count(pickupAddresses, eq(pickupAddresses.sellerId, sellerId));
-      const isDefault = input.isDefault ?? count === 0;
-      if (isDefault) await tx.update(pickupAddresses).set({ isDefault: false }).where(eq(pickupAddresses.sellerId, sellerId));
-      const values = { label: input.label, lat: input.lat, lng: input.lng, details: input.details ?? null, isDefault };
-      if (id) {
-        const [row] = await tx
-          .update(pickupAddresses)
-          .set({ ...values, updatedAt: new Date() })
-          .where(and(eq(pickupAddresses.id, id), eq(pickupAddresses.sellerId, sellerId)))
-          .returning();
-        if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-        return row;
-      }
-      const [row] = await tx.insert(pickupAddresses).values({ sellerId, ...values }).returning();
-      return row;
-    });
-  }
-
-  async deleteAddress(sellerId: string, id: string) {
-    const [row] = await this.db
-      .delete(pickupAddresses)
-      .where(and(eq(pickupAddresses.id, id), eq(pickupAddresses.sellerId, sellerId)))
-      .returning();
-    if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    if (row.isDefault) {
-      const next = await this.db.query.pickupAddresses.findFirst({ where: eq(pickupAddresses.sellerId, sellerId) });
-      if (next) await this.db.update(pickupAddresses).set({ isDefault: true }).where(eq(pickupAddresses.id, next.id));
-    }
-  }
-
   /* ---- Quotes and orders ---- */
-
-  private async resolvePickup(sellerId: string, pickup: QuoteRequest['pickup']): Promise<LatLng & { details?: string | null }> {
-    if (pickup.addressId) {
-      const a = await this.db.query.pickupAddresses.findFirst({
-        where: and(eq(pickupAddresses.id, pickup.addressId), eq(pickupAddresses.sellerId, sellerId)),
-      });
-      if (!a) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-      return { lat: a.lat, lng: a.lng, details: pickup.details ?? a.details };
-    }
-    return { ...pickup.point!, details: pickup.details };
-  }
 
   private async resolve(sellerId: string, req: QuoteRequest, ctx: PriceContext) {
     const settings = ctx.settings;
@@ -273,7 +221,7 @@ export class OrdersService {
     if (req.paymentMethod === 'cash' && req.goodsAmount > settings.maxCodPerOrder)
       throw new ApiError('cod_too_high', HttpStatus.UNPROCESSABLE_ENTITY, { max: settings.maxCodPerOrder });
 
-    const pickup = await this.resolvePickup(sellerId, req.pickup);
+    const pickup = await this.addresses.snapshot(sellerId, req.pickup);
     const pickupZone = this.pricing.zoneAt(ctx, pickup);
     if (!pickupZone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY, { at: 'pickup' });
 
@@ -354,6 +302,10 @@ export class OrdersService {
           pickupLng: pickup.lng,
           pickupZoneId: pickupZone.id,
           pickupDetails: pickup.details ?? null,
+          pickupAddressId: pickup.addressId,
+          pickupLabel: pickup.label,
+          pickupNote: pickup.note,
+          pickupPhone: pickup.phone,
           recipientName: req.recipient.name,
           recipientPhone: req.recipient.phone,
           dropLat: req.drop.point?.lat ?? null,

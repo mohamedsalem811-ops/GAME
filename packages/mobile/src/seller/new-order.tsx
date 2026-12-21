@@ -30,6 +30,8 @@ import { PhotoPicker, usePhotoUploads } from '../photos';
 import { newRequestKey } from '../api';
 import { TermsGate } from './terms';
 import { inAppMap, PinPicker } from '../pin-map';
+import { featuresOf } from '../features';
+import { PickupCard } from './pickup-card';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
 
@@ -39,6 +41,8 @@ export function SellerNewOrderScreen() {
   const { colors } = useTheme();
   const sellerApi = useSellerApi();
   const addresses = useLoad(sellerApi.addresses);
+  const profile = useLoad(sellerApi.profile);
+  const features = featuresOf(profile.data);
   const zones = useLoad(sellerApi.zones);
   const terms = useLoad(sellerApi.terms);
   const customers = useLoad(() => sellerApi.customers());
@@ -86,7 +90,9 @@ export function SellerNewOrderScreen() {
 
   // Start from the default pickup place.
   useEffect(() => {
-    if (pickupId || !addresses.data?.length) return;
+    if (!addresses.data?.length) return;
+    // Keep the choice unless it was deleted (from the address sheet, or by the office).
+    if (pickupId && addresses.data.some((a) => a.id === pickupId)) return;
     setPickupId((addresses.data.find((a) => a.isDefault) ?? addresses.data[0]).id);
   }, [addresses.data, pickupId]);
 
@@ -396,6 +402,10 @@ export function SellerNewOrderScreen() {
     >
       <TopBar title={L('طلب جديد', 'New order')} home="/home" />
 
+      {features.shopAddresses && addresses.data?.length ? (
+        <PickupCard addresses={addresses.data} selectedId={pickupId} onSelect={setPickupId} onChanged={() => addresses.reload(true)} />
+      ) : null}
+
       <Card style={{ backgroundColor: colors.brandSoft, borderColor: colors.brandSoft }}>
         <Txt variant="bodyStrong">{L('الطلب في محادثة واتساب أو ماسنجر؟', 'Order in a WhatsApp or Messenger chat?')}</Txt>
         <Txt variant="small" tone="muted">
@@ -561,7 +571,7 @@ export function SellerNewOrderScreen() {
         />
       </Section>
 
-      {addresses.data && addresses.data.length > 1 ? (
+      {!features.shopAddresses && addresses.data && addresses.data.length > 1 ? (
         <Section title={L('من أين؟', 'From where?')}>
           <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
             {addresses.data.map((a) => (

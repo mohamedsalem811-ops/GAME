@@ -41,10 +41,72 @@ export const sellerProfileSchema = z.object({
 });
 export type SellerProfileInput = z.infer<typeof sellerProfileSchema>;
 
+/* ---- Shop opening hours. Tripoli is UTC+2 all year. ---- */
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** One opening on one weekday (0 = Sunday, 6 = Saturday). A close at or before the open runs past midnight. */
+export const shopOpeningSchema = z.object({ day: z.number().int().min(0).max(6), open: hhmm, close: hhmm });
+export type ShopOpening = z.infer<typeof shopOpeningSchema>;
+/** No openings means no hours set: always open. Up to three openings a day (a lunch break, a late shift). */
+export const shopHoursSchema = z.array(shopOpeningSchema).max(21);
+export type ShopHours = z.infer<typeof shopHoursSchema>;
+
+const TRIPOLI_OFFSET_MS = 2 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** Whether the shop is open at that moment. */
+export function shopOpenAt(hours: ShopHours, at: Date): boolean {
+  if (!hours.length) return true;
+  const local = new Date(at.getTime() + TRIPOLI_OFFSET_MS);
+  const day = local.getUTCDay();
+  const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const yesterday = (day + 6) % 7;
+  return hours.some((h) => {
+    const open = toMinutes(h.open);
+    const close = toMinutes(h.close);
+    const overnight = close <= open;
+    if (h.day === day) return overnight ? minute >= open : minute >= open && minute < close;
+    return overnight && h.day === yesterday && minute < close;
+  });
+}
+
+/** The next moment the shop opens after `at`, within a week; null when no hours are set or it never opens. */
+export function shopNextOpening(hours: ShopHours, at: Date): Date | null {
+  if (!hours.length) return null;
+  const local = at.getTime() + TRIPOLI_OFFSET_MS;
+  const dayStart = local - (local % DAY_MS);
+  const today = new Date(dayStart).getUTCDay();
+  for (let d = 0; d <= 7; d++) {
+    const day = (today + d) % 7;
+    const opens = hours
+      .filter((h) => h.day === day)
+      .map((h) => dayStart + d * DAY_MS + toMinutes(h.open) * 60_000 - TRIPOLI_OFFSET_MS)
+      .sort((a, b) => a - b);
+    const next = opens.find((t) => t > at.getTime());
+    if (next !== undefined) return new Date(next);
+  }
+  return null;
+}
+
+/**
+ * A pickup address. On an edit, a field left out keeps its value; null clears it.
+ * Older apps send only label, point, details and isDefault.
+ */
 export const addressSchema = latLngSchema.extend({
   label: z.string().trim().min(1).max(60),
   details: z.string().trim().max(200).optional(),
   isDefault: z.boolean().optional(),
+  building: z.string().trim().max(80).nullish(),
+  /** The standing note every driver sees at this pickup. */
+  note: z.string().trim().max(300).nullish(),
+  /** The branch's own phone, for the driver to call. */
+  phone: phoneSchema.nullish(),
+  hours: shopHoursSchema.optional(),
+  /** Uploaded first with POST /photos, kind storefront. */
+  storefrontPhotoId: z.string().uuid().nullish(),
+  /** Handling options ticked on every order from here. */
+  handling: z.lazy(() => handlingSchema).optional(),
 });
 export type AddressInput = z.infer<typeof addressSchema>;
 
@@ -89,7 +151,7 @@ export type QuoteRequest = z.input<typeof quoteRequestSchema>;
  * Photos on an order (the seller's parcel photos; the driver's at pickup, delivery
  * and failed attempts), and a driver's documents, taken by staff at the office.
  */
-export const PHOTO_KINDS = ['parcel', 'pickup', 'delivery', 'attempt', 'return', 'id_card', 'licence', 'vehicle', 'vehicle_papers', 'driver_face', 'signature', 'chat'] as const;
+export const PHOTO_KINDS = ['parcel', 'pickup', 'delivery', 'attempt', 'return', 'id_card', 'licence', 'vehicle', 'vehicle_papers', 'driver_face', 'signature', 'chat', 'storefront'] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 export const MAX_PARCEL_PHOTOS = 3;
 /** Largest upload the API accepts; the apps shrink photos well below this first. */

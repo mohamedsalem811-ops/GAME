@@ -10,6 +10,7 @@ import { SellerProfile, useLoad, useSellerApi } from './data';
 import { zoneName } from './labels';
 import { AccountPrivacy } from '../account-privacy';
 import { inAppMap, PinPicker } from '../pin-map';
+import { featuresOf } from '../features';
 
 type SellerType = (typeof SELLER_TYPES)[number];
 
@@ -135,7 +136,11 @@ export function SellerAccountScreen() {
             </Row>
           </Card>
         ))}
-        <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={() => addresses.reload()} />
+        {featuresOf(profile.data).shopAddresses ? (
+          <Button variant="secondary" icon="store" title={L('إدارة عناويني', 'Manage my addresses')} onPress={() => router.push('/addresses' as never)} />
+        ) : (
+          <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={() => addresses.reload()} />
+        )}
       </Section>
 
       <AccountPrivacy />
