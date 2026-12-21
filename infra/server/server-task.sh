@@ -91,6 +91,27 @@ switch() {
   echo "== Done"
 }
 
+watch() {
+  # For the hourly "Server checks" workflow: lists what the API's own checks find wrong
+  # (errors, stuck orders, backups, off-site copies, restore test), and fails if anything is.
+  local raw; raw=$(docker compose exec -T redis redis-cli --raw get monitor:state </dev/null 2>/dev/null || true)
+  printf '%s' "$raw" | python3 -c '
+import json, sys, datetime
+raw = sys.stdin.read().strip()
+if not raw:
+    print("PROBLEM: the API has not recorded any checks (is it running?)"); sys.exit(1)
+s = json.loads(raw)
+at = datetime.datetime.fromisoformat(s["at"].replace("Z", "+00:00"))
+age = (datetime.datetime.now(datetime.timezone.utc) - at).total_seconds() / 60
+bad = [c for c in s["checks"] if c["state"] == "problem"]
+for c in s["checks"]:
+    print(("PROBLEM " if c["state"] == "problem" else c["state"].ljust(8)) + c["key"] + " " + json.dumps(c.get("data", {}), ensure_ascii=False) + (" since " + c["since"] if c.get("since") else ""))
+if age > 20:
+    print("PROBLEM: the checks last ran %d minutes ago (the API checks every 2 minutes)" % age); sys.exit(1)
+sys.exit(1 if bad else 0)
+'
+}
+
 offsite() {
   # Four lines on stdin: Cloudflare account id, access key id, secret, bucket.
   local account key secret bucket
@@ -191,6 +212,7 @@ case "${1:-}" in
   pilot-setup) pilot_setup ;;
   maps-key) maps_key ;;
   offsite) offsite ;;
+  watch) watch ;;
   restore-test) ./restore-test.sh </dev/null ;;
   switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;

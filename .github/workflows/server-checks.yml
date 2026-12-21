@@ -1,0 +1,66 @@
+# Every hour: asks the server what its own checks found (errors, stuck orders, backups,
+# off-site copies, the restore test). If something is wrong, an issue is opened, and GitHub
+# emails the repository owner; when all is well again, the issue closes itself.
+# This works with SMS off: the dashboard's SMS alerts are a second channel.
+name: Server checks
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: server-checks
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ask the server
+        id: ask
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          scp -q infra/server/server-task.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
+          set +e
+          out=$(ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh && /opt/wasly/server-task.sh watch" 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          if [ $code -ne 0 ]; then
+            problems=$(echo "$out" | grep '^PROBLEM' || echo "PROBLEM: could not reach the server over SSH")
+            { echo "problems<<EOF"; echo "$problems"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROBLEMS: ${{ steps.ask.outputs.problems }}
+          REPO: ${{ github.repository }}
+        run: |
+          open=$(gh api "repos/$REPO/issues?state=open&labels=server-check&per_page=1" --jq '.[0].number // empty')
+          now=$(date -u +"%Y-%m-%d %H:%M UTC")
+          if [ -n "$PROBLEMS" ]; then
+            if [ -z "$open" ]; then
+              gh api "repos/$REPO/labels" -f name=server-check -f color=d73a4a -f description="A server check found a problem" >/dev/null 2>&1 || true
+              body=$(printf 'The hourly server check found (at %s):\n\n```\n%s\n```\n\nSee the dashboard Error log and System watch pages. This issue closes itself when the checks pass again.\nRun: %s' "$now" "$PROBLEMS" "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID")
+              gh api "repos/$REPO/issues" -f title="Server check: $(echo "$PROBLEMS" | head -1 | cut -c1-120)" -f body="$body" -f 'labels[]=server-check' >/dev/null
+              echo "Opened an issue."
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh api "repos/$REPO/issues/$open/comments" -f body="All server checks pass again ($now)." >/dev/null
+            gh api -X PATCH "repos/$REPO/issues/$open" -f state=closed >/dev/null
+            echo "Closed issue #$open."
+          fi
