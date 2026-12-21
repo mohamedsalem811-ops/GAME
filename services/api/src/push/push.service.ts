@@ -131,6 +131,33 @@ export class PushService {
     );
   }
 
+  /** The evening summary of a seller's day. */
+  sellerSummary(d: { sellerId: string; delivered: number; notDelivered: number; open: number; collected: number }, available: number) {
+    const parts = (l: Lang) =>
+      [
+        t(`${d.delivered} وصلت`, `${d.delivered} delivered`)(l),
+        d.notDelivered ? t(`${d.notDelivered} لم تصل`, `${d.notDelivered} not delivered`)(l) : null,
+        d.open ? t(`${d.open} ما زالت في الطريق`, `${d.open} still on the way`)(l) : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    const money = (l: Lang) =>
+      [
+        d.collected ? t(`حصّل السائقون ${toLyd(d.collected)} د.ل من زبائنك.`, `Drivers collected ${toLyd(d.collected)} LYD from your customers.`)(l) : null,
+        available > 0 ? t(`رصيدك الجاهز للسحب: ${toLyd(available)} د.ل.`, `Ready to withdraw: ${toLyd(available)} LYD.`)(l) : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    this.later(() =>
+      this.toUser(
+        d.sellerId,
+        (lang) => ({ title: t('يومك مع وصّلي', 'Your day with Wasly')(lang), body: [parts(lang), money(lang)].filter(Boolean).join('\n') }),
+        { type: 'money' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** A document ends soon, or has ended. */
   documentExpiry(driverId: string, doc: ExpiringDocument, daysLeft: number, offline: boolean) {
     const names: Record<ExpiringDocument, [string, string]> = {

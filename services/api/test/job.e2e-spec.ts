@@ -14,6 +14,8 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import sharp from 'sharp';
+import { SellerSummaryService } from '../src/orders/seller-summary.service';
+import { tripoliToday } from '../src/common/tripoli-day';
 import { PushService } from '../src/push/push.service';
 import { DEV_PUSH_LOG_KEY } from '../src/push/push-sender';
 import { signCurrentContract } from './contract-helper';
@@ -347,6 +349,25 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     expect(chimed.find((m) => m.data.type === 'cancelled')).toMatchObject({ channelId: 'orders' });
     expect(chimed.find((m) => m.data.type === 'cancelled').sound).toBeUndefined();
   });
+  it("sends each seller one evening summary of the day", async () => {
+    const summaries = app.get(SellerSummaryService);
+    const push = app.get(PushService);
+    const today = tripoliToday();
+    expect(await summaries.run(new Date(`${today}T15:00:00Z`))).toBe(0); // 17:00 in Tripoli: too early
+    const day = await summaries.day(today);
+    const sellerId = (await pool.query(`select id from users where phone = '+218921111111'`)).rows[0].id;
+    const mine = day.find((x) => x.sellerId === sellerId);
+    expect(mine?.delivered).toBeGreaterThan(0);
+    await kv.del(DEV_PUSH_LOG_KEY);
+    const evening = new Date(`${today}T20:00:00Z`); // 22:00
+    expect(await summaries.run(evening)).toBe(day.length);
+    expect(await summaries.run(evening)).toBe(0); // once a day
+    await push.idle();
+    const sent = (await kv.list(DEV_PUSH_LOG_KEY)).map((e) => JSON.parse(e)).find((m) => m.to === 'ExponentPushToken[seller1]');
+    expect(sent).toMatchObject({ title: 'Your day with Wasly', data: { type: 'money' } });
+    expect(sent.body).toContain(`${mine!.delivered} delivered`);
+  });
+
   it('pauses a driver who gives back too many orders, until the time is up or the office lifts it', async () => {
     const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
     // A gave one back earlier; two within the window pauses them.
