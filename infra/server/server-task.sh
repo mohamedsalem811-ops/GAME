@@ -41,6 +41,9 @@ check() {
   echo "== Backups"
   ls -1t backups 2>/dev/null | head -5
   [ -f backups/.offsite-ok ] && echo "last off-site copy: $(cat backups/.offsite-ok)" || echo "no off-site copy yet"
+  [ -f backups/.restore-ok ] && echo "last restore test passed: $(cat backups/.restore-ok)"
+  [ -f backups/.restore-failed ] && echo "restore test FAILED: $(cat backups/.restore-failed)"
+  [ -f backups/restore-test.log ] && { echo "restore test log:"; tail -5 backups/restore-test.log; }
   echo
   echo "== Production check (report only)"
   ./production-check.sh || true
