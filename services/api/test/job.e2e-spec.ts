@@ -188,6 +188,15 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     expect(seen.events.map((e: { type: string }) => e.type)).toEqual(['created', 'assigned', 'arrived_pickup', 'picked_up', 'arrived_drop', 'delivered']);
     expect(seen.events[1].by).toBe('A');
     expect(seen.photos.map((p: { kind: string }) => p.kind).sort()).toEqual(['delivery', 'pickup']);
+
+    // The seller rates the driver, once.
+    expect(seen.canRateDriver).toBe(true);
+    const rate = (body: object) => http().post(`/api/seller/orders/${order.id}/rate-driver`).set('Authorization', seller).send(body);
+    expect((await rate({ stars: 6 }).expect(400)).body.error).toBe('invalid_input');
+    const rated = (await rate({ stars: 5, tags: ['on_time', 'polite'], comment: 'Fast' }).expect(200)).body;
+    expect(rated.sellerRating).toEqual({ stars: 5, tags: ['on_time', 'polite'], comment: 'Fast' });
+    expect(rated.canRateDriver).toBe(false);
+    expect((await rate({ stars: 1 }).expect(409)).body.error).toBe('cannot_rate');
   });
 
   it('asks for the recipient code on valuable orders, and limits wrong guesses', async () => {

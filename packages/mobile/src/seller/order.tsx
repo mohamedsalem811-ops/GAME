@@ -7,6 +7,7 @@ import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen,
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, trackLink, useLoad, useSellerApi } from './data';
+import { RateDriverCard } from './rate-driver';
 import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';
 import { MapPin, PinMap } from '../pin-map';
@@ -346,6 +347,8 @@ export function SellerOrderScreen({ id }: { id: string }) {
       ) : null}
       {o.returnConfirmedAt ? <Txt tone="muted">{L('أكّدت استلام الطرد المُرجَع.', 'You confirmed you got the parcel back.')}</Txt> : null}
       {o.returnDisputedAt ? <Txt tone="muted">{L('أبلغت عن مشكلة في الطرد المُرجَع؛ الدعم يتابعها.', 'You reported a problem with the returned parcel; support is on it.')}</Txt> : null}
+
+      <RateDriverCard o={o} onDone={(next) => order.setData({ ...o, ...next })} />
 
       {o.status === 'cancelled' && o.cancellationFee > 0 ? (
         <Txt tone="muted">{L(`رسوم الإلغاء: ${toLyd(o.cancellationFee)} د.ل`, `Cancellation fee: LYD ${toLyd(o.cancellationFee)}`)}</Txt>

@@ -113,6 +113,17 @@ export const ratingSchema = z.object({
 });
 export type RatingInput = z.input<typeof ratingSchema>;
 
+/** What the seller can say about the driver, with the stars. */
+export const SELLER_RATING_TAGS = ['on_time', 'careful', 'polite', 'late', 'careless', 'rude', 'hard_to_reach'] as const;
+export type SellerRatingTag = (typeof SELLER_RATING_TAGS)[number];
+/** Days after delivery (or the return) in which the seller can rate the driver. */
+export const SELLER_RATING_DAYS = 7;
+export const sellerRatingSchema = z.object({
+  stars: z.number().int().min(1).max(5),
+  tags: z.array(z.enum(SELLER_RATING_TAGS)).max(4).default([]),
+  comment: z.string().trim().max(300).optional(),
+});
+
 /** What the seller app shows while the driver is on the way. */
 export interface SellerLiveView {
   stage: TrackStage;

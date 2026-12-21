@@ -3,7 +3,7 @@ import { formatLyd, Language, PeopleStats, RecentOrder } from '@wasly/shared';
 import { makeL } from '@/lib/text';
 import { STATUS } from '@/lib/orders';
 
-export function StatsCard({ lang, title, stats, extra }: { lang: Language; title: string; stats: PeopleStats; extra?: [string, string | number][] }) {
+export function StatsCard({ lang, title, stats, extra, sellerRating }: { lang: Language; title: string; stats: PeopleStats; extra?: [string, string | number][]; /** Drivers: also the sellers' rating of them. */ sellerRating?: boolean }) {
   const L = makeL(lang);
   const rows: [string, string | number][] = [
     [L('طلبات', 'Orders'), stats.orders],
@@ -12,6 +12,7 @@ export function StatsCard({ lang, title, stats, extra }: { lang: Language; title
     [L('رجعت للتاجر', 'Returned'), stats.returned],
     [L('أُلغيت', 'Cancelled'), stats.cancelled],
     [L('تقييم المستلمين', 'Recipient rating'), stats.rating != null ? `${stats.rating} ★ (${stats.ratings})` : '—'],
+    ...(sellerRating ? [[L('تقييم التجار', 'Seller rating'), stats.sellerRating != null ? `${stats.sellerRating} ★ (${stats.sellerRatings})` : '—'] as [string, string]] : []),
     ...(extra ?? []),
   ];
   return (

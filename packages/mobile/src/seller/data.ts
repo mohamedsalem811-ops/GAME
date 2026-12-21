@@ -23,6 +23,7 @@ import type {
   TicketSummary,
   TermsStatus,
   SavedCustomer,
+  SellerRatingTag,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -106,6 +107,9 @@ export interface SellerOrder {
   /** The recipient's code for valuable orders; the seller passes it on. */
   deliveryCode: string | null;
   cashCollected: number | null;
+  /** The seller's own rating of the driver, and whether it can still be given. */
+  sellerRating?: { stars: number; tags: SellerRatingTag[]; comment: string | null } | null;
+  canRateDriver?: boolean;
   /** The recipient's tracking link; the seller can share it. */
   trackToken: string | null;
   /** The timeline; only on a single order. */
@@ -194,6 +198,8 @@ export function useSellerApi() {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    rateDriver: (id: string, body: { stars: number; tags: SellerRatingTag[]; comment?: string }) =>
+      request<SellerOrder>(`/seller/orders/${id}/rate-driver`, { method: "POST", body: JSON.stringify(body) }),
     cancel: (id: string, reason?: string) =>
       request<SellerOrder>(`/seller/orders/${id}/cancel`, {
         method: "POST",

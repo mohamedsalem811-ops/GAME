@@ -358,6 +358,11 @@ export const orders = pgTable(
     ratingStars: integer('rating_stars'),
     ratingComment: text('rating_comment'),
     ratedAt: timestamp('rated_at', { withTimezone: true }),
+    /** The seller's rating of the driver, from the seller app. */
+    sellerRatingStars: integer('seller_rating_stars'),
+    sellerRatingTags: jsonb('seller_rating_tags').$type<string[]>(),
+    sellerRatingComment: text('seller_rating_comment'),
+    sellerRatedAt: timestamp('seller_rated_at', { withTimezone: true }),
     /** Bank-transfer orders: finance confirms the money arrived, or refunds it. */
     transferConfirmedAt: timestamp('transfer_confirmed_at', { withTimezone: true }),
     transferConfirmedBy: uuid('transfer_confirmed_by').references(() => users.id),

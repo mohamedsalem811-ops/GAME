@@ -12,6 +12,7 @@ import {
   chatQuerySchema,
   withdrawSchema,
   sendMessageSchema,
+  sellerRatingSchema,
 } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
@@ -146,6 +147,12 @@ export class SellerController {
   @Get('orders/:id')
   get(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string) {
     return this.orders.get(id, me.sub);
+  }
+
+  @Post('orders/:id/rate-driver')
+  @HttpCode(200)
+  rateDriver(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(sellerRatingSchema)) body: z.output<typeof sellerRatingSchema>) {
+    return this.orders.rateDriver(me.sub, id, body);
   }
 
   /** Where the driver is now; the app asks every few seconds while the order moves. */

@@ -1,8 +1,10 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, lt, SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomBytes, randomInt } from 'node:crypto';
 import {
+  SELLER_RATING_DAYS,
+  sellerRatingSchema,
   AddressInput,
   allowedVehicles,
   createOrderSchema,
@@ -86,7 +88,16 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     cashCollected: o.cashCollected,
     /** The recipient's stars from the tracking page. */
     rating: o.ratingStars ? { stars: o.ratingStars, comment: o.ratingComment } : null,
+    /** The seller's own rating of the driver. */
+    sellerRating: o.sellerRatingStars ? { stars: o.sellerRatingStars, tags: o.sellerRatingTags ?? [], comment: o.sellerRatingComment } : null,
+    canRateDriver: canRateDriver(o),
   };
+}
+
+/** Delivered, or back with the seller, with a driver, not rated yet, and within the days allowed. */
+function canRateDriver(o: typeof orders.$inferSelect, now = new Date()): boolean {
+  const done = o.status === 'delivered' ? o.deliveredAt : o.status === 'returned' ? o.returnedAt : null;
+  return !!o.driverId && !!done && !o.sellerRatingStars && now.getTime() - done.getTime() <= SELLER_RATING_DAYS * 24 * 3600_000;
 }
 export type OrderView = ReturnType<typeof toOrderView>;
 
@@ -381,6 +392,21 @@ export class OrdersService {
     // What cancelling now would cost, so the app can say it before the seller confirms.
     const cancelFeeNow = PAID_CANCEL_STATUSES.includes(row.status) ? ctx.settings.cancellationFee : FREE_CANCEL_STATUSES.includes(row.status) ? 0 : null;
     return { ...(await this.view(row, ctx)), cancelFeeNow, events: await eventsFor(this.db, row.id) };
+  }
+
+  /** The seller rates the driver once, after delivery or the return. */
+  async rateDriver(sellerId: string, id: string, input: z.output<typeof sellerRatingSchema>) {
+    const row = await this.db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.sellerId, sellerId)) });
+    if (!row) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (!canRateDriver(row)) throw new ApiError('cannot_rate', HttpStatus.CONFLICT);
+    const [done] = await this.db
+      .update(orders)
+      .set({ sellerRatingStars: input.stars, sellerRatingTags: input.tags, sellerRatingComment: input.comment || null, sellerRatedAt: new Date() })
+      .where(and(eq(orders.id, id), isNull(orders.sellerRatingStars)))
+      .returning({ id: orders.id });
+    if (!done) throw new ApiError('cannot_rate', HttpStatus.CONFLICT);
+    await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.driver_rated', targetId: id, data: { driverId: row.driverId, stars: input.stars, tags: input.tags } });
+    return this.get(id, sellerId);
   }
 
   /** Free until a driver accepts; after that the cancellation fee applies; after pickup it is too late. */

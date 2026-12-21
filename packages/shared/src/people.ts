@@ -37,6 +37,9 @@ export interface PeopleStats {
   /** Average recipient rating, 1–5; null with no ratings. */
   rating: number | null;
   ratings: number;
+  /** Average seller rating of the driver, 1–5; null with none. */
+  sellerRating: number | null;
+  sellerRatings: number;
 }
 
 export interface RecentOrder {

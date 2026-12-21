@@ -245,10 +245,12 @@ export class PeopleService {
         cancelled: sql<number>`count(*) filter (where ${orders.status} = 'cancelled')::int`,
         rating: sql<string | null>`round(avg(${orders.ratingStars}), 1)`,
         ratings: sql<number>`count(${orders.ratingStars})::int`,
+        sellerRating: sql<string | null>`round(avg(${orders.sellerRatingStars}), 1)`,
+        sellerRatings: sql<number>`count(${orders.sellerRatingStars})::int`,
       })
       .from(orders)
       .where(where);
-    return { ...r, rating: r.rating == null ? null : Number(r.rating) };
+    return { ...r, rating: r.rating == null ? null : Number(r.rating), sellerRating: r.sellerRating == null ? null : Number(r.sellerRating) };
   }
 
   private recentRow(o: typeof orders.$inferSelect, amount: number): RecentOrder {

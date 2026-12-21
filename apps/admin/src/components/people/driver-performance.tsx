@@ -37,6 +37,7 @@ export function DriverPerformanceView({ lang, driverId, p, canSeeMoney }: { lang
           lang={lang}
           title={L('آخر 30 يومًا', 'Last 30 days')}
           stats={l30}
+          sellerRating
           extra={[
             [L('قبول العروض', 'Offers accepted'), acceptRate],
             [L('أرجعها قبل الاستلام', 'Given back before pickup'), l30.released],
@@ -45,7 +46,7 @@ export function DriverPerformanceView({ lang, driverId, p, canSeeMoney }: { lang
             [L('أرباحه', 'Earnings'), `${formatLyd(l30.earnings)} ${L('د.ل', 'LYD')}`],
           ]}
         />
-        <StatsCard lang={lang} title={L('منذ البداية', 'All time')} stats={p.all} />
+        <StatsCard lang={lang} title={L('منذ البداية', 'All time')} stats={p.all} sellerRating />
       </div>
       <RecentOrders lang={lang} orders={p.recent} amountLabel={L('حصة السائق', "Driver’s share")} />
     </>
