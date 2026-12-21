@@ -6,7 +6,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [check, switch, maps-key]
+        options: [check, switch, maps-key, pilot-setup]
         default: check
 
 jobs:

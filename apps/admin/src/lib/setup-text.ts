@@ -68,8 +68,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   staff: {
     ar: 'إضافة موظفي التجربة',
     en: 'Add the pilot staff',
-    howAr: 'أضف من سيعمل في الموزّعين والدعم والمالية (خزينة النقد) بأرقام هواتفهم وأدوارهم.',
-    howEn: 'Add the people who will dispatch, do support and run finance (the cash desk), with their phone numbers and roles.',
+    howAr: 'أضاف Claude أربعة حسابات تجربة بأرقام مؤقتة (091 999 0001 إلى 0004): مدير، موزّع، خزينة، دعم. رمز دخولها يظهر في صفحة «رموز الدخول». أضف الموظفين الحقيقيين بأرقامهم من صفحة «الموظفون»، وأوقف الحسابات المؤقتة حين لا تحتاجها.',
+    howEn: 'Claude added four pilot accounts with placeholder numbers (091 999 0001 to 0004): admin, dispatcher, finance, support. Their login code shows on the Login codes page. Add the real staff with their numbers on the Staff page, and suspend the placeholder accounts when you no longer need them.',
     href: '/staff',
   },
   street_test: {
@@ -88,8 +88,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   login_sms: {
     ar: 'رسائل رمز الدخول (رسالة)',
     en: 'Login SMS (Resala)',
-    howAr: 'اشحن رصيد «رسالة»، واصنع مفتاحًا جديدًا بدل القديم وأعطه لـClaude عبر النموذج الآمن فقط (لا في المحادثة)، ثم شغّل الرسائل وعلّم هذا البند منجزًا.',
-    howEn: 'Top up the Resala credit, make a new key to replace the old one and give it to Claude only through the secure form (never in the chat), then turn the messages on and mark this done.',
+    howAr: 'موقوفة الآن بقرارك حتى نهاية التجربة. رموز الدخول تظهر في صفحة «رموز الدخول» في لوحة التحكم (ويصل رمزك أنت برسالة). قبل تشغيلها: اشحن رصيد «رسالة»، واصنع مفتاحًا جديدًا وأعطه لـClaude عبر GitHub لا في المحادثة، واستبدل أرقام موظفي التجربة المؤقتة بأرقامهم الحقيقية.',
+    howEn: 'Off for now, by your decision, until after the pilot test. Login codes show on the dashboard\'s Login codes page (yours still comes by SMS). Before turning it on: top up Resala, make a new key and give it to Claude through GitHub, never in the chat, and replace the placeholder pilot staff numbers with their real ones.',
     href: '/sms-log',
   },
   privacy_terms: {
@@ -132,8 +132,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   offsite_backups: {
     ar: 'نسخ احتياطية خارج الخادم',
     en: 'Backups off the server',
-    howAr: 'النسخ اليومية محفوظة الآن على الخادم نفسه فقط. افتح مساحة تخزين (مثل Backblaze B2 أو Cloudflare R2) وأرسل بيانات الدخول إليها إلى Claude عبر النموذج الآمن. يُعلَّم تلقائيًا حين تُضاف على الخادم.',
-    howEn: 'Daily backups are only on the server itself for now. Open a storage account (such as Backblaze B2 or Cloudflare R2) and send its access details to Claude through the secure form. Marked done automatically once they are on the server.',
+    howAr: 'اخترت Cloudflare R2. في Cloudflare: R2 ← أنشئ حاوية باسم wasly-backups، ثم «Manage API tokens» ← مفتاح بصلاحية «Object Read & Write» لهذه الحاوية فقط. أضف في GitHub (Settings ← Secrets ← Actions) أربعة أسرار: R2_ACCOUNT_ID وR2_ACCESS_KEY_ID وR2_SECRET_ACCESS_KEY وR2_BUCKET، ثم أخبر Claude ليضعها على الخادم. يُعلَّم تلقائيًا حين تُضاف.',
+    howEn: 'You chose Cloudflare R2. In Cloudflare: R2 → create a bucket named wasly-backups, then "Manage API tokens" → a token with "Object Read & Write" on that bucket only. On GitHub (Settings → Secrets → Actions) add four secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET, then tell Claude to put them on the server. Marked done automatically once they are there.',
   },
   push_apple: {
     ar: 'إشعارات آيفون (مفتاح Apple)',

@@ -3,6 +3,8 @@
 #   server-task.sh check        read-only: what the server is and what it holds. Prints no secrets.
 #   server-task.sh switch       move to the real addresses (api., admin., wasl.com.ly, www); the old -test ones keep working.
 #   server-task.sh maps-key     store the Google server key read from stdin (never a command-line argument) in .env.
+#   server-task.sh pilot-setup  the owner's approvals of 21 Dec 2026: ticks the approved Setup items, adds placeholder
+#                               pilot staff (no SMS goes to them while login SMS is off), and reports the office details.
 # Only the tasks named here can run; there is no way to pass other commands.
 set -uo pipefail
 cd /opt/wasly
@@ -115,8 +117,41 @@ maps_key() {
   docker compose up -d api admin track 2>&1 | tail -n 8
 }
 
+pilot_setup() {
+  sa=$(psql_q "select id from users where role = 'super_admin' and status = 'active' order by created_at limit 1")
+  [ -n "$sa" ] || { echo "No active super admin found."; exit 1; }
+  docker compose exec -T postgres pg_dump -U wasly -Fc wasly > "backups/before-pilot-setup-$(date +%F-%H%M).dump"
+
+  echo "== Approved by the owner (still editable in the dashboard)"
+  now=$(date -u +%FT%TZ)
+  for item in zones_prices fees money_rules dispatch_rules contract staff push_firebase; do
+    psql_q "insert into app_settings (key, value, updated_by) values ('setup_done', jsonb_build_object('$item', jsonb_build_object('at', '$now', 'by', '$sa')), '$sa')
+            on conflict (key) do update set value = app_settings.value || excluded.value, updated_by = excluded.updated_by, updated_at = now()" >/dev/null
+    psql_q "insert into audit_log (actor_id, action, data) values ('$sa', 'setup.mark', jsonb_build_object('key', '$item', 'done', true, 'via', 'owner approval in chat'))" >/dev/null
+    echo "ticked: $item"
+  done
+
+  echo "== Pilot staff (placeholder numbers: replace them with real ones before login SMS goes on)"
+  while IFS='|' read -r phone role name; do
+    id=$(psql_q "insert into users (phone, name, role, status) values ('$phone', '$name', '$role', 'active') on conflict (phone) do nothing returning id")
+    [ -n "$id" ] && psql_q "insert into audit_log (actor_id, action, target_id, data) values ('$sa', 'staff.upsert', '$id', jsonb_build_object('phone', '$phone', 'role', '$role'))" >/dev/null
+    echo "$role: $(psql_q "select name || ' ' || phone || ' ' || status from users where phone = '$phone'")"
+  done <<'STAFF'
++218919990001|admin|مدير التجربة
++218919990002|dispatcher|موزّع التجربة
++218919990003|finance|خزينة التجربة
++218919990004|support|دعم التجربة
+STAFF
+
+  echo "== Office details on the server now (these tick themselves once filled in Settings)"
+  echo "driver office: $(psql_q "select coalesce(nullif(value->>'address', ''), 'EMPTY') || ' / hours: ' || coalesce(nullif(value->>'hours', ''), 'EMPTY') from app_settings where key = 'office'")"
+  echo "cash point: $(psql_q "select coalesce(nullif(value#>>'{cashPoint,address}', ''), 'EMPTY') || ' / hours: ' || coalesce(nullif(value#>>'{cashPoint,hours}', ''), 'EMPTY') from app_settings where key = 'finance'")"
+  echo "bank: $(psql_q "select coalesce(nullif(value#>>'{bank,bankName}', ''), 'EMPTY') || ' / ' || coalesce(nullif(value#>>'{bank,accountName}', ''), 'EMPTY') from app_settings where key = 'finance'")"
+}
+
 case "${1:-}" in
   check) check ;;
+  pilot-setup) pilot_setup ;;
   maps-key) maps_key ;;
   switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;
