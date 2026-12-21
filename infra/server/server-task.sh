@@ -2,6 +2,7 @@
 # One-off named tasks on the server, run by GitHub Actions (server-task.yml) as user wasly.
 #   server-task.sh check        read-only: what the server is and what it holds. Prints no secrets.
 #   server-task.sh switch       move to the real addresses (api., admin., wasl.com.ly, www); the old -test ones keep working.
+#   server-task.sh maps-key     store the Google server key read from stdin (never a command-line argument) in .env.
 # Only the tasks named here can run; there is no way to pass other commands.
 set -uo pipefail
 cd /opt/wasly
@@ -85,8 +86,25 @@ switch() {
   echo "== Done"
 }
 
+maps_key() {
+  local key
+  IFS= read -r key || true
+  key=$(printf '%s' "$key" | tr -d '[:space:]')
+  [ -n "$key" ] || { echo "No key received: add the GOOGLE_MAPS_SERVER_KEY secret on GitHub first."; exit 1; }
+  [[ "$key" =~ ^AIza[0-9A-Za-z_-]{35}$ ]] || { echo "That does not look like a Google API key (it should start with AIza and be 39 characters)."; exit 1; }
+  cp -p .env ".env.before-maps-key-$(date +%F-%H%M)"
+  env_set GOOGLE_MAPS_API_KEY "$key"
+  echo "GOOGLE_MAPS_API_KEY: $(filled GOOGLE_MAPS_API_KEY) (ends ${key: -4})"
+  echo "== Test: one address lookup for Martyrs' Square, Tripoli"
+  status=$(curl -s --max-time 10 "https://maps.googleapis.com/maps/api/geocode/json?latlng=32.8955,13.1810&language=ar&key=$key" | grep -o '"status" *: *"[A-Z_]*"' | head -1)
+  echo "Google answered: ${status:-nothing}"
+  echo "== Restart the API with the key"
+  docker compose up -d api 2>&1 | tail -n 5
+}
+
 case "${1:-}" in
   check) check ;;
+  maps-key) maps_key ;;
   switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;
 esac
