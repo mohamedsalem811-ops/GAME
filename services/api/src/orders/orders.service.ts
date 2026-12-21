@@ -28,6 +28,7 @@ import { eventsFor, recordEvent } from './events';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
+import { GeocodeService } from '../geo/geocode.service';
 import { FinanceService } from '../money/finance.service';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
@@ -97,6 +98,7 @@ export class OrdersService {
     private readonly photos: PhotosService,
     private readonly push: PushService,
     private readonly finance: FinanceService,
+    private readonly geocode: GeocodeService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -340,6 +342,7 @@ export class OrdersService {
       await recordEvent(tx, inserted[0].id, 'created', sellerId);
       return inserted;
     });
+    if (!row.dropArea) this.geocode.fillDropArea(row.id, row.dropLat, row.dropLng);
     return this.view(row, ctx);
   }
 
@@ -467,6 +470,7 @@ export class OrdersService {
       .returning();
     if (!updated) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
     await recordEvent(this.db, row.id, 'located', null, { moved: !!row.locationSharedAt });
+    if (!updated.dropArea) this.geocode.fillDropArea(updated.id, point.lat, point.lng);
     return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }
 

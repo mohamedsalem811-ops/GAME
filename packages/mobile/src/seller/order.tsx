@@ -9,6 +9,7 @@ import { useL } from '../i18n';
 import { pinLink, trackLink, useLoad, useSellerApi } from './data';
 import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';
+import { MapPin, PinMap } from '../pin-map';
 import type { PhotoView, SellerLiveView } from '@wasly/shared';
 
 export function SellerOrderScreen({ id }: { id: string }) {
@@ -132,6 +133,16 @@ export function SellerOrderScreen({ id }: { id: string }) {
           <Txt tone="onHeroMuted">{L(`جمع السائق ${toLyd(o.cashCollected)} د.ل`, `The driver collected LYD ${toLyd(o.cashCollected)}`)}</Txt>
         ) : null}
       </View>
+
+      {['pending', 'assigned', 'picked_up'].includes(o.status) ? (
+        <PinMap
+          pins={[
+            { lat: o.pickup.lat, lng: o.pickup.lng, kind: 'pickup', label: L('متجرك', 'Your shop') },
+            ...(o.drop.lat != null && o.drop.lng != null ? [{ lat: o.drop.lat, lng: o.drop.lng, kind: 'drop', label: o.recipient.name } as MapPin] : []),
+            ...(where?.driverAt ? [{ lat: where.driverAt.lat, lng: where.driverAt.lng, kind: 'driver', label: L('السائق', 'Your driver') } as MapPin] : []),
+          ]}
+        />
+      ) : null}
 
       {o.deliveryCode ? (
         <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>

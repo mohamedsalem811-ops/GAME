@@ -48,6 +48,7 @@ import { HealthController } from './health/health.controller';
 import { PricingService } from './pricing/pricing.service';
 import { AdminPricingController } from './pricing/admin-pricing.controller';
 import { OrdersService } from './orders/orders.service';
+import { GeocodeService } from './geo/geocode.service';
 import { SellerController } from './orders/seller.controller';
 import { PublicController } from './orders/public.controller';
 import { DiskFileStore, FILE_STORE } from './photos/file-store';
@@ -120,7 +121,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
       controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController, LegalController, CollectionController, PilotController, MonitorController, PublicSiteController, AdminWebsiteController],
-      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService],
+      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService, GeocodeService],
     };
   }
 

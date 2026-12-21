@@ -8,6 +8,7 @@ import { useAuth } from '../auth';
 import { useL } from '../i18n';
 import { PhotoPicker, PhotoUploads, usePhotoUploads } from '../photos';
 import { outbox, QueuedPath } from './outbox';
+import { MapPin, PinMap } from '../pin-map';
 import { sizeLabel, zoneName } from '../seller/labels';
 
 type L = ReturnType<typeof useL>['L'];
@@ -195,6 +196,8 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
           })}
         </Row>
       </View>
+
+      <PinMap pins={jobPins(job, L)} showsMe />
 
       {job.status === 'assigned' ? (
         job.arrivedPickupAt ? (
@@ -514,4 +517,13 @@ function ReleaseLink({ busy, onRelease }: { busy: boolean; onRelease: (body: { r
       <Button variant="ghost" title={L('تراجع، سأكمله', 'Never mind, I’ll do it')} onPress={() => setOpen(false)} />
     </Card>
   );
+}
+
+/** The stops still ahead: the shop until pickup (and on a return), then the recipient. */
+function jobPins(job: DriverJobView, L: (ar: string, en: string) => string): MapPin[] {
+  const shop: MapPin = { lat: job.pickup.lat, lng: job.pickup.lng, kind: 'pickup', label: job.seller.shopName ?? L('التاجر', 'The seller') };
+  const door: MapPin | null = job.drop.lat != null && job.drop.lng != null ? { lat: job.drop.lat, lng: job.drop.lng, kind: 'drop', label: job.recipient.name } : null;
+  if (job.status === 'picked_up') return door ? [door] : [];
+  if (job.status === 'failed') return [shop];
+  return door ? [shop, door] : [shop];
 }

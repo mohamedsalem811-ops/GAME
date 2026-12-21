@@ -1,0 +1,73 @@
+name: iPhone IPA (Sideloadly)
+
+# Builds an unsigned .ipa of the seller and/or driver app on a Mac runner, for
+# installing with Sideloadly (it signs the app with your own Apple ID).
+# Keep the bundle ID unchanged in Sideloadly (ly.com.wasl.seller / ly.com.wasl.driver):
+# the Google map key only works for those IDs.
+# Needs the repository secret GOOGLE_MAPS_IOS_KEY; without it the map stays blank.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        type: choice
+        options: [both, seller, driver]
+        default: both
+
+jobs:
+  ipa:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.app == 'both' && '["seller","driver"]' || format('["{0}"]', inputs.app)) }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      EXPO_PUBLIC_API_URL: https://api.wasl.com.ly
+      EXPO_PUBLIC_TRACK_URL: https://wasl.com.ly
+      EXPO_PUBLIC_SHOW_PROTOTYPES: '1'
+      UPDATES_CHANNEL: preview
+      GOOGLE_MAPS_IOS_KEY: ${{ secrets.GOOGLE_MAPS_IOS_KEY }}
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Newest Xcode
+        run: |
+          xc=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xc"
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile
+      - name: Build shared code
+        run: pnpm --filter @wasly/shared build
+      - name: Native project
+        working-directory: apps/${{ matrix.app }}
+        run: |
+          [ -n "$GOOGLE_MAPS_IOS_KEY" ] || echo "::warning::GOOGLE_MAPS_IOS_KEY secret is missing: the map will be blank."
+          npx expo prebuild --platform ios --clean --no-install
+          cd ios && pod install
+      - name: Build (unsigned)
+        working-directory: apps/${{ matrix.app }}/ios
+        run: |
+          ws=$(ls -d *.xcworkspace | head -1)
+          scheme="${ws%.xcworkspace}"
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 40
+          test -d "$RUNNER_TEMP/app.xcarchive/Products/Applications"
+      - name: Package .ipa
+        run: |
+          version=$(node -p "require('./apps/${{ matrix.app }}/app.json').expo.version")
+          cd "$RUNNER_TEMP" && rm -rf Payload && mkdir Payload
+          cp -R app.xcarchive/Products/Applications/*.app Payload/
+          zip -qry "wasly-${{ matrix.app }}-$version.ipa" Payload
+          ls -lh *.ipa
+          echo "IPA=$RUNNER_TEMP/wasly-${{ matrix.app }}-$version.ipa" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasly-${{ matrix.app }}-ipa
+          path: ${{ env.IPA }}
+          retention-days: 30
