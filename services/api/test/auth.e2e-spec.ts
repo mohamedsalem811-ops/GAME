@@ -152,4 +152,85 @@ describeDb('auth flow (e2e)', () => {
       .send({ phone: '0955555555', role: 'admin' })
       .expect(403);
   });
+
+  describe('passwords', () => {
+    const phone = '0945555555';
+    const e164 = '+218945555555';
+    const tok = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+    it('a new number confirms by SMS code, then must set a password', async () => {
+      const first = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'whatever1' }).expect(409);
+      expect(first.body.error).toBe('password_not_set');
+      const res = await login(phone, 'seller');
+      expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({ hasPassword: false, mustChangePassword: false });
+      const weak = await http().post('/api/auth/password').set(tok(res.body.accessToken)).send({ password: '12345678' }).expect(400);
+      expect(weak.body.error).toBe('password_too_easy');
+      const set = await http().post('/api/auth/password').set(tok(res.body.accessToken)).send({ password: 'shop-tripoli-1' }).expect(200);
+      expect(set.body.user).toMatchObject({ hasPassword: true, mustChangePassword: false });
+      // The old session ended: password changes sign out everywhere else.
+      await http().post('/api/auth/refresh').send({ refreshToken: res.body.refreshToken }).expect(401);
+    });
+
+    it('signs in with the password, and locks the number after 5 wrong ones', async () => {
+      const ok = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(200);
+      expect(ok.body.user.phone).toBe(e164);
+      for (let i = 0; i < 5; i++) {
+        const bad = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'nope-nope' }).expect(401);
+        expect(bad.body.error).toBe('wrong_password');
+      }
+      const locked = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(429);
+      expect(locked.body.error).toBe('too_many_attempts');
+      await kv.del(`pw:fail:${e164}`);
+    });
+
+    it('changing the password needs the current one', async () => {
+      const s = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(200);
+      const no = await http().post('/api/auth/password').set(tok(s.body.accessToken)).send({ password: 'new-pass-22' }).expect(400);
+      expect(no.body.error).toBe('current_password_needed');
+      await http().post('/api/auth/password').set(tok(s.body.accessToken)).send({ password: 'new-pass-22', currentPassword: 'shop-tripoli-1' }).expect(200);
+      await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'new-pass-22' }).expect(200);
+    });
+
+    it('a forgotten password: the SMS code signs in, but a new password comes first, and phone keys are removed', async () => {
+      const s = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'new-pass-22' }).expect(200);
+      const key = await http().post('/api/auth/device').set(tok(s.body.accessToken)).send({ label: 'iPhone' }).expect(201);
+      const viaKey = await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(200);
+      expect(viaKey.body.user.phone).toBe(e164);
+      await http().post('/api/auth/device/login').send({ ...key.body, secret: 'x'.repeat(43), app: 'seller' }).expect(401);
+
+      const reset = await login(phone, 'seller');
+      expect(reset.body.user.mustChangePassword).toBe(true);
+      // Face ID keys stop working until the new password is set and they are turned on again.
+      await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(401);
+      const set = await http().post('/api/auth/password').set(tok(reset.body.accessToken)).send({ password: 'fresh-pass-33' }).expect(200);
+      expect(set.body.user.mustChangePassword).toBe(false);
+      await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(401);
+      const methods = await http().get('/api/auth/methods').set(tok(set.body.accessToken)).expect(200);
+      expect(methods.body).toMatchObject({ hasPassword: true, devices: [], passkeys: [] });
+    });
+
+    it('the super admin gives a temporary password; it must be changed at first sign-in', async () => {
+      const admin = await login('0910000000', 'admin');
+      const staff = await http().post('/api/admin/staff').set(tok(admin.body.accessToken)).send({ phone: '0917777777', role: 'finance', name: 'Finance' }).expect(201);
+      await http().post(`/api/admin/users/${staff.body.id}/temporary-password`).set(tok(admin.body.accessToken)).send({ password: 'temp-pass-44' }).expect(200);
+      const first = await http().post('/api/auth/login').send({ phone: '0917777777', app: 'admin', password: 'temp-pass-44' }).expect(200);
+      expect(first.body.user).toMatchObject({ role: 'finance', mustChangePassword: true });
+      await http().post('/api/auth/password').set(tok(first.body.accessToken)).send({ password: 'my-own-pass-55' }).expect(200);
+      // Staff cannot hand out passwords.
+      const fin = await http().post('/api/auth/login').send({ phone: '0917777777', app: 'admin', password: 'my-own-pass-55' }).expect(200);
+      await http().post(`/api/admin/users/${staff.body.id}/temporary-password`).set(tok(fin.body.accessToken)).send({ password: 'temp-pass-66' }).expect(403);
+    });
+
+    it('offers passkey sign-in options without an account', async () => {
+      const res = await http().post('/api/auth/passkey/login/options').send({}).expect(200);
+      expect(res.body.challengeId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(res.body.options.rpId).toBe('localhost');
+      const bad = await http()
+        .post('/api/auth/passkey/login')
+        .send({ challengeId: res.body.challengeId, app: 'admin', response: { id: 'abc', rawId: 'abc', type: 'public-key', response: {} } })
+        .expect(401);
+      expect(bad.body.error).toBe('passkey_failed');
+    });
+  });
 });

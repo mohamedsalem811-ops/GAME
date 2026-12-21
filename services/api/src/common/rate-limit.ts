@@ -51,7 +51,7 @@ function bucketsFor(path: string, limits: RateLimits): [string, Limit, boolean][
   const out: [string, Limit, boolean][] = [['any', limits.any, false]];
   if (path === '/api/auth/otp/request') {
     out.push(['otp', limits.otpRequest, false], ['otp-all', limits.otpRequestAll, true]);
-  } else if (path === '/api/auth/otp/verify') {
+  } else if (path === '/api/auth/otp/verify' || path === '/api/auth/login' || path === '/api/auth/device/login' || path === '/api/auth/passkey/login') {
     out.push(['verify', limits.otpVerify, false]);
   } else if (path.startsWith('/api/public/')) {
     out.push(['public', limits.public, false]);

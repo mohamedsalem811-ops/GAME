@@ -10,7 +10,7 @@ import { ConnectionBar } from '../connection-bar';
 import { installErrorReporting } from '../error-report';
 
 function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: string[] }) {
-  const { user, ready } = useAuth();
+  const { user, ready, needsPassword } = useAuth();
   const { colors, dark } = useTheme();
   if (!ready) return null;
   return (
@@ -18,7 +18,11 @@ function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: s
       <StatusBar style={dark ? 'light' : 'dark'} />
       {user ? <PushSetup app={app} /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-        <Stack.Protected guard={!!user}>
+        {/* Signed in without a password of their own: choose one before anything else. */}
+        <Stack.Protected guard={!!user && needsPassword}>
+          <Stack.Screen name="password" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user && !needsPassword}>
           {screens.map((name) => (
             <Stack.Screen key={name} name={name} />
           ))}

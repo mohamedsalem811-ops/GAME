@@ -88,6 +88,11 @@ export const users = pgTable('users', {
   /** The terms version this person last accepted in the app, and when. Sellers must accept before ordering. */
   termsAcceptedVersion: integer('terms_accepted_version'),
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+  /** scrypt: "scrypt$N$r$p$salt$hash", base64url parts. Null until the person sets one. */
+  passwordHash: text('password_hash'),
+  /** Signed in with an SMS code or a temporary password: must choose a new password first. */
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
+  passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
   ...timestamps,
 });
 
@@ -140,6 +145,38 @@ export const driverProfiles = pgTable(
   },
   // Dispatch looks for online drivers near a pickup.
   (t) => [index('driver_profiles_online_pos_idx').on(t.lastLat, t.lastLng).where(sql`online`)],
+);
+
+/** Face ID / fingerprint sign-in on one phone: the phone keeps the secret behind its own lock. */
+export const deviceKeys = pgTable(
+  'device_keys',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    secretHash: text('secret_hash').notNull(),
+    label: text('label').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  },
+  (t) => [index('device_keys_user_idx').on(t.userId)],
+);
+
+/** Passkeys for the dashboard (Face ID, Touch ID, Windows Hello, a security key). */
+export const passkeys = pgTable(
+  'passkeys',
+  {
+    /** The credential id, base64url. */
+    id: text('id').primaryKey(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    /** The public key, base64url. */
+    publicKey: text('public_key').notNull(),
+    counter: integer('counter').notNull().default(0),
+    transports: jsonb('transports').$type<string[]>(),
+    label: text('label').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  },
+  (t) => [index('passkeys_user_idx').on(t.userId)],
 );
 
 export const refreshTokens = pgTable(

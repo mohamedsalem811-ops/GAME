@@ -30,12 +30,59 @@ export type VerifyOtpInput = z.input<typeof verifyOtpSchema>;
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(10) });
 
+/**
+ * Passwords: everyone signs in with one. An SMS code is only for confirming a new
+ * number at sign-up, or for setting a new password when it is forgotten.
+ */
+export const PASSWORD_MIN = 8;
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN, 'password_too_short')
+  .max(128, 'password_too_long')
+  // Not only digits repeated or in a run, the easiest to guess.
+  .refine((p) => !/^(.)\1+$/.test(p) && !'01234567890123456789'.includes(p) && !'98765432109876543210'.includes(p), 'password_too_easy');
+
+export const passwordLoginSchema = z.object({
+  phone: phoneSchema,
+  app: z.enum(CLIENT_APPS),
+  password: z.string().min(1).max(128),
+});
+
+export const setPasswordSchema = z.object({
+  password: passwordSchema,
+  /** Needed to change a password the person already has, unless they just confirmed by SMS code. */
+  currentPassword: z.string().max(128).optional(),
+});
+
+/** Face ID / fingerprint on a phone: the app keeps a secret behind the phone's lock and trades it for a session. */
+export const deviceKeyCreateSchema = z.object({ label: z.string().trim().min(1).max(60) });
+export const deviceLoginSchema = z.object({
+  deviceId: z.string().uuid(),
+  secret: z.string().min(32).max(200),
+  app: z.enum(CLIENT_APPS),
+});
+export interface DeviceKeyCreated {
+  deviceId: string;
+  secret: string;
+}
+
+/** Sign-in methods a person has set up, for their account page. */
+export interface SignInMethods {
+  hasPassword: boolean;
+  passkeys: { id: string; label: string; createdAt: string; lastUsedAt: string | null }[];
+  devices: { id: string; label: string; createdAt: string; lastUsedAt: string | null }[];
+}
+
 export const userSchema = z.object({
   id: z.string(),
   phone: z.string(),
   name: z.string().nullable(),
   role: z.enum(ROLES),
   status: z.enum(['active', 'pending', 'suspended']),
+  /** Has set a password. Without one, the apps ask for it before anything else. */
+  hasPassword: z.boolean(),
+  /** Signed in with an SMS code or a temporary password: must choose a new password first. */
+  mustChangePassword: z.boolean(),
 });
 export type PublicUser = z.infer<typeof userSchema>;
 
@@ -110,6 +157,14 @@ export const API_ERRORS = [
   'in_progress',
   'balance_not_settled',
   'has_active_orders',
+  'wrong_password',
+  'password_not_set',
+  'password_too_short',
+  'password_too_long',
+  'password_too_easy',
+  'current_password_needed',
+  'passkey_failed',
+  'device_key_invalid',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
 

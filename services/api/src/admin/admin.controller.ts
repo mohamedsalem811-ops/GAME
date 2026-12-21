@@ -1,9 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { phoneSchema, STAFF_ROLES, storeReviewSchema } from '@wasly/shared';
+import { passwordSchema, phoneSchema, STAFF_ROLES, storeReviewSchema } from '@wasly/shared';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { ZodPipe } from '../common/zod-pipe';
 import { LoginSmsService } from '../auth/login-sms.service';
+import { SignInService } from '../auth/sign-in.service';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
 import type { AccessPayload } from '../auth/tokens.service';
 import { DEV_SMS_LOG_KEY } from '../sms/sms-sender';
@@ -15,6 +16,8 @@ const upsertStaffSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
 });
 
+const temporaryPasswordSchema = z.object({ password: passwordSchema });
+
 const loginSmsSchema = z.object({ enabled: z.boolean() });
 
 @Controller('admin')
@@ -24,7 +27,23 @@ export class AdminController {
     private readonly users: UsersService,
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly loginSms: LoginSmsService,
+    private readonly signIn: SignInService,
   ) {}
+
+  /**
+   * A temporary password for a staff member, driver or seller. They sign in with it once
+   * and must choose their own. Only the super admin; never another super admin.
+   */
+  @Post('users/:id/temporary-password')
+  @HttpCode(200)
+  @Roles('super_admin')
+  async temporaryPassword(
+    @CurrentUser() actor: AccessPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(temporaryPasswordSchema)) body: z.output<typeof temporaryPasswordSchema>,
+  ) {
+    return toPublicUser(await this.signIn.setTemporaryPassword(actor.sub, id, body.password));
+  }
 
   @Get('staff')
   @Roles('super_admin', 'admin')

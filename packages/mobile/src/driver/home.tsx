@@ -1,3 +1,4 @@
+import { SignInSettings } from '../screens/sign-in-settings';
 import { useState } from 'react';
 import { Linking, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
@@ -110,6 +111,7 @@ export function DriverHomeScreen() {
         <Button variant="ghost" title={L('النماذج التجريبية (الخطوة 2)', 'Step 2 prototypes')} onPress={() => router.push('/proto' as never)} />
       ) : null}
       {d ? <AccountPrivacy /> : null}
+      <SignInSettings />
       <Button variant="ghost" icon="door" title={L('تسجيل الخروج', 'Log out')} onPress={signOut} />
     </Screen>
   );

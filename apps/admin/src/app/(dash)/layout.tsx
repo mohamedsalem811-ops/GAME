@@ -19,6 +19,8 @@ import type { MonitorView, SupportCounts } from '@wasly/shared';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   if (!user) redirect('/login');
+  // Everyone has a password of their own before using the dashboard.
+  if (!user.hasPassword || user.mustChangePassword) redirect('/password');
   const { lang, t } = await getT();
   const setupLeft = user.role === 'super_admin' ? ((await setupStatus())?.filter((i) => !i.done && i.phase === 'pilot').length ?? 0) : 0;
   const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
@@ -88,6 +90,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <div className="spacer" />
         <div>{user.name ?? <bdi dir="ltr">{formatLibyanPhone(user.phone)}</bdi>}</div>
         <div className="muted">{t(`role.${user.role}` as MessageKey)}</div>
+        <Link href="/account">{L('الدخول والأمان', 'Sign-in & security')}</Link>
         <LanguageToggle to={lang === 'ar' ? 'en' : 'ar'} label={t('lang.switch')} />
         <LogoutButton label={t('auth.logout')} />
         </SidebarNav>

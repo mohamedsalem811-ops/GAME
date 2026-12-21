@@ -24,7 +24,8 @@ export function CodeScreen() {
     setError(null);
     try {
       await verifyCode(code);
-      router.replace('/home');
+      // A new password comes first (the index route sends there when one is needed).
+      router.replace('/');
     } catch (err) {
       setError(errorMessage(lang, (err as Error).message));
     } finally {

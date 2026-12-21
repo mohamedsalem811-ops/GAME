@@ -68,8 +68,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   staff: {
     ar: 'إضافة موظفي التجربة',
     en: 'Add the pilot staff',
-    howAr: 'أضاف Claude أربعة حسابات تجربة بأرقام مؤقتة (091 999 0001 إلى 0004): مدير، موزّع، خزينة، دعم. رمز دخولها يظهر في صفحة «رموز الدخول». أضف الموظفين الحقيقيين بأرقامهم من صفحة «الموظفون»، وأوقف الحسابات المؤقتة حين لا تحتاجها.',
-    howEn: 'Claude added four pilot accounts with placeholder numbers (091 999 0001 to 0004): admin, dispatcher, finance, support. Their login code shows on the Login codes page. Add the real staff with their numbers on the Staff page, and suspend the placeholder accounts when you no longer need them.',
+    howAr: 'أضاف Claude أربعة حسابات تجربة بأرقام مؤقتة (091 999 0001 إلى 0004): مدير، موزّع، خزينة، دعم. أعطِ كل واحد «كلمة مرور مؤقتة» من صفحة «الموظفون»؛ يغيّرها عند أول دخول. أضف الموظفين الحقيقيين بأرقامهم من صفحة «الموظفون»، وأوقف الحسابات المؤقتة حين لا تحتاجها.',
+    howEn: 'Claude added four pilot accounts with placeholder numbers (091 999 0001 to 0004): admin, dispatcher, finance, support. Give each one a "Temporary password" from the Staff page; they change it at first sign-in. Add the real staff with their numbers on the Staff page, and suspend the placeholder accounts when you no longer need them.',
     href: '/staff',
   },
   street_test: {
@@ -86,10 +86,10 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     href: '/money',
   },
   login_sms: {
-    ar: 'رسائل رمز الدخول (رسالة)',
-    en: 'Login SMS (Resala)',
-    howAr: 'موقوفة الآن بقرارك حتى نهاية التجربة. رموز الدخول تظهر في صفحة «رموز الدخول» في لوحة التحكم (ويصل رمزك أنت برسالة). قبل تشغيلها: اشحن رصيد «رسالة»، واصنع مفتاحًا جديدًا وأعطه لـClaude عبر GitHub لا في المحادثة، واستبدل أرقام موظفي التجربة المؤقتة بأرقامهم الحقيقية.',
-    howEn: 'Off for now, by your decision, until after the pilot test. Login codes show on the dashboard\'s Login codes page (yours still comes by SMS). Before turning it on: top up Resala, make a new key and give it to Claude through GitHub, never in the chat, and replace the placeholder pilot staff numbers with their real ones.',
+    ar: 'رسائل تأكيد الرقم (رسالة)',
+    en: 'Number-confirmation SMS (Resala)',
+    howAr: 'الدخول الآن بكلمة المرور (أو البصمة ومفتاح المرور) للجميع. الرسالة فقط لتأكيد رقم جديد عند التسجيل، ولمن نسي كلمة المرور. موقوفة الآن بقرارك حتى نهاية التجربة: الرموز تظهر في صفحة «رموز الدخول» (ويصل رمزك أنت برسالة). قبل تشغيلها: اشحن رصيد «رسالة»، واصنع مفتاحًا جديدًا وأعطه لـClaude عبر GitHub لا في المحادثة، واستبدل أرقام موظفي التجربة المؤقتة بأرقامهم الحقيقية.',
+    howEn: 'Everyone now signs in with a password (or fingerprint / passkey). SMS is only for confirming a new number at sign-up, and for a forgotten password. Off for now, by your decision, until after the pilot test: codes show on the Login codes page (yours still comes by SMS). Before turning it on: top up Resala, make a new key and give it to Claude through GitHub, never in the chat, and replace the placeholder pilot staff numbers with their real ones.',
     href: '/sms-log',
   },
   privacy_terms: {

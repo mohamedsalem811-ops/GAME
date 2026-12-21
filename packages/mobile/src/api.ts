@@ -97,5 +97,9 @@ export const api = {
     call<AuthTokens>('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
   logout: (refreshToken: string) =>
     call<void>('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
+  login: (phone: string, password: string, app: ClientApp) =>
+    call<AuthTokens>('/auth/login', { method: 'POST', body: JSON.stringify({ phone, password, app }) }),
+  deviceLogin: (deviceId: string, secret: string, app: ClientApp) =>
+    call<AuthTokens>('/auth/device/login', { method: 'POST', body: JSON.stringify({ deviceId, secret, app }) }),
   me: (token: string) => call<PublicUser>('/me', { token }),
 };

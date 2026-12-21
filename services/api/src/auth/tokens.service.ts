@@ -81,4 +81,12 @@ export class TokensService {
       .set({ revokedAt: new Date() })
       .where(eq(refreshTokens.tokenHash, sha256(refreshToken)));
   }
+
+  /** Signs the person out everywhere: after a password change or reset. */
+  async revokeAllFor(userId: string): Promise<void> {
+    await this.db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+  }
 }

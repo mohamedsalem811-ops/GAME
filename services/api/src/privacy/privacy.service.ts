@@ -4,7 +4,7 @@ import { DEFAULT_PRIVACY_SETTINGS, PrivacySettings, privacySettingsSchema } from
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, sellerProfiles, supportMessages, users } from '../db/schema';
+import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, deviceKeys, passkeys, sellerProfiles, supportMessages, users } from '../db/schema';
 import { FILE_STORE, FileStore } from '../photos/file-store';
 import { SupportService } from '../support/support.service';
 
@@ -156,7 +156,7 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
     const papers = await this.db.transaction(async (tx) => {
       await tx
         .update(users)
-        .set({ phone: `deleted:${userId}`, name: null, status: 'suspended', deletedAt: now, deletionRequestedAt: u.deletionRequestedAt ?? now, updatedAt: now })
+        .set({ phone: `deleted:${userId}`, name: null, passwordHash: null, mustChangePassword: false, status: 'suspended', deletedAt: now, deletionRequestedAt: u.deletionRequestedAt ?? now, updatedAt: now })
         .where(eq(users.id, userId));
       await tx
         .update(sellerProfiles)
@@ -169,6 +169,8 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
       await tx.delete(pickupAddresses).where(eq(pickupAddresses.sellerId, userId));
       await tx.delete(pushTokens).where(eq(pushTokens.userId, userId));
       await tx.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
+      await tx.delete(deviceKeys).where(eq(deviceKeys.userId, userId));
+      await tx.delete(passkeys).where(eq(passkeys.userId, userId));
       const signed = tx.select({ id: driverContracts.signaturePhotoId }).from(driverContracts);
       const removed = await tx
         .delete(photos)

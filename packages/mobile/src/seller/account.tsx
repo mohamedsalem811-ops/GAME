@@ -1,3 +1,4 @@
+import { SignInSettings } from '../screens/sign-in-settings';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -79,6 +80,8 @@ export function SellerAccountScreen() {
           {user.phone}
         </Txt>
       ) : null}
+
+      <SignInSettings />
 
       <Section title={L('بياناتك', 'Your details')}>
         <Field label={L('اسمك', 'Your name')} value={name} onChangeText={(v) => (setName(v), setSaved(false))} />

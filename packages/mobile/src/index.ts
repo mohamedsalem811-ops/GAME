@@ -3,6 +3,8 @@ export { CrashScreen as ErrorBoundary } from './screens/crash-screen';
 export { reportError } from './error-report';
 export { PhoneScreen } from './screens/phone-screen';
 export { CodeScreen } from './screens/code-screen';
+export { PasswordScreen } from './screens/password-screen';
+export { SignInSettings } from './screens/sign-in-settings';
 export { useAuth } from './auth';
 export { useI18n } from './i18n';
 export { API_URL } from './api';

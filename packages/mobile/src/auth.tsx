@@ -1,6 +1,8 @@
 import { currentPushToken, setPushToken } from './push-token';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
+import type { AuthTokens, ClientApp, DeviceKeyCreated, PublicUser } from '@wasly/shared';
+import { Platform } from 'react-native';
+import { biometricAvailable, DeviceMark, deviceMark, forgetDeviceKey, readDeviceSecret, saveDeviceKey } from './biometric';
 import { api, ApiRequestError, call, type CallInit } from './api';
 import { storage } from './storage';
 import { clearWork } from './driver/work-cache';
@@ -15,6 +17,17 @@ interface AuthValue {
   pendingPhone: string | null;
   requestCode: (phone: string) => Promise<void>;
   verifyCode: (code: string) => Promise<void>;
+  /** Signs in with the password. Throws 'password_not_set' when the number has none yet. */
+  loginWithPassword: (phone: string, password: string) => Promise<void>;
+  /** Signed in, but must choose a password before anything else. */
+  needsPassword: boolean;
+  setPassword: (password: string, currentPassword?: string) => Promise<void>;
+  /** Face ID / fingerprint: can this phone do it, and is it set up (for which number)? */
+  biometric: { available: boolean; mark: DeviceMark | null };
+  enableBiometric: (prompt: string) => Promise<void>;
+  /** False when cancelled. */
+  loginWithBiometric: (prompt: string) => Promise<boolean>;
+  disableBiometric: () => Promise<void>;
   logout: () => Promise<void>;
   resetPhone: () => void;
   /** Calls the API as the logged-in user, refreshing the session once if it expired. */
@@ -27,6 +40,10 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
   const [user, setUser] = useState<PublicUser | null>(null);
   const [ready, setReady] = useState(false);
   const [pendingPhone, setPendingPhone] = useState<string | null>(null);
+  const [mark, setMark] = useState<DeviceMark | null>(null);
+  useEffect(() => {
+    deviceMark().then(setMark);
+  }, []);
 
   const access = useRef<string | null>(null);
   const refreshing = useRef<Promise<void> | null>(null);
@@ -118,9 +135,52 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
         setUser(null);
       },
       resetPhone: () => setPendingPhone(null),
+      async loginWithPassword(phone, password) {
+        await save(await api.login(phone, password, app));
+      },
+      needsPassword: !!user && (!user.hasPassword || user.mustChangePassword),
+      async setPassword(password, currentPassword) {
+        const tokens = await request<AuthTokens>('/auth/password', { method: 'POST', body: JSON.stringify({ password, currentPassword }) });
+        await save(tokens);
+        // A reset removes this phone's Face ID key on the server; forget it here too.
+        if (user?.mustChangePassword) {
+          await forgetDeviceKey();
+          setMark(null);
+        }
+      },
+      biometric: { available: biometricAvailable(), mark },
+      async enableBiometric(prompt) {
+        if (!user) return;
+        const label = `${Platform.OS === 'ios' ? 'iPhone' : 'Android'} · ${app === 'driver' ? 'Driver' : 'Seller'}`;
+        const key = await request<DeviceKeyCreated>('/auth/device', { method: 'POST', body: JSON.stringify({ label }) });
+        const next = { deviceId: key.deviceId, phone: user.phone };
+        await saveDeviceKey(next, key.secret, prompt);
+        setMark(next);
+      },
+      async loginWithBiometric(prompt) {
+        if (!mark) return false;
+        const secret = await readDeviceSecret(prompt);
+        if (!secret) return false;
+        try {
+          await save(await api.deviceLogin(mark.deviceId, secret, app));
+          return true;
+        } catch (err) {
+          // The key was removed (password reset, or from another place): set it up again later.
+          if ((err as ApiRequestError).status === 401) {
+            await forgetDeviceKey();
+            setMark(null);
+          }
+          throw err;
+        }
+      },
+      async disableBiometric() {
+        if (mark) await request(`/auth/device/${mark.deviceId}`, { method: 'DELETE' }).catch(() => undefined);
+        await forgetDeviceKey();
+        setMark(null);
+      },
       request,
     }),
-    [app, user, ready, pendingPhone, save, request],
+    [app, user, ready, pendingPhone, save, request, mark],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
