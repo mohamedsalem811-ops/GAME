@@ -6,7 +6,7 @@ on:
     inputs:
       task:
         type: choice
-        options: [check, switch, maps-key, pilot-setup]
+        options: [check, switch, maps-key, pilot-setup, offsite]
         default: check
 
 jobs:
@@ -28,6 +28,16 @@ jobs:
           # Sent over stdin only for the maps-key task, so it never appears in a command line or log.
           MAPS_KEY: ${{ inputs.task == 'maps-key' && secrets.GOOGLE_MAPS_SERVER_KEY || '' }}
           WEB_KEY: ${{ inputs.task == 'maps-key' && secrets.GOOGLE_MAPS_WEB_KEY || '' }}
+          # The Cloudflare R2 keys, likewise only for the offsite task.
+          R2_ACCOUNT: ${{ inputs.task == 'offsite' && secrets.R2_ACCOUNT_ID || '' }}
+          R2_KEY: ${{ inputs.task == 'offsite' && secrets.R2_ACCESS_KEY_ID || '' }}
+          R2_SECRET: ${{ inputs.task == 'offsite' && secrets.R2_SECRET_ACCESS_KEY || '' }}
+          R2_BUCKET: ${{ inputs.task == 'offsite' && secrets.R2_BUCKET || '' }}
         run: |
           scp infra/server/server-task.sh infra/server/production-check.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
-          printf '%s\n%s\n' "$MAPS_KEY" "$WEB_KEY" | ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh /opt/wasly/production-check.sh && /opt/wasly/server-task.sh $TASK"
+          if [ "$TASK" = offsite ]; then
+            input=$(printf '%s\n%s\n%s\n%s\n' "$R2_ACCOUNT" "$R2_KEY" "$R2_SECRET" "$R2_BUCKET")
+          else
+            input=$(printf '%s\n%s\n' "$MAPS_KEY" "$WEB_KEY")
+          fi
+          printf '%s\n' "$input" | ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh /opt/wasly/production-check.sh && /opt/wasly/server-task.sh $TASK"

@@ -88,6 +88,43 @@ switch() {
   echo "== Done"
 }
 
+offsite() {
+  # Four lines on stdin: Cloudflare account id, access key id, secret, bucket.
+  local account key secret bucket
+  IFS= read -r account || true
+  IFS= read -r key || true
+  IFS= read -r secret || true
+  IFS= read -r bucket || true
+  account=$(echo "$account" | tr -d '[:space:]'); key=$(echo "$key" | tr -d '[:space:]')
+  secret=$(echo "$secret" | tr -d '[:space:]'); bucket=$(echo "$bucket" | tr -d '[:space:]')
+  bucket=${bucket:-wasly-backups}
+  local bad=0
+  [[ "$account" =~ ^[0-9a-f]{32}$ ]] || { echo "R2_ACCOUNT_ID does not look like a Cloudflare account id (32 letters/digits)"; bad=1; }
+  [[ "$key" =~ ^[0-9A-Za-z]{20,64}$ ]] || { echo "R2_ACCESS_KEY_ID looks wrong"; bad=1; }
+  [[ "$secret" =~ ^[0-9A-Za-z]{40,128}$ ]] || { echo "R2_SECRET_ACCESS_KEY looks wrong"; bad=1; }
+  [[ "$bucket" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "R2_BUCKET looks wrong"; bad=1; }
+  [ $bad = 0 ] || exit 1
+  echo "Keys look right (access key ends ${key: -4})."
+  cp .env ".env.bak-$(date +%s)"
+  env_set RCLONE_CONFIG_OFFSITE_TYPE s3
+  env_set RCLONE_CONFIG_OFFSITE_PROVIDER Cloudflare
+  env_set RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID "$key"
+  env_set RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY "$secret"
+  env_set RCLONE_CONFIG_OFFSITE_ENDPOINT "https://$account.r2.cloudflarestorage.com"
+  env_set RCLONE_CONFIG_OFFSITE_ACL private
+  env_set RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET true
+  env_set OFFSITE_PATH "$bucket"
+  echo "== Running a backup now and copying it to R2"
+  /opt/wasly/backup.sh </dev/null
+  echo "== What is in the bucket"
+  local env_file; env_file=$(mktemp); grep '^RCLONE_' .env > "$env_file"
+  docker run --rm --env-file "$env_file" rclone/rclone lsl "offsite:$bucket" --max-depth 1 </dev/null
+  docker run --rm --env-file "$env_file" rclone/rclone size "offsite:$bucket" </dev/null
+  rm -f "$env_file"
+  echo "Last off-site copy: $(cat backups/.offsite-ok)"
+  docker compose up -d api </dev/null 2>&1 | tail -2
+}
+
 maps_key() {
   # Two lines on stdin: the server key (Geocoding), then the web key (map pictures). Either may be empty.
   local server web
@@ -150,6 +187,7 @@ case "${1:-}" in
   check) check ;;
   pilot-setup) pilot_setup ;;
   maps-key) maps_key ;;
+  offsite) offsite ;;
   switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;
 esac
