@@ -120,8 +120,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   google_maps: {
     ar: 'مفتاح خرائط Google',
     en: 'Google Maps key',
-    howAr: 'لدبابيس الخريطة داخل التطبيق. أرسله إلى Claude عبر النموذج الآمن، لا في المحادثة. يُعلَّم تلقائيًا حين يُضاف على الخادم.',
-    howEn: 'For map pins inside the app. Send it to Claude through the secure form, not in the chat. Marked done automatically once it is on the server.',
+    howAr: 'لدبابيس الخريطة داخل التطبيق. مفتاحان: مفتاح التطبيقات (Maps SDK لأندرويد وiOS فقط، مقيّد بالتطبيقين ly.com.wasl.seller وly.com.wasl.driver) ومفتاح الخادم (Geocoding API فقط، مقيّد بعنوان الخادم 102.203.203.69). أرسلهما إلى Claude عبر النموذج الآمن، لا في المحادثة. بعد نشر التطبيقين على Google Play: أضف بصمة SHA-1 الثانية لكل تطبيق إلى مفتاح التطبيقات، من Play Console ← التطبيق ← Test and release ← App integrity ← App signing key certificate. يُعلَّم تلقائيًا حين يُضاف على الخادم.',
+    howEn: 'For map pins inside the app. Two keys: an app key (Maps SDK for Android and iOS only, limited to ly.com.wasl.seller and ly.com.wasl.driver) and a server key (Geocoding API only, limited to the server address 102.203.203.69). Send both to Claude through the secure form, not in the chat. Once the apps are on Google Play: add each app\'s second SHA-1 to the app key, from Play Console → the app → Test and release → App integrity → App signing key certificate. Marked done automatically once it is on the server.',
   },
   map_tiles: {
     ar: 'مزوّد صور الخريطة',
