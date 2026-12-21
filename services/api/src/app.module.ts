@@ -59,6 +59,7 @@ import { SellerController } from './orders/seller.controller';
 import { PublicController } from './orders/public.controller';
 import { MyPlacesController } from './orders/my-places.controller';
 import { MyPlacesService } from './orders/my-places.service';
+import { WindowsService } from './orders/windows.service';
 import { DiskFileStore, FILE_STORE } from './photos/file-store';
 import { PhotosService } from './photos/photos.service';
 import { PhotosController } from './photos/photos.controller';
@@ -140,7 +141,7 @@ export class AppModule implements OnApplicationBootstrap, OnApplicationShutdown 
       module: AppModule,
       imports: [CoreModule.forRoot(config, kv), DbModule, JwtModule.register({})],
       controllers: [AuthController, AdminController, HealthController, SellerController, PublicController, AdminPricingController, PhotosController, DriverController, AdminDriversController, SetupController, DriverWorkController, AdminDispatchController, PushController, VoiceController, MoneyController, TowerController, PeopleController, SupportController, AdminSupportController, PublicSupportController, ReportsController, OfficeOrdersController, ErrorReportController, AdminErrorsController, PrivacyController, PublicPrivacyController, LegalController, CollectionController, PilotController, MonitorController, PublicSiteController, AdminWebsiteController, AdminFeaturesController, AdminAddressesController, SellerBankAccountController, AdminBankAccountsController, AdminBankPayoutsController, AdminPayoutBatchesController, AdminStatementsController, SellerDocsController, PublicSellerDocsController, MyPlacesController],
-      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, FeaturesService, AddressesService, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, SignInService, PasskeyService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, DocumentExpiryService, SellerSummaryService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, BankAccountsService, PayoutsService, PayoutBatchesService, StatementsService, SellerDocsService, PlacesService, MyPlacesService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService, GeocodeService],
+      providers: [{ provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor }, { provide: APP_FILTER, useClass: ErrorLogFilter }, FeaturesService, AddressesService, WebsiteService, ErrorsService, PrivacyService, CollectionService, PilotService, MonitorService, UsersService, LoginSmsService, OtpService, TokensService, SignInService, PasskeyService, AuthService, AuthGuard, PricingService, OrdersService, PhotosService, DriversService, DocumentExpiryService, SellerSummaryService, SetupService, DispatchService, JobService, PushService, TrackingService, ChatService, VoiceService, FinanceService, BankAccountsService, PayoutsService, PayoutBatchesService, StatementsService, SellerDocsService, PlacesService, MyPlacesService, WindowsService, TowerService, PeopleService, SupportService, ReportsService, OfficeOrdersService, GeocodeService],
     };
   }
 

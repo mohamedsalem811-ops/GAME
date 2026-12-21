@@ -169,6 +169,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg },
       photoUrl: photo?.url ?? null,
       handling: order.handling,
+      window: order.windowKind && order.windowStart && order.windowEnd ? { kind: order.windowKind, start: order.windowStart.toISOString(), end: order.windowEnd.toISOString() } : null,
     };
   }
 
@@ -291,6 +292,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       noteVoice: order.noteVoiceKey && order.noteVoiceSeconds ? this.voice.view(order.noteVoiceKey, order.noteVoiceSeconds) : null,
       photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
       handling: order.handling,
+      window: order.windowKind && order.windowStart && order.windowEnd ? { kind: order.windowKind, start: order.windowStart.toISOString(), end: order.windowEnd.toISOString() } : null,
       tryAtDoor: order.tryMinutes ? { minutes: order.tryMinutes, startedAt: order.tryStartedAt?.toISOString() ?? null, outcome: order.tryOutcome } : null,
     };
   }
@@ -544,7 +546,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const released = await this.db
       .update(orders)
       .set({ readyFrom: null, updatedAt: now })
-      .where(and(isNotNull(orders.readyFrom), lt(orders.readyFrom, new Date(now.getTime() + lead * 60_000 + 1))))
+      // A window's hold already has its lead time in it; a shop-opening hold goes the set minutes early.
+      .where(and(isNotNull(orders.readyFrom), sql`${orders.readyFrom} <= ${now}::timestamptz + (case when ${orders.windowStart} is null then ${lead} else 0 end) * interval '1 minute'`))
       .returning({ id: orders.id, status: orders.status });
     for (const o of released) {
       if (o.status === 'pending' || o.status === 'awaiting_location') await recordEvent(this.db, o.id, 'released_hold', null, { by: 'system' }, now);

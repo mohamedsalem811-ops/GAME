@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, HANDLING_CUSTOMER_TEXT, HANDLING_LABELS, TrackStage, TrackView, addMapTiles } from '@wasly/shared';
+import { errorMessage, formatLyd, HANDLING_CUSTOMER_TEXT, HANDLING_LABELS, TrackStage, TrackView, addMapTiles, windowLabel, type WindowChoice } from '@wasly/shared';
+import { WindowPicker } from '@/components/window-picker';
 import { GrowthFooter, RoadLine, ShopHeader } from '@/components/brand';
 import { ChatPanel } from './chat-panel';
 import { TransferCard } from '@/components/transfer-card';
@@ -63,7 +64,15 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
 
       {(t.stage === 'on_the_way' || t.stage === 'arrived') && <TrackMap driver={t.driverAt} drop={t.drop} />}
 
-      {t.readyFrom && moving && (
+      {t.window && moving ? (
+        <section className="card">
+          <span className="small muted">⏰ موعد التسليم</span>
+          <strong>{windowLabel(t.window)}</strong>
+        </section>
+      ) : null}
+      {t.windows && moving ? <TrackWindow token={token} t={t} onChanged={setT} /> : null}
+
+      {t.readyFrom && !t.window && moving && (
         <section className="card">
           <span className="small muted">🕒 المحل مقفل الآن</span>
           <strong>
@@ -411,5 +420,33 @@ function TryClock({ startedAt, minutes }: { startedAt: string; minutes: number }
         {left === 0 ? 'انتهى وقت القياس. أخبر السائق بما ستأخذه.' : left <= 60 ? 'باقي دقيقة واحدة.' : 'خذ وقتك في القياس، والسائق ينتظرك.'}
       </p>
     </section>
+  );
+}
+
+/** Until a driver has it, the customer can change when they will be home. */
+function TrackWindow({ token, t, onChanged }: { token: string; t: TrackView; onChanged: (t: TrackView) => void }) {
+  const [win, setWin] = useState<WindowChoice>(t.window ? { kind: t.window.kind, start: t.window.start } : { kind: 'now' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function change(w: WindowChoice) {
+    setWin(w);
+    setBusy(true);
+    setError(null);
+    const res = await fetch(`/api/track/${token}/window`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(w) }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : { error: 'network' };
+    setBusy(false);
+    if (!res?.ok) return setError(errorMessage('ar', data.error ?? 'network'));
+    const fresh = await fetch(`/api/track/${token}`, { cache: 'no-store' }).catch(() => null);
+    if (fresh?.ok) onChanged(await fresh.json());
+  }
+  return (
+    <>
+      <WindowPicker choices={t.windows!} value={win} onChange={change} disabled={busy} />
+      {error ? (
+        <p role="alert" style={{ color: 'var(--danger)' }}>
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }

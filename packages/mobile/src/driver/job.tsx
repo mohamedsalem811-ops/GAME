@@ -3,7 +3,7 @@ import { Linking, View } from 'react-native';
 import { Image } from 'expo-image';
 import { VoicePlayer } from '../voice';
 import { router } from 'expo-router';
-import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, HANDLING_LABELS, HandlingOption, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
+import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, HANDLING_LABELS, HandlingOption, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd, tripoliClock, windowLabel } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -258,6 +258,12 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       <PinMap pins={jobPins(job, L)} showsMe />
 
+      {job.window ? (
+        <Card>
+          <Txt variant="bodyStrong">{`⏰ ${windowLabel({ ...job.window }, lang)}`}</Txt>
+          <Txt tone="muted">{L(`الزبون موجود من ${tripoliClock(job.window.start)} إلى ${tripoliClock(job.window.end)}. لا تصل قبلها.`, `The customer is home ${tripoliClock(job.window.start)}–${tripoliClock(job.window.end)}. Don't arrive before.`)}</Txt>
+        </Card>
+      ) : null}
       {job.handling?.length ? <HandlingBanner handling={job.handling} /> : null}
 
       {toSeller && (job.pickup.note || job.pickup.storefrontUrl || job.noteVoice || (job.status === 'assigned' && job.notes)) ? (

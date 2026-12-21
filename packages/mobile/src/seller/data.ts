@@ -30,6 +30,7 @@ import type {
   SavedCustomer,
   SellerRatingTag,
   RecipientCheck,
+  WindowChoices,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -105,6 +106,8 @@ export interface SellerOrder {
   notes: string | null;
   /** Held until the shop opens; missing on an older server. */
   readyFrom?: string | null;
+  /** When the customer will be home. */
+  window?: import('@wasly/shared').OrderWindow | null;
   handling?: HandlingOption[];
   /** The shop's voice note for the driver. */
   noteVoice?: VoiceView | null;
@@ -204,6 +207,7 @@ export function useSellerApi() {
       }),
     mapLink: (url: string) =>
       request<{ point: { lat: number; lng: number } | null }>("/seller/map-link", { method: "POST", body: JSON.stringify({ url }) }),
+    windows: (addressId: string) => request<WindowChoices>(`/seller/windows?addressId=${encodeURIComponent(addressId)}`),
     recipientCheck: (phone: string) => request<RecipientCheck>(`/seller/recipient-check?phone=${encodeURIComponent(phone)}`),
     customers: (q = "") => request<SavedCustomer[]>(`/seller/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`),
     addresses: () => request<PickupAddress[]>("/seller/addresses"),

@@ -139,6 +139,8 @@ export interface OfferView {
   photoUrl: string | null;
   /** The shop's handling rules (fragile, no opening…); missing on an older server. */
   handling?: import('./orders').HandlingOption[];
+  /** When the customer will be home: "التسليم بعد 17:00". */
+  window?: { kind: import('./windows').WindowKind; start: string; end: string } | null;
 }
 
 /** Why a delivery failed. Refused in person needs no waiting or calls; the others do. */
@@ -226,6 +228,8 @@ export const ORDER_EVENTS = [
   'try_started',
   'try_outcome',
   'kept_some_answer',
+  /** A delivery window was chosen or changed (data: kind, start, end, by). */
+  'window',
 ] as const;
 export type OrderEventType = (typeof ORDER_EVENTS)[number];
 
@@ -294,6 +298,8 @@ export interface DriverJobView {
   noteVoice?: import('./chat').VoiceView | null;
   photos: { id: string; kind: string; url: string }[];
   handling?: import('./orders').HandlingOption[];
+  /** When the customer will be home: "التسليم بعد 17:00". */
+  window?: { kind: import('./windows').WindowKind; start: string; end: string } | null;
   /** Try at the door: the wait the shop paid for, and how far along it is. */
   tryAtDoor?: { minutes: number; startedAt: string | null; outcome: import('./orders').TryOutcome | null } | null;
 }

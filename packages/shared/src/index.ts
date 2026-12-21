@@ -32,3 +32,5 @@ export * from './features';
 export * from './iban';
 export * from './statements';
 export * from './places';
+export * from './windows';
+export * from './sms-texts';

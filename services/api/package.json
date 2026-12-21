@@ -18,6 +18,7 @@
     "@nestjs/platform-express": "^12.6.3",
     "@simplewebauthn/server": "^14.2.1",
     "@wasly/shared": "workspace:*",
+    "adhan": "^4.4.6",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "helmet": "^8.3.1",

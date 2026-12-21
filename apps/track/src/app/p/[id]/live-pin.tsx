@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, PLACE_NAMES, VOICE_MAX_SECONDS, type TransferInfo, addMapTiles } from '@wasly/shared';
+import { errorMessage, formatLyd, PLACE_NAMES, VOICE_MAX_SECONDS, type TransferInfo, type WindowChoice, addMapTiles, windowLabel } from '@wasly/shared';
+import { WindowPicker } from '@/components/window-picker';
 import { VoiceRecorder } from '@/components/voice-recorder';
 import { TransferCard } from '@/components/transfer-card';
 import { GrowthFooter, ShopHeader } from '@/components/brand';
@@ -29,6 +30,31 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
   const [ownName, setOwnName] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(info.placeName ?? null);
   const places = info.places ?? [];
+  // When the customer will be home: sent with the pin (or the confirm, or the saved place).
+  const [win, setWin] = useState<WindowChoice>(info.window ? { kind: info.window.kind, start: info.window.start } : { kind: 'now' });
+  const [winText, setWinText] = useState<string | null>(info.window ? windowLabel(info.window) : null);
+  const windowBody = () => (info.windows && (win.kind !== 'now' || info.window) ? { window: win } : {});
+  const chosenLabel = () => {
+    if (win.kind === 'now' || !info.windows) return null;
+    const w = win.kind === 'slot' ? info.windows.slots.find((x) => x.start === win.start) : info.windows.options.find((x) => x.kind === win.kind);
+    return w ? windowLabel(w) : null;
+  };
+  /** Changed after sending: straight to the server. */
+  async function changeWindow(w: WindowChoice) {
+    setWin(w);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/locate/${token}/window`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(w) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? 'unknown');
+      setWinText(data.window ? windowLabel(data.window) : null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   const shop = info.shopName ?? 'المتجر';
 
   function locate() {
@@ -59,11 +85,12 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
       const res = await fetch(`/api/locate/${token}/confirm`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ details: details.trim() || undefined }),
+        body: JSON.stringify({ details: details.trim() || undefined, ...windowBody() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'unknown');
       setConfirmed(true);
+      setWinText(chosenLabel());
       setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
     } catch (e) {
       setError((e as Error).message);
@@ -85,11 +112,13 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
           details: details.trim() || undefined,
           ...(k ? { k } : {}),
           ...(k && keep && info.canSave ? { save: { name: (placeName === '' ? ownName : placeName).trim() || PLACE_NAMES[0][0] } } : {}),
+          ...windowBody(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'unknown');
       setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
+      setWinText(chosenLabel());
       setSentTo(data.saved ? (placeName === '' ? ownName : placeName).trim() || PLACE_NAMES[0][0] : null);
       setMoveAgain(false);
     } catch (e) {
@@ -108,11 +137,12 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
       const res = await fetch(`/api/locate/${token}/place`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ placeId, k }),
+        body: JSON.stringify({ placeId, k, ...windowBody() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'unknown');
       setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
+      setWinText(chosenLabel());
       setSentTo(name);
       setMoveAgain(false);
     } catch (e) {
@@ -149,9 +179,19 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
                 : `شكرًا ${info.recipientName}! وصلنا موقعك`}
           </h1>
           <p className="muted">
-            {canMove ? `نبحث الآن عن سائق يوصل طلبك (${info.code}) من ${shop}.` : `طلبك (${info.code}) من ${shop} مع السائق الآن.`}
+            {!canMove
+              ? `طلبك (${info.code}) من ${shop} مع السائق الآن.`
+              : winText
+                ? `نوصّلوا طلبك (${info.code}) من ${shop}: ${winText}.`
+                : `نبحث الآن عن سائق يوصل طلبك (${info.code}) من ${shop}.`}
           </p>
         </section>
+        {canMove && info.windows ? <WindowPicker choices={info.windows} value={win} onChange={changeWindow} disabled={busy} /> : null}
+        {errorText ? (
+          <p role="alert" style={{ color: 'var(--danger)' }}>
+            {errorText}
+          </p>
+        ) : null}
         {done.transfer ? (
           <TransferCard transfer={done.transfer} />
         ) : info.paymentMethod !== 'prepaid' || done.toPay > 0 ? (
@@ -200,6 +240,7 @@ export function LivePinPage({ token, info, k }: { token: string; info: LocateInf
         <h1>أين نوصّل طلبك يا {info.recipientName}؟</h1>
         <p className="muted">ضع الدبوس على باب بيتك أو أقرب مكان يعرفه السائق.</p>
       </div>
+      {info.windows ? <WindowPicker choices={info.windows} value={win} onChange={setWin} disabled={busy} /> : null}
 
       {k && places.length > 0 && canMove ? (
         <section className="card">

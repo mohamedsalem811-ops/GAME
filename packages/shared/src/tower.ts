@@ -29,6 +29,8 @@ export const TOWER_ALERTS = [
   'driver_limit',
   /** A step the driver's phone saved with no signal was refused when it arrived: the order may not be where the driver thinks. */
   'step_refused',
+  /** The order will miss the customer's delivery window, or has. */
+  'window_late',
 ] as const;
 export type TowerAlertKind = (typeof TOWER_ALERTS)[number];
 
@@ -72,6 +74,8 @@ export interface TowerOrder {
   driverId: string | null;
   /** Held until then (shown as "مجدول"); drivers get it shortly before. */
   readyFrom: string | null;
+  /** When the customer will be home. */
+  window?: { kind: import('./windows').WindowKind; start: string; end: string } | null;
   handling: HandlingOption[];
 }
 

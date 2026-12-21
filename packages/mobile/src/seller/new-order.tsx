@@ -26,6 +26,8 @@ import {
   handlingBlocked,
   DRIVER_NOTE_CHIPS,
   ORDER_VOICE_MAX_SECONDS,
+  windowLabel,
+  type WindowChoice,
 } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, ParcelIcon, Row, Screen, Section, StatusBadge, Toggle, TopBar, Txt, useTheme } from '../ds';
 import { space } from '../ds/tokens';
@@ -101,6 +103,9 @@ export function SellerNewOrderScreen() {
   const [handling, setHandling] = useState<HandlingOption[] | null>(null);
   /** A voice note for the driver, recorded here and sent once the order exists. */
   const [tryMinutes, setTryMinutes] = useState<5 | 10>(5);
+  /** When the customer said they will be home (delivery windows). */
+  const [win, setWin] = useState<WindowChoice>({ kind: 'now' });
+  const [slotsOpen, setSlotsOpen] = useState(false);
   const [voiceNote, setVoiceNote] = useState<{ uri: string; seconds: number } | null>(null);
   const recorder = useVoiceRecorder(
     useCallback((uri: string, seconds: number) => setVoiceNote({ uri, seconds }), []),
@@ -120,6 +125,7 @@ export function SellerNewOrderScreen() {
   }, [addresses.data, pickupId]);
 
   // Each pickup place brings its own handling defaults.
+  const windows = useLoad(() => (features.deliveryWindows && pickupId ? sellerApi.windows(pickupId) : Promise.resolve(null)), [pickupId, features.deliveryWindows]);
   const pickupHandling = addresses.data?.find((a) => a.id === pickupId)?.handling;
   useEffect(() => {
     setHandling(pickupHandling ?? []);
@@ -346,6 +352,7 @@ export function SellerNewOrderScreen() {
         handling: features.handling ? (handling ?? undefined) : undefined,
         tryMinutes: features.handling && handling?.includes('try_on') ? tryMinutes : undefined,
         sendAtOpening: sendAtOpening || undefined,
+        window: features.deliveryWindows && win.kind !== 'now' ? win : undefined,
       }, orderKey.current);
       // The order is made; a voice note that fails to upload can be recorded again on the order.
       if (voiceNote) await sellerApi.noteVoice(order.id, voiceNote.uri).catch(() => undefined);
@@ -765,6 +772,36 @@ export function SellerNewOrderScreen() {
           ) : null}
           <Txt variant="small" tone="muted">
             {L('يراها السائق والزبون. الاختيارات تأتي من عنوان الاستلام، وتقدر تغيّرها لهذا الطلب.', 'The driver and the customer see these. They come from the pickup address; change them for this order if needed.')}
+          </Txt>
+        </Section>
+      ) : null}
+
+      {features.deliveryWindows && windows.data && windows.data.options.length ? (
+        <Section title={L('متى يكون الزبون موجود؟', 'When will the customer be home?')}>
+          <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
+            <Chip label={L('الآن', 'Now')} selected={win.kind === 'now'} onPress={() => { setWin({ kind: 'now' }); setSlotsOpen(false); }} />
+            {windows.data.options.map((w) => (
+              <Chip
+                key={w.kind}
+                label={windowLabel(w, lang)}
+                selected={win.kind === w.kind}
+                onPress={() => { setWin({ kind: w.kind }); setSlotsOpen(false); }}
+              />
+            ))}
+            {windows.data.slots.length ? <Chip label={L('وقت محدد', 'Set time')} selected={win.kind === 'slot'} onPress={() => setSlotsOpen((v) => !v)} /> : null}
+          </Row>
+          {slotsOpen ? (
+            <Row style={{ flexWrap: 'wrap' }}>
+              {windows.data.slots.map((w) => (
+                <Chip key={w.start} label={windowLabel(w, lang)} selected={win.kind === 'slot' && win.start === w.start} onPress={() => setWin({ kind: 'slot', start: w.start })} />
+              ))}
+            </Row>
+          ) : null}
+          <Txt variant="small" tone="muted">
+            {L(
+              `نبدأ ندوّر على سائق قبل الموعد بشوية، وما يطلعش قبلها. الزبون يقدر يغيّره من رابطه.`,
+              'We look for a driver a little before the time, not earlier. The customer can change it from their link.',
+            )}
           </Txt>
         </Section>
       ) : null}

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatLibyanPhone, formatLyd, HANDLING_LABELS, Language, TowerAlert, TowerOrder, TowerStage, TowerView } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, HANDLING_LABELS, Language, TowerAlert, TowerOrder, TowerStage, TowerView, tripoliClock, windowLabel } from '@wasly/shared';
 import { api, makeL, L as LType } from '@/lib/text';
 import { FAIL_REASON_LABEL, PAYMENT_LABEL, STATUS, STEP_LABEL } from '@/lib/orders';
 import { TowerMap, DRIVER_COLOR } from './tower-map';
@@ -22,6 +22,7 @@ const ALERT_TEXT = (L: LType, a: TowerAlert): string => {
     case 'pin_wait': return L('المستلم لم يرسل موقعه', 'Recipient has not sent a pin');
     case 'driver_late': return L(`سائق تأخر في تسليم ${formatLyd(Number(n.owed ?? 0))} د.ل`, `Driver late handing in ${formatLyd(Number(n.owed ?? 0))} LYD`);
     case 'driver_limit': return L(`سائق فوق حد النقود: ${formatLyd(Number(n.owed ?? 0))} د.ل`, `Driver over the cash limit: ${formatLyd(Number(n.owed ?? 0))} LYD`);
+    case 'window_late': return L(`سيفوّت موعد الزبون (ينتهي ${tripoliClock(String(n.end))}) — اتصل بالسائق أو بالزبون`, `Will miss the customer's window (ends ${tripoliClock(String(n.end))}) — call the driver or the customer`);
     case 'step_refused': return L(`رُفضت خطوة «${STEP_LABEL(L, String(n.step ?? ''))}» حفظها الهاتف بلا إشارة — اتصل بالسائق`, `A saved “${STEP_LABEL(L, String(n.step ?? ''))}” step was refused — call the driver`);
   }
 };
@@ -101,6 +102,7 @@ export function ControlTower({ lang, canAssign }: { lang: Language; canAssign: b
           ) : (
             <span className="muted small">{d ? <bdi>{d.name ?? formatLibyanPhone(d.phone)}</bdi> : L(`جولة ${o.dispatchRound}`, `Round ${o.dispatchRound}`)}</span>
           )}
+          {o.window ? <span className="held small">{L(`⏰ ${windowLabel(o.window, 'ar')}`, `⏰ ${windowLabel(o.window, 'en')}`)}</span> : null}
           {o.handling.length > 0 && <span className="small" title={o.handling.map((h) => HANDLING_LABELS[h][lang]).join('، ')}>{o.handling.map((h) => HANDLING_LABELS[h].icon).join(' ')}</span>}
           {o.sentLater > 0 && <span className="sent-later small">{L(`📵 ${o.sentLater} خطوات أُرسلت لاحقًا`, `📵 ${o.sentLater} step(s) sent later`)}</span>}
         </button>

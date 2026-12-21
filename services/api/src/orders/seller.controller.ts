@@ -108,6 +108,12 @@ export class SellerController {
     return { point };
   }
 
+  /** Delivery windows the shop can set on a new order from this address (null while the switch is off). */
+  @Get('windows')
+  windows(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(z.object({ addressId: z.string().uuid().optional() }))) q: { addressId?: string }) {
+    return this.orders.windowChoices(me.sub, q.addressId);
+  }
+
   /** Past recipients for the new-order form. */
   @Get('recipient-check')
   recipientCheck(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(recipientCheckQuerySchema)) q: z.output<typeof recipientCheckQuerySchema>) {

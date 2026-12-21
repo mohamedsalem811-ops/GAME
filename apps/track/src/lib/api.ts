@@ -37,6 +37,9 @@ export interface LocateInfo {
   canSave?: boolean;
   /** Sent to a saved place: its name. */
   placeName?: string | null;
+  /** When the customer will be home: the choices while it can change, and the one chosen. */
+  windows?: import('@wasly/shared').WindowChoices | null;
+  window?: import('@wasly/shared').OrderWindow | null;
 }
 
 export async function getLocate(token: string, k?: string): Promise<LocateInfo | null> {

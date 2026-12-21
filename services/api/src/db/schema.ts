@@ -20,6 +20,7 @@ import {
   FEE_PAYERS,
   GeoPolygon,
   HandlingOption,
+  WindowKind,
   TryOutcome,
   ShopHours,
   OFFER_STATUSES,
@@ -334,6 +335,11 @@ export const orders = pgTable(
     dropPlaceId: uuid('drop_place_id').references(() => savedPlaces.id, { onDelete: 'set null' }),
     /** Held until this time (the shop opens, later a delivery window); drivers get it a little before. */
     readyFrom: timestamp('ready_from', { withTimezone: true }),
+    /** The delivery window the customer or the shop chose: soon, asr, maghrib or a slot. */
+    windowKind: text('window_kind').$type<WindowKind>(),
+    windowStart: timestamp('window_start', { withTimezone: true }),
+    windowEnd: timestamp('window_end', { withTimezone: true }),
+    windowBy: text('window_by').$type<'shop' | 'customer'>(),
     /** How to handle the parcel: fragile, no opening, try on and so on. */
     handling: text('handling').array().$type<HandlingOption[]>().notNull().default(sql`'{}'::text[]`),
     /** The shop's voice note for the driver, up to 20 seconds. */

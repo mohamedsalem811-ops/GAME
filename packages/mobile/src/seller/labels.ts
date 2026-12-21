@@ -1,5 +1,5 @@
-import type { FailReason, OrderEventView, OrderStatus, ParcelSize, VehicleType } from '@wasly/shared';
-import { toLyd } from '@wasly/shared';
+import type { FailReason, OrderEventView, OrderStatus, ParcelSize, VehicleType, WindowKind } from '@wasly/shared';
+import { toLyd, windowLabel } from '@wasly/shared';
 import type { StatusTone } from '../ds';
 
 type L = (ar: string, en: string) => string;
@@ -66,7 +66,13 @@ export function eventText(e: OrderEventView, L: L): string {
     case 'kept_some_answer':
       return (e.data as { accept?: boolean } | null)?.accept ? L('وافقت على المبلغ', 'You accepted the amount') : L('قلت إن المبلغ غير صحيح: فتحنا تذكرة', 'You said the amount was wrong: a ticket is open');
     case 'released_hold':
-      return L('حان وقت الفتح: نبحث عن سائق', 'Opening time: finding a driver');
+      return L('حان وقته: نبحث عن سائق', 'Its time came: finding a driver');
+    case 'window': {
+      const w = (e.data ?? {}) as { kind?: WindowKind; start?: string; end?: string; by?: string };
+      if (!w.kind || !w.start || !w.end) return L('الزبون يبيه الآن', 'The customer wants it now');
+      const label = windowLabel({ kind: w.kind, start: w.start, end: w.end }, L('ar', 'en') as 'ar' | 'en');
+      return w.by === 'shop' ? L(`حدّدت موعد التسليم: ${label}`, `You set the delivery time: ${label}`) : L(`الزبون اختار موعد التسليم: ${label}`, `The customer chose the delivery time: ${label}`);
+    }
     case 'located':
       if (d.unconfirmed) return L('لم يؤكد الزبون، فأرسلناه للسائقين على المنطقة', 'The customer didn’t confirm, so we sent it to drivers for the area');
       return d.confirmed ? L('أكّد الزبون أنه جاهز', 'The customer confirmed they are ready') : L('حدد الزبون موقعه', 'The customer dropped their pin');

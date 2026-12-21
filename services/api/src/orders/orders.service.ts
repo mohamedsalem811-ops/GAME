@@ -31,6 +31,10 @@ import {
   shopNextOpening,
   shopOpenAt,
   ORDER_VOICE_MAX_SECONDS,
+  type DeliveryWindow,
+  smsSentToPlace,
+  type ShopHours,
+  type WindowChoice,
 } from '@wasly/shared';
 
 /** Before pickup: the driver still needs the directions. */
@@ -46,6 +50,7 @@ import { PushService } from '../push/push.service';
 import { GeocodeService } from '../geo/geocode.service';
 import { FinanceService } from '../money/finance.service';
 import { PlacesService } from './places.service';
+import { WindowsService } from './windows.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
@@ -108,6 +113,8 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     canRateDriver: canRateDriver(o),
     /** Held until then (the shop opens); no driver is looked for before it. */
     readyFrom: o.readyFrom,
+    /** When the customer will be home. */
+    window: o.windowKind && o.windowStart && o.windowEnd ? { kind: o.windowKind, start: o.windowStart.toISOString(), end: o.windowEnd.toISOString(), by: o.windowBy ?? 'customer' } : null,
     handling: o.handling,
     tryAtDoor: o.tryMinutes
       ? {
@@ -143,6 +150,7 @@ export class OrdersService {
     private readonly voice: VoiceService,
     private readonly places: PlacesService,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly windows: WindowsService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -320,15 +328,22 @@ export class OrdersService {
       quote = chosen.quote;
     }
 
-    // An area without a pin: the customer confirms on their link before a driver goes out.
-    const confirmFirst = !req.drop.point && !req.drop.askRecipient && !!dropZone && (await this.dispatchSettings()).confirmAreaOrders;
+    // A delivery window the shop set (the customer said when on the phone): held until just before it.
+    const now = new Date();
+    let readyFrom: Date | null = null;
+    let window: DeliveryWindow | null = null;
+    if (req.window && req.window.kind !== 'now') {
+      if (!(await this.windows.on(sellerId))) throw new ApiError('feature_off', HttpStatus.FORBIDDEN);
+      const hours = (await this.features.on('shopHours', sellerId)) ? pickup.hours : [];
+      ({ window, readyFrom } = await this.windows.resolve({ sellerId, pickupAddressId: null, hours }, req.window, now));
+    }
+    // An area without a pin: the customer confirms on their link before a driver goes out (a window counts as confirmed).
+    const confirmFirst = !window && !req.drop.point && !req.drop.askRecipient && !!dropZone && (await this.dispatchSettings()).confirmAreaOrders;
     const needsPin = (req.drop.askRecipient || confirmFirst) && !req.drop.point;
     const status: OrderStatus = needsPin ? 'awaiting_location' : 'pending';
     const goods = req.paymentMethod === 'prepaid' ? 0 : req.goodsAmount;
     // Closed now: the shop chooses to send it at opening, else it is told when that is.
-    const now = new Date();
-    let readyFrom: Date | null = null;
-    if (pickup.hours.length && !shopOpenAt(pickup.hours, now) && (await this.features.on('shopHours', sellerId))) {
+    if (!window && pickup.hours.length && !shopOpenAt(pickup.hours, now) && (await this.features.on('shopHours', sellerId))) {
       const opensAt = shopNextOpening(pickup.hours, now);
       if (!req.sendAtOpening) throw new ApiError('shop_closed', HttpStatus.CONFLICT, { opensAt: opensAt?.toISOString() ?? null });
       readyFrom = opensAt;
@@ -390,6 +405,10 @@ export class OrdersService {
           quote,
           deliveryCode,
           readyFrom,
+          windowKind: window?.kind ?? null,
+          windowStart: window ? new Date(window.start) : null,
+          windowEnd: window ? new Date(window.end) : null,
+          windowBy: window ? 'shop' : null,
           handling,
           tryMinutes,
           tryFee,
@@ -398,7 +417,8 @@ export class OrdersService {
       await this.photos.attach(tx, inserted[0].id, sellerId, 'parcel', req.photoIds);
       await tx.insert(auditLog).values({ actorId: sellerId, action: 'order.create', targetId: inserted[0].id });
       await recordEvent(tx, inserted[0].id, 'created', sellerId);
-      if (readyFrom) await recordEvent(tx, inserted[0].id, 'held', sellerId, { until: readyFrom.toISOString(), why: 'shop_closed' });
+      if (window) await recordEvent(tx, inserted[0].id, 'window', sellerId, { kind: window.kind, start: window.start, end: window.end, by: 'shop' });
+      else if (readyFrom) await recordEvent(tx, inserted[0].id, 'held', sellerId, { until: readyFrom.toISOString(), why: 'shop_closed' });
       return inserted;
     });
     if (!row.dropArea) this.geocode.fillDropArea(row.id, row.dropLat, row.dropLng);
@@ -407,7 +427,7 @@ export class OrdersService {
       await recordEvent(this.db, row.id, 'located', null, { savedPlace: true });
       const shop = (await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) }))?.shopName ?? 'المتجر';
       await this.sms
-        .send(row.recipientPhone, `طلبك من ${shop} مع وصّلي نوصلوه لـ«${placeUsed.name}». مش هناك؟ غيّر: ${this.places.pinLink(row.locationToken)}`)
+        .send(row.recipientPhone, smsSentToPlace(shop, placeUsed.name, this.places.pinLink(row.locationToken)))
         .catch(() => undefined);
     }
     return this.view(row, ctx);
@@ -543,6 +563,9 @@ export class OrdersService {
       transfer: await this.finance.transferInfo(row),
       /** The customer's saved places as one-tap buttons: only on Wasly's own link, while the pin can still change. */
       places: ['awaiting_location', 'pending'].includes(row.status) ? await this.places.choices(row.sellerId, row.recipientPhone, token, k) : [],
+      /** When the customer will be home: the choices, while windows are on and no driver has it yet. */
+      windows: await this.windows.choices(row),
+      window: this.windows.view(row),
       /** Saving the place is offered only on Wasly's own link. */
       canSave: this.places.keyOk(token, k) && (await this.places.on(row.sellerId)),
       /** Sent to a saved place: its name, so the page says where it is going. */
@@ -551,9 +574,10 @@ export class OrdersService {
   }
 
   /** One tap on a saved place: the same as dropping its pin. */
-  async usePlace(token: string, placeId: string, k: string) {
+  async usePlace(token: string, placeId: string, k: string, window?: WindowChoice) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (window) await this.windows.apply(row, window, 'customer', null);
     if (!this.places.keyOk(token, k) || !(await this.places.on(row.sellerId))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
     const place = await this.places.get(row.recipientPhone, placeId);
     const out = await this.setRecipientLocation(token, { lat: place.lat, lng: place.lng, details: place.details ?? undefined }, { placeId: place.id });
@@ -565,11 +589,12 @@ export class OrdersService {
    * The recipient drops their pin. The drop-off zone and price are set (or
    * updated) from it, and an order waiting for the pin moves on to dispatch.
    */
-  async setRecipientLocation(token: string, point: LatLng & { details?: string }, opts: { placeId?: string; k?: string; save?: { name: string } } = {}) {
+  async setRecipientLocation(token: string, point: LatLng & { details?: string }, opts: { placeId?: string; k?: string; save?: { name: string }; window?: WindowChoice } = {}) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     // Once a driver has accepted, the price and the drop-off are fixed: only the office can move the pin.
     if (!['awaiting_location', 'pending'].includes(row.status)) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
+    if (opts.window) await this.windows.apply(row, opts.window, 'customer', null);
     const ctx = await this.pricing.context();
     const zone = this.pricing.zoneAt(ctx, point);
     if (!zone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
@@ -619,10 +644,30 @@ export class OrdersService {
    * The customer can't or won't drop a pin, but the seller gave the area: they confirm they are
    * ready, and the order goes to a driver who calls them when near.
    */
-  async confirmRecipient(token: string, details?: string) {
+  /** The windows a shop can set on a new order from one of its addresses. */
+  async windowChoices(sellerId: string, addressId?: string) {
+    if (!(await this.windows.on(sellerId))) return { options: [], slots: [] };
+    let hours: ShopHours = [];
+    if (addressId && (await this.features.on('shopHours', sellerId))) {
+      const a = await this.db.query.pickupAddresses.findFirst({ where: and(eq(pickupAddresses.id, addressId), eq(pickupAddresses.sellerId, sellerId)) });
+      hours = a?.hours ?? [];
+    }
+    return this.windows.choicesFor(hours);
+  }
+
+  /** The customer changes when they will be home, from the pin link or the tracking link, until a driver is assigned. */
+  async setWindowByToken(link: 'locate' | 'track', token: string, window: WindowChoice) {
+    const row = await this.db.query.orders.findFirst({ where: eq(link === 'locate' ? orders.locationToken : orders.trackToken, token) });
+    if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    return { window: await this.windows.apply(row, window, 'customer', null) };
+  }
+
+  async confirmRecipient(token: string, details?: string, window?: WindowChoice) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     if (row.status !== 'awaiting_location' || !row.dropZoneId || !row.quote) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
+    // Choosing when to be home counts as "ready" too.
+    if (window) await this.windows.apply(row, window, 'customer', null);
     const [updated] = await this.db
       .update(orders)
       .set({ status: 'pending', dropDetails: details ?? row.dropDetails, updatedAt: new Date() })

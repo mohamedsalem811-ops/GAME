@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { windowChoiceSchema } from './windows';
 import { LatLng, latLngSchema, polygonSchema } from './geo';
 import { phoneSchema } from './auth';
 import {
@@ -51,7 +52,7 @@ export type ShopOpening = z.infer<typeof shopOpeningSchema>;
 export const shopHoursSchema = z.array(shopOpeningSchema).max(21);
 export type ShopHours = z.infer<typeof shopHoursSchema>;
 
-const TRIPOLI_OFFSET_MS = 2 * 60 * 60 * 1000;
+export const TRIPOLI_OFFSET_MS = 2 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
@@ -178,6 +179,8 @@ export const createOrderSchema = quoteRequestSchema.extend({
   sendAtOpening: z.boolean().optional(),
   /** With try_on: how long the driver waits while the customer tries it on. */
   tryMinutes: z.union([z.literal(5), z.literal(10)]).optional(),
+  /** When the customer will be home, while delivery windows are on. Left out: now. */
+  window: z.lazy(() => windowChoiceSchema).optional(),
 });
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
 
@@ -215,7 +218,7 @@ export const RECIPIENT_CHECK_DAYS = 180;
 
 export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });
 
-export const recipientConfirmSchema = z.object({ details: z.string().trim().max(200).optional() });
+export const recipientConfirmSchema = z.object({ details: z.string().trim().max(200).optional(), window: z.lazy(() => windowChoiceSchema).optional() });
 export const recipientLocationSchema = latLngSchema.extend({ details: z.string().trim().max(200).optional() });
 
 export interface VehicleQuote {

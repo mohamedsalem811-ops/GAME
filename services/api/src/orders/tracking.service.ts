@@ -15,6 +15,7 @@ import {
   trackProgress,
   trackStage,
   TrackView,
+  smsPinReminder,
 } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
@@ -24,6 +25,7 @@ import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { ChatService } from './chat.service';
 import { FinanceService } from '../money/finance.service';
 import { PlacesService } from './places.service';
+import { WindowsService } from './windows.service';
 import { recordEvent } from './events';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
@@ -52,6 +54,7 @@ export class TrackingService {
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
     private readonly places: PlacesService,
+    private readonly windows: WindowsService,
   ) {}
 
   link(token: string) {
@@ -100,6 +103,9 @@ export class TrackingService {
       chatUnread: (await this.chat.unread(o.id, 'recipient')).driver_recipient ?? 0,
       handling: o.handling,
       readyFrom: o.readyFrom?.toISOString() ?? null,
+      window: this.windows.view(o),
+      /** The customer can still change when they will be home. */
+      windows: await this.windows.choices(o),
       tryMinutes: o.tryMinutes,
       tryStartedAt: active && o.tryStartedAt && !o.tryOutcome ? o.tryStartedAt.toISOString() : null,
     };
@@ -172,10 +178,7 @@ export class TrackingService {
         const shop = profile?.shopName ?? 'المتجر';
         const link = this.places.pinLink(o.locationToken!);
         // An area order only needs a "ready" (or a pin); the others need the pin.
-        const text =
-          o.dropZoneId && o.quote
-            ? `${shop} سيرسل طلبك مع وصّلي. أكّد أنك جاهز أو حدّد موقعك بضغطة: ${link}`
-            : `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${link}`;
+        const text = smsPinReminder(shop, link, { areaKnown: !!(o.dropZoneId && o.quote), windows: await this.windows.on(o.sellerId) });
         await this.sms.send(o.recipientPhone, text);
         await recordEvent(this.db, o.id, 'pin_reminder', null, {}, now);
       } catch (e) {

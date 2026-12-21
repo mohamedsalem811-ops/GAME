@@ -1,4 +1,5 @@
-import type { HandlingOption, OrderEventView, OrderStatus, Quote } from '@wasly/shared';
+import type { HandlingOption, OrderEventView, OrderStatus, Quote, WindowKind } from '@wasly/shared';
+import { windowLabel } from '@wasly/shared';
 import type { L } from './text';
 
 export interface AdminOrder {
@@ -135,6 +136,12 @@ function eventText(L: L, e: OrderEventView): string {
     }
     case 'kept_some_answer': return (e.data as { accept?: boolean } | null)?.accept ? L('وافق التاجر على المبلغ', 'The seller accepted the amount') : L('اعترض التاجر على المبلغ (تذكرة)', 'The seller disputed the amount (ticket)');
     case 'released_hold': return L('حان وقته: أُرسل للسائقين', 'Its time came: sent to drivers');
+    case 'window': {
+      const w = (e.data ?? {}) as { kind?: WindowKind; start?: string; end?: string; by?: string };
+      if (!w.kind || !w.start || !w.end) return L('موعد التسليم: الآن', 'Delivery time: now');
+      const who = w.by === 'shop' ? L('التاجر', 'The seller') : L('الزبون', 'The customer');
+      return L(`${who} اختار موعد التسليم: ${windowLabel({ kind: w.kind, start: w.start, end: w.end }, 'ar')}`, `${who} chose the delivery time: ${windowLabel({ kind: w.kind, start: w.start, end: w.end }, 'en')}`);
+    }
     case 'step_refused': {
       const r = (e.data ?? {}) as { step?: string; code?: string };
       return L(`رُفضت خطوة حفظها هاتف السائق بلا إشارة: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`, `A step the driver's phone saved with no signal was refused: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { errorMessage, FREE_CANCEL_STATUSES, HANDLING_LABELS, PAID_CANCEL_STATUSES, toLyd } from '@wasly/shared';
+import { errorMessage, FREE_CANCEL_STATUSES, HANDLING_LABELS, PAID_CANCEL_STATUSES, toLyd, tripoliClock, windowLabel } from '@wasly/shared';
 import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
@@ -130,7 +130,15 @@ export function SellerOrderScreen({ id }: { id: string }) {
         <Txt variant="title" tone={o.status === 'failed' ? 'default' : 'onHero'} accessibilityLiveRegion="polite">
           {st.long}
         </Txt>
-        {o.status === 'pending' && o.readyFrom ? (
+        {o.window && ['awaiting_location', 'pending', 'assigned', 'picked_up'].includes(o.status) ? (
+          <Txt variant="bodyStrong" tone="onHero">
+            {`⏰ ${windowLabel(o.window, lang)}`}
+            {o.status === 'pending' && o.readyFrom
+              ? L(` · جهّزه قبل ${tripoliClock(o.readyFrom)}`, ` · have it ready by ${tripoliClock(o.readyFrom)}`)
+              : ''}
+          </Txt>
+        ) : null}
+        {o.status === 'pending' && o.readyFrom && !o.window ? (
           <Txt tone="onHeroMuted">
             {L(
               `مجدول: نبحث عن سائق قبل الفتح بدقائق (${new Date(o.readyFrom).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: 'numeric', minute: '2-digit' })}).`,

@@ -109,6 +109,10 @@ export interface TrackView {
   handling?: import('./orders').HandlingOption[];
   /** The shop is closed: it leaves when it opens. */
   readyFrom?: string | null;
+  /** When the customer will be home. */
+  window?: import('./windows').OrderWindow | null;
+  /** The choices, while it can still change. */
+  windows?: import('./windows').WindowChoices | null;
   /** Try at the door: how long the driver waits. */
   tryMinutes?: number | null;
   /** While the customer is trying it on: when the wait started. */

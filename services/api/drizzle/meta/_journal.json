@@ -309,6 +309,13 @@
       "when": 1797883836383,
       "tag": "0043_saved_places",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797885049167,
+      "tag": "0044_delivery_windows",
+      "breakpoints": true
     }
   ]
 }

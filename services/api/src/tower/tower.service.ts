@@ -127,6 +127,12 @@ export class TowerService {
       if (o.status === 'awaiting_location' && mins(o.createdAt) >= s.pinWaitMinutes) add({ ...base, kind: 'pin_wait', severity: 'watch', since: o.createdAt.toISOString() });
       const off = offlineOf.get(o.id);
       if (off?.refused_at) add({ ...base, kind: 'step_refused', severity: 'urgent', since: new Date(off.refused_at).toISOString(), data: { step: off.step ?? '', code: off.code ?? '' } });
+      // A delivery window about to be missed: before it happens, so the office can act.
+      if (o.windowEnd && ['pending', 'assigned', 'picked_up'].includes(o.status)) {
+        const margin = (o.status === 'picked_up' ? 10 : 30) * 60_000;
+        const from = new Date(o.windowEnd.getTime() - margin);
+        if (now >= from) add({ ...base, kind: 'window_late', severity: now >= o.windowEnd ? 'urgent' : 'soon', since: from.toISOString(), data: { end: o.windowEnd.toISOString() } });
+      }
       if (o.status === 'failed') add({ ...base, kind: 'failed', severity: 'soon', since: (o.failedAt ?? now).toISOString(), data: { reason: o.failReason ?? '' } });
       if (o.status === 'assigned' && o.arrivedPickupAt && mins(o.arrivedPickupAt) >= s.pickupWaitMinutes) {
         add({ ...base, kind: 'pickup_wait', severity: 'soon', since: o.arrivedPickupAt.toISOString() });
@@ -172,6 +178,7 @@ export class TowerService {
         drop: { lat: o.dropLat, lng: o.dropLng, zone: o.dropZoneId ? (zoneName.get(o.dropZoneId) ?? null) : null },
         driverId: o.driverId,
         readyFrom: iso(o.readyFrom),
+        window: o.windowKind && o.windowStart && o.windowEnd ? { kind: o.windowKind, start: o.windowStart.toISOString(), end: o.windowEnd.toISOString() } : null,
         handling: o.handling,
       };
     });

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { OTP_LENGTH, phoneSchema } from './auth';
 import { latLngSchema } from './geo';
+import { windowChoiceSchema } from './windows';
 
 /* ---- Saved places: the customer's door, kept for orders from any shop ---- */
 
@@ -19,10 +20,12 @@ export const recipientPinSchema = latLngSchema.extend({
   /** The key from Wasly's own text message: only the customer's phone has it. */
   k: z.string().max(40).optional(),
   save: z.object({ name: placeNameSchema }).optional(),
+  /** When the customer will be home, while delivery windows are on. */
+  window: z.lazy(() => windowChoiceSchema).optional(),
 });
 
 /** One tap on a saved place on the pin page. */
-export const usePlaceSchema = z.object({ placeId: z.string().uuid(), k: z.string().min(1).max(40) });
+export const usePlaceSchema = z.object({ placeId: z.string().uuid(), k: z.string().min(1).max(40), window: z.lazy(() => windowChoiceSchema).optional() });
 
 /** What the pin page shows of a saved place: never the point, it already knows the door. */
 export interface PlaceChoice {

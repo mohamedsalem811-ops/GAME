@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFile } from '@nestjs/common';
 import { z } from 'zod';
-import { chatQuerySchema, ratingSchema, recipientConfirmSchema, recipientMessageSchema, recipientPinSchema, usePlaceSchema } from '@wasly/shared';
+import { chatQuerySchema, ratingSchema, recipientConfirmSchema, recipientMessageSchema, recipientPinSchema, usePlaceSchema, windowChoiceSchema } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { OrdersService } from './orders.service';
 import { TrackingService } from './tracking.service';
@@ -27,7 +27,7 @@ export class PublicController {
   @Post('locate/:token/place')
   @HttpCode(200)
   usePlace(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(usePlaceSchema)) body: z.output<typeof usePlaceSchema>) {
-    return this.orders.usePlace(token, body.placeId, body.k);
+    return this.orders.usePlace(token, body.placeId, body.k, body.window);
   }
 
   @Post('locate/:token')
@@ -36,15 +36,28 @@ export class PublicController {
     @Param('token', tokenPipe) token: string,
     @Body(new ZodPipe(recipientPinSchema)) body: z.output<typeof recipientPinSchema>,
   ) {
-    const { k, save, ...point } = body;
-    return this.orders.setRecipientLocation(token, point, { k, save });
+    const { k, save, window, ...point } = body;
+    return this.orders.setRecipientLocation(token, point, { k, save, window });
+  }
+
+  /** When the customer will be home: chosen or changed until a driver is assigned. */
+  @Post('locate/:token/window')
+  @HttpCode(200)
+  locateWindow(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(windowChoiceSchema)) body: z.output<typeof windowChoiceSchema>) {
+    return this.orders.setWindowByToken('locate', token, body);
+  }
+
+  @Post('track/:token/window')
+  @HttpCode(200)
+  trackWindow(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(windowChoiceSchema)) body: z.output<typeof windowChoiceSchema>) {
+    return this.orders.setWindowByToken('track', token, body);
   }
 
   /** No pin: the customer confirms they are ready, in the area the seller gave. */
   @Post('locate/:token/confirm')
   @HttpCode(200)
   confirm(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(recipientConfirmSchema)) body: z.output<typeof recipientConfirmSchema>) {
-    return this.orders.confirmRecipient(token, body.details);
+    return this.orders.confirmRecipient(token, body.details, body.window);
   }
 
   /** A voice note for the driver, left on the pin page. */

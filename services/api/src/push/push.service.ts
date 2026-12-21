@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
+import { ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
 import { DB, Db } from '../db/database';
 import { OrderRow, pushTokens } from '../db/schema';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
@@ -71,6 +71,23 @@ export class PushService {
             ttl: o.seconds,
           };
         }),
+      ),
+    );
+  }
+
+  /** A delivery window was chosen: when to have the parcel ready. */
+  windowChosen(sellerId: string, order: OrderRow, w: { kind: WindowKind; start: string; end: string }, readyBy: Date) {
+    const code = orderCode(order.number);
+    const by = tripoliClock(readyBy);
+    this.later(() =>
+      this.toUser(
+        sellerId,
+        (lang) => ({
+          title: t(`طلب ${windowLabel(w, 'ar')}`, `Order ${windowLabel(w, 'en')}`)(lang),
+          body: t(`${code}: جهّزه قبل ${by}، السائق يجي بعدها.`, `${code}: have it ready by ${by}; the driver comes after that.`)(lang),
+        }),
+        { type: 'order', orderId: order.id },
+        ORDER_CHANNEL,
       ),
     );
   }
