@@ -27,6 +27,7 @@ jobs:
           TASK: ${{ inputs.task }}
           # Sent over stdin only for the maps-key task, so it never appears in a command line or log.
           MAPS_KEY: ${{ inputs.task == 'maps-key' && secrets.GOOGLE_MAPS_SERVER_KEY || '' }}
+          WEB_KEY: ${{ inputs.task == 'maps-key' && secrets.GOOGLE_MAPS_WEB_KEY || '' }}
         run: |
           scp infra/server/server-task.sh infra/server/production-check.sh "wasly@$DEPLOY_HOST:/opt/wasly/"
-          printf '%s\n' "$MAPS_KEY" | ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh /opt/wasly/production-check.sh && /opt/wasly/server-task.sh $TASK"
+          printf '%s\n%s\n' "$MAPS_KEY" "$WEB_KEY" | ssh "wasly@$DEPLOY_HOST" "chmod +x /opt/wasly/server-task.sh /opt/wasly/production-check.sh && /opt/wasly/server-task.sh $TASK"

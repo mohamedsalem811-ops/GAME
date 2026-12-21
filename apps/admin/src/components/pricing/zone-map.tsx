@@ -1,6 +1,6 @@
 'use client';
 
-import { readMapTiles, type LatLng } from '@wasly/shared';
+import { addMapTiles, type LatLng } from '@wasly/shared';
 import { useEffect, useRef } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -49,8 +49,7 @@ export function ZoneMap(props: Props) {
       const lf = (mod as unknown as { default: typeof Leaflet }).default ?? mod;
       L.current = lf;
       const m = lf.map(el.current, { zoomControl: true, attributionControl: true }).setView(TRIPOLI, 12);
-      const tiles = readMapTiles();
-      lf.tileLayer(tiles.url, { maxZoom: tiles.maxZoom, attribution: tiles.attribution, subdomains: tiles.subdomains }).addTo(m);
+      addMapTiles(lf, m);
       zoneLayer.current = lf.layerGroup().addTo(m);
       editLayer.current = lf.layerGroup().addTo(m);
       pinLayer.current = lf.layerGroup().addTo(m);

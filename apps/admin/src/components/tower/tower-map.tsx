@@ -1,6 +1,6 @@
 'use client';
 
-import { readMapTiles, type TowerDriver, type TowerOrder } from '@wasly/shared';
+import { addMapTiles, type TowerDriver, type TowerOrder } from '@wasly/shared';
 import { useEffect, useRef } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -101,8 +101,7 @@ export function TowerMap(props: Props) {
       const L = (mod as unknown as { default: typeof Leaflet }).default ?? mod;
       lf.current = L;
       const m = L.map(el.current).setView(TRIPOLI, 12);
-      const tiles = readMapTiles();
-      L.tileLayer(tiles.url, { maxZoom: tiles.maxZoom, attribution: tiles.attribution, subdomains: tiles.subdomains }).addTo(m);
+      addMapTiles(L, m);
       layer.current = L.layerGroup().addTo(m);
       map.current = m;
       draw();

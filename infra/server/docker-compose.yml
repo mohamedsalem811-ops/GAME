@@ -48,6 +48,7 @@ services:
       PUBLIC_API_URL: https://${API_DOMAIN}
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      GOOGLE_MAPS_WEB_KEY: ${GOOGLE_MAPS_WEB_KEY:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-}
       BACKUP_DIR: /backups
@@ -68,6 +69,8 @@ services:
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+      # Google's map pictures; the key only works on our own sites.
+      GOOGLE_MAPS_WEB_KEY: ${GOOGLE_MAPS_WEB_KEY:-}
     depends_on: [api]
 
   # Recipient pages (pin link, tracking): no login, talks to the API from the server side.
@@ -80,6 +83,8 @@ services:
       PUBLIC_TRACK_URL: https://${TRACK_DOMAIN}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_TILE_ATTRIBUTION: ${MAP_TILE_ATTRIBUTION:-}
+      # Google's map pictures; the key only works on our own sites.
+      GOOGLE_MAPS_WEB_KEY: ${GOOGLE_MAPS_WEB_KEY:-}
     depends_on: [api]
 
   postgres:

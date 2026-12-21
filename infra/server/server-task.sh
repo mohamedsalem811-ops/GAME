@@ -87,19 +87,32 @@ switch() {
 }
 
 maps_key() {
-  local key
-  IFS= read -r key || true
-  key=$(printf '%s' "$key" | tr -d '[:space:]')
-  [ -n "$key" ] || { echo "No key received: add the GOOGLE_MAPS_SERVER_KEY secret on GitHub first."; exit 1; }
-  [[ "$key" =~ ^AIza[0-9A-Za-z_-]{35}$ ]] || { echo "That does not look like a Google API key (it should start with AIza and be 39 characters)."; exit 1; }
+  # Two lines on stdin: the server key (Geocoding), then the web key (map pictures). Either may be empty.
+  local server web
+  IFS= read -r server || true
+  IFS= read -r web || true
+  server=$(printf '%s' "$server" | tr -d '[:space:]')
+  web=$(printf '%s' "$web" | tr -d '[:space:]')
+  [ -n "$server$web" ] || { echo "No key received: add GOOGLE_MAPS_SERVER_KEY / GOOGLE_MAPS_WEB_KEY on GitHub first."; exit 1; }
+  for k in "$server" "$web"; do
+    [ -z "$k" ] || [[ "$k" =~ ^AIza[0-9A-Za-z_-]{35}$ ]] || { echo "A key does not look like a Google API key (AIza…, 39 characters)."; exit 1; }
+  done
   cp -p .env ".env.before-maps-key-$(date +%F-%H%M)"
-  env_set GOOGLE_MAPS_API_KEY "$key"
-  echo "GOOGLE_MAPS_API_KEY: $(filled GOOGLE_MAPS_API_KEY) (ends ${key: -4})"
-  echo "== Test: one address lookup for Martyrs' Square, Tripoli"
-  status=$(curl -s --max-time 10 "https://maps.googleapis.com/maps/api/geocode/json?latlng=32.8955,13.1810&language=ar&key=$key" | grep -o '"status" *: *"[A-Z_]*"' | head -1)
-  echo "Google answered: ${status:-nothing}"
-  echo "== Restart the API with the key"
-  docker compose up -d api 2>&1 | tail -n 5
+  if [ -n "$server" ]; then
+    env_set GOOGLE_MAPS_API_KEY "$server"
+    echo "GOOGLE_MAPS_API_KEY: set (ends ${server: -4})"
+    status=$(curl -s --max-time 10 "https://maps.googleapis.com/maps/api/geocode/json?latlng=32.8955,13.1810&language=ar&key=$server" | grep -o '"status" *: *"[A-Z_]*"' | head -1)
+    echo "Street-name test, Google answered: ${status:-nothing}"
+  fi
+  if [ -n "$web" ]; then
+    env_set GOOGLE_MAPS_WEB_KEY "$web"
+    echo "GOOGLE_MAPS_WEB_KEY: set (ends ${web: -4})"
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H 'Content-Type: application/json' -H "Referer: https://admin.wasl.com.ly/" \
+      -d '{"mapType":"roadmap","language":"ar","region":"LY"}' "https://tile.googleapis.com/v1/createSession?key=$web")
+    echo "Map-pictures test from the dashboard's address, Google answered HTTP $code"
+  fi
+  echo "== Restart with the keys"
+  docker compose up -d api admin track 2>&1 | tail -n 8
 }
 
 case "${1:-}" in

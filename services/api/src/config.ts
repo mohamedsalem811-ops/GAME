@@ -29,6 +29,8 @@ const configSchema = z.object({
   PUBLIC_TRACK_URL: z.string().url().default('http://localhost:3001'),
   /** Google Maps key for map pins; only its presence is checked here, for the setup list. */
   GOOGLE_MAPS_API_KEY: z.string().optional(),
+  /** Google map pictures for the dashboard and recipient pages; only its presence is checked here. */
+  GOOGLE_MAPS_WEB_KEY: z.string().optional(),
   /** Map picture provider; only its presence is checked here, for the setup list. */
   MAP_TILE_URL: z.string().optional(),
   /** Off-server backup storage (used by backup.sh); only its presence is checked here. */

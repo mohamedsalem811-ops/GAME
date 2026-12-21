@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, TrackStage, TrackView, readMapTiles } from '@wasly/shared';
+import { errorMessage, formatLyd, TrackStage, TrackView, addMapTiles } from '@wasly/shared';
 import { GrowthFooter, RoadLine, ShopHeader } from '@/components/brand';
 import { ChatPanel } from './chat-panel';
 import { TransferCard } from '@/components/transfer-card';
@@ -319,8 +319,7 @@ function TrackMap({ driver, drop }: { driver: TrackView['driverAt']; drop: Track
       const L = (mod as unknown as { default: typeof Leaflet }).default ?? mod;
       lf.current = L;
       const m = L.map(el.current, { zoomControl: true, attributionControl: true }).setView([32.875, 13.19], 13);
-      const tiles = readMapTiles();
-      L.tileLayer(tiles.url, { maxZoom: tiles.maxZoom, attribution: tiles.attribution, subdomains: tiles.subdomains }).addTo(m);
+      addMapTiles(L, m);
       map.current = m;
       setReady(true);
     });
