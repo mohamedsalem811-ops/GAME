@@ -63,6 +63,9 @@ export function MoneyBoard({ lang }: { lang: Language }) {
         </div>
         <div className="actions">
           <Link className="button" href="/money/desk">{L('خزينة النقد', 'Cash desk')}</Link>
+          <Link className="button ghost" href="/money/payouts">{L('التحويلات البنكية', 'Bank payouts')}</Link>
+          <Link className="button ghost" href="/money/batches">{L('الدفعات', 'Batches')}</Link>
+          <Link className="button ghost" href="/money/statements">{L('كشف البنك', 'Bank statement')}</Link>
           <span className={`status ${m.checks.ok ? 'done' : 'problem'}`} role="status">
             {m.checks.ok ? L('الحسابات متوازنة', 'Books balance') : L('الحسابات غير متوازنة', 'Books do not balance')}
           </span>

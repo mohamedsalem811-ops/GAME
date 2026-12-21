@@ -51,6 +51,13 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howEn: 'Bank, account name, and number or IBAN. Shown to recipients who pay by transfer. In Settings → Money and payouts.',
     href: '/settings',
   },
+  bank_payouts: {
+    ar: 'تحويلات التجار إلى البنك',
+    en: 'Seller payouts to the bank',
+    howAr: 'اكتب رموز المصارف الليبية (الأرقام الثلاثة في الـIBAN بعد LY ورقمي التحقق) وأسماءها، واطلب من مصرفك نموذج ملف التحويل الجماعي وطابق أعمدته في الإعدادات ← المال والدفعات. ثم شغّل «تحويلات بنكية» لتاجر واحد وجرّبها على طلب حقيقي.',
+    howEn: "Type the Libyan bank codes (the three digits in an IBAN after LY and the two check digits) and their names, and ask your bank for its bulk transfer file template and match its columns in Settings → Money and payouts. Then switch on “Bank payouts” for one shop and try it on a real order.",
+    href: '/settings',
+  },
   money_rules: {
     ar: 'اعتماد قواعد النقد والدفع للتجار',
     en: 'Approve cash and payout rules',
@@ -81,8 +88,8 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   money_test_day: {
     ar: 'يوم اختبار للفلوس',
     en: 'A money test day',
-    howAr: 'طلبات نقدية وبالتحويل، واستلام النقد في الخزينة، والدفع للتاجر. يجب أن تبقى صفحة «المال» تقول «الحسابات متوازنة».',
-    howEn: 'Cash and transfer orders, taking cash at the desk and paying the seller. The Money page must still say "Books balance".',
+    howAr: 'طلبات نقدية وبالتحويل، واستلام النقد في الخزينة، والدفع للتاجر نقدًا وبتحويل بنكي (دفعة، ملف البنك، كشف الحساب). يجب أن تبقى صفحة «المال» تقول «الحسابات متوازنة».',
+    howEn: 'Cash and transfer orders, taking cash at the desk and paying the seller in cash and by bank (a batch, the bank file, the statement). The Money page must still say "Books balance".',
     href: '/money',
   },
   login_sms: {

@@ -30,6 +30,7 @@ export class SetupService {
       office: Boolean(office.address && office.hours),
       cash_point: Boolean(finance.cashPoint.address && finance.cashPoint.hours),
       bank_account: Boolean(finance.bank.bankName && finance.bank.accountName && (finance.bank.accountNumber || finance.bank.iban)),
+      bank_payouts: finance.banks.length > 0,
       google_maps: Boolean(this.config.GOOGLE_MAPS_API_KEY),
       map_tiles: Boolean(this.config.MAP_TILE_URL || this.config.GOOGLE_MAPS_WEB_KEY),
       offsite_backups: Boolean(this.config.RCLONE_CONFIG_OFFSITE_TYPE),

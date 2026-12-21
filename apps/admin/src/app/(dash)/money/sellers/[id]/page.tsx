@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { formatLibyanPhone } from '@wasly/shared';
 import { SellerAccount } from '@/components/money/seller-account';
+import { SellerBankAccounts } from '@/components/money/bank-payouts';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { makeL } from '@/lib/text';
@@ -24,6 +25,7 @@ export default async function SellerMoneyPage({ params }: { params: Promise<{ id
         <h1>{s ? (s.shop ?? s.name ?? '—') : L('حساب التاجر', 'Seller account')}</h1>
         {s && <bdi dir="ltr" className="muted">{formatLibyanPhone(s.phone)}</bdi>}
       </header>
+      <SellerBankAccounts lang={lang} sellerId={id} canAct={me.role !== 'admin'} />
       <SellerAccount lang={lang} sellerId={id} canAdjust={me.role === 'super_admin'} />
     </div>
   );

@@ -254,3 +254,5 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .address-list .actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
 .address-list .storefront { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; }
 .drag-pin { font-size: 28px; line-height: 32px; text-align: center; background: none; border: none; }
+.payout-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-block-end: 12px; }
+.statement-preview tr.selected td { background: var(--brand-soft); font-weight: 600; }

@@ -15,7 +15,11 @@ async function forward(req: NextRequest, { params }: { params: Promise<{ path: s
   if (!res) return NextResponse.json({ error: 'network' }, { status: 502 });
   return new NextResponse(res.status === 204 ? null : await res.text(), {
     status: res.status,
-    headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' },
+    headers: {
+      'content-type': res.headers.get('content-type') ?? 'application/json',
+      // Downloads (the bank file) keep their file name.
+      ...(res.headers.get('content-disposition') ? { 'content-disposition': res.headers.get('content-disposition')! } : {}),
+    },
   });
 }
 
