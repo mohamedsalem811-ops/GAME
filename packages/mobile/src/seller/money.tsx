@@ -1,13 +1,26 @@
 import { useState } from 'react';
-import { RefreshControl, View } from 'react-native';
+import { Linking, RefreshControl, View } from 'react-native';
 import { router } from 'expo-router';
-import { errorMessage, toLyd, type AutoPayout, type LedgerKind, type PayoutChannel, type SellerMoney, type StatementLine, type WithdrawalView } from '@wasly/shared';
+import { errorMessage, toLyd, type AutoPayout, type LedgerKind, type PayoutChannel, type SellerDocLink, type SellerMoney, type StatementLine, type WithdrawalView } from '@wasly/shared';
 import { Button, Card, Chip, Divider, Field, Icon, Money, Row, Screen, Section, StatusBadge, Toggle, TopBar, Txt, useTheme, type StatusTone } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { dayTime, StatementList } from '../money';
 import { deviceMark, readDeviceSecret } from '../biometric';
-import { useLoad, useSellerApi } from './data';
+import { TRACK_URL, useLoad, useSellerApi } from './data';
+
+/** Opens the shop's statement or a receipt in the browser, to print as PDF or download as Excel. */
+function useOpenDoc() {
+  const api = useSellerApi();
+  const { lang } = useL();
+  return async (body: SellerDocLink) => {
+    const { token } = await api.docLink(body);
+    await Linking.openURL(`${TRACK_URL}/r/${token}${lang === 'en' ? '?lang=en' : ''}`);
+  };
+}
+
+/** A Tripoli date as YYYY-MM-DD. */
+const tripoliDate = (at: Date) => new Date(at.getTime() + 2 * 3600_000).toISOString().slice(0, 10);
 
 /** A fresh id per withdraw form, so a double tap or a retry asks only once. */
 const newRequestId = () =>
@@ -218,6 +231,7 @@ export function SellerMoneyScreen() {
             <Card>
               <StatementList lines={lines} showChannel />
             </Card>
+            <StatementDownload />
           </Section>
         </>
       )}
@@ -347,6 +361,7 @@ function WithdrawSheet({
 function PayoutTimeline({ p }: { p: WithdrawalView }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
+  const open = useOpenDoc();
   const stopped = p.status === 'rejected' || p.status === 'returned' || p.status === 'cancelled';
   const steps: [string, string | null | undefined, boolean][] = [
     [L('طلبته', 'Asked'), p.requestedAt, true],
@@ -390,6 +405,9 @@ function PayoutTimeline({ p }: { p: WithdrawalView }) {
           {p.status === 'returned' ? ` ${L('راجع بيانات حسابك البنكي.', 'Check your bank account details.')}` : ''}
         </Txt>
       )}
+      {p.status === 'paid' || p.status === 'sent' ? (
+        <Button variant="ghost" icon="share" title={L('الإيصال', 'Receipt')} onPress={() => open({ kind: 'receipt', id: p.id }).catch(() => undefined)} />
+      ) : null}
     </Card>
   );
 }
@@ -442,5 +460,49 @@ function AutoPayoutCard({ auto, hasAccount }: { auto: AutoPayout; hasAccount: bo
         <Button variant="secondary" title={L('احفظ', 'Save')} onPress={save} busy={busy} />
       </Card>
     </Section>
+  );
+}
+
+/** The statement for a period, opened in the browser: print to PDF or download Excel. */
+function StatementDownload() {
+  const { L, lang } = useL();
+  const open = useOpenDoc();
+  const [range, setRange] = useState<'30' | 'month' | 'last'>('30');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function period(): { from?: string; to?: string } {
+    const now = new Date();
+    const today = tripoliDate(now);
+    if (range === '30') return {};
+    const first = `${today.slice(0, 8)}01`;
+    if (range === 'month') return { from: first, to: today };
+    const lastEnd = tripoliDate(new Date(Date.parse(`${first}T12:00:00Z`) - 86400_000));
+    return { from: `${lastEnd.slice(0, 8)}01`, to: lastEnd };
+  }
+
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      await open({ kind: 'statement', ...period() });
+    } catch (e) {
+      setError((e as { code?: string }).code ?? 'network');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('كشف حساب للطباعة أو Excel', 'Statement to print or for Excel')}</Txt>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Chip label={L('آخر 30 يومًا', 'Last 30 days')} selected={range === '30'} onPress={() => setRange('30')} />
+        <Chip label={L('هذا الشهر', 'This month')} selected={range === 'month'} onPress={() => setRange('month')} />
+        <Chip label={L('الشهر الماضي', 'Last month')} selected={range === 'last'} onPress={() => setRange('last')} />
+      </Row>
+      {error ? <Txt tone="danger">{errorMessage(lang, error)}</Txt> : null}
+      <Button variant="secondary" icon="share" title={L('افتح الكشف', 'Open the statement')} onPress={go} busy={busy} />
+    </Card>
   );
 }

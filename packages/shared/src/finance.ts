@@ -439,3 +439,50 @@ export const DEFAULT_AUTO_PAYOUT: AutoPayout = { on: false, day: 0, keep: 0 };
 /** Why a bank payout waits for a person: a new shop's first, or far above the shop's usual. */
 export const PAYOUT_FLAGS = ['new_shop', 'unusual_amount'] as const;
 export type PayoutFlag = (typeof PAYOUT_FLAGS)[number];
+
+/* ---- Statement download and receipts ---- */
+
+/** The shop asks for a short-lived link: its statement for a date range, or one withdrawal's receipt. */
+export const sellerDocLinkSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('statement'),
+    /** Tripoli dates, YYYY-MM-DD; left out: the last 30 days. */
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }),
+  z.object({ kind: z.literal('receipt'), id: z.string().uuid() }),
+]);
+export type SellerDocLink = z.infer<typeof sellerDocLinkSchema>;
+
+/** How long a statement or receipt link works. */
+export const SELLER_DOC_LINK_MINUTES = 30;
+
+export interface SellerReceiptView {
+  kind: 'receipt';
+  shop: string;
+  reference: string;
+  channel: PayoutChannel;
+  amount: Dirhams;
+  fee: Dirhams;
+  status: WithdrawalStatus;
+  /** Bank only: the holder and the account's last four digits. */
+  holderName: string | null;
+  account: string | null;
+  requestedAt: string;
+  /** Handed over at the office, or arrived at the bank. */
+  paidAt: string | null;
+  sentAt: string | null;
+}
+
+export interface SellerStatementView {
+  kind: 'statement';
+  shop: string;
+  from: string;
+  to: string;
+  lines: StatementLine[];
+  /** Money in and money out over the range (dirhams, positive). */
+  totalIn: Dirhams;
+  totalOut: Dirhams;
+}
+
+export type SellerDocView = SellerReceiptView | SellerStatementView;

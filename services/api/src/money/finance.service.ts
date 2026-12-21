@@ -540,15 +540,26 @@ export class FinanceService {
   /* ---- Reading ---- */
 
   /** Lines of one party's accounts, newest first; `sign` turns them to the reader's side. */
-  private async statement(accounts: LedgerAccount[], partyId: string, sign: 1 | -1): Promise<StatementLine[]> {
+  private async statement(accounts: LedgerAccount[], partyId: string, sign: 1 | -1, range?: { from: Date; to: Date }): Promise<StatementLine[]> {
     const rows = await this.db
       .select({ e: ledgerEntries, number: orders.number })
       .from(ledgerEntries)
       .leftJoin(orders, eq(orders.id, ledgerEntries.orderId))
-      .where(and(eq(ledgerEntries.partyId, partyId), inArray(ledgerEntries.account, accounts)))
+      .where(
+        and(
+          eq(ledgerEntries.partyId, partyId),
+          inArray(ledgerEntries.account, accounts),
+          range ? sql`${ledgerEntries.createdAt} >= ${range.from} and ${ledgerEntries.createdAt} < ${range.to}` : undefined,
+        ),
+      )
       .orderBy(desc(ledgerEntries.createdAt), desc(ledgerEntries.id))
-      .limit(STATEMENT_LINES);
+      .limit(range ? 5000 : STATEMENT_LINES);
     return rows.map(({ e, number }) => this.line(e, number, sign));
+  }
+
+  /** The shop's lines between two times, for its statement download. */
+  sellerLinesBetween(sellerId: string, from: Date, to: Date) {
+    return this.statement(['seller_cash', 'seller_bank'], sellerId, -1, { from, to });
   }
 
   private line(e: LedgerRow, number: number | null, sign: 1 | -1): StatementLine {

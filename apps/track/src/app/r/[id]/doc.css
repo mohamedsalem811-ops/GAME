@@ -1,0 +1,14 @@
+.doc .doc-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 16px 0; }
+.doc .doc-facts dt { color: var(--muted, #667); }
+.doc .doc-facts dd { margin: 0; font-weight: 600; }
+.doc .doc-big { font-size: 1.4em; }
+.doc .doc-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.doc .doc-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.doc .doc-table th, .doc .doc-table td { padding: 6px 8px; border-bottom: 1px solid rgba(0,0,0,.08); text-align: start; }
+.doc .doc-table tfoot td { font-weight: 700; }
+.doc .neg { color: #b3261e; }
+.doc .doc-foot { margin-top: 16px; font-size: 12px; }
+@media print {
+  .no-print { display: none !important; }
+  .doc .card { box-shadow: none; border: 0; }
+}

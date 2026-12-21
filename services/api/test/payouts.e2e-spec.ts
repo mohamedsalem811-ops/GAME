@@ -451,4 +451,32 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
     expect(await payouts.autoRun(new Date(day.getTime() + 7 * 3600_000))).toBe(0);
     await ledgerBalances();
   });
+
+  it('gives the shop a short-lived link to its statement (page and Excel) and a receipt, never another shop\'s', async () => {
+    const bp = (await money()).bankPayout;
+    const id = bp.payouts[0].id;
+    const r = await http().post('/api/seller/money/doc-link').set('Authorization', shop.auth).send({ kind: 'receipt', id }).expect(200);
+    const receipt = (await http().get(`/api/public/money/doc/${r.body.token}`).expect(200)).body;
+    expect(receipt).toMatchObject({ kind: 'receipt', channel: 'bank', amount: bp.payouts[0].amount, reference: expect.stringMatching(/^WP[0-9A-F]{8}$/) });
+    expect(JSON.stringify(receipt)).not.toMatch(/LY\d{20}/);
+    // Another account's payout: not found.
+    await http().post('/api/seller/money/doc-link').set('Authorization', shop.auth).send({ kind: 'receipt', id: '00000000-0000-4000-8000-000000000000' }).expect(404);
+
+    const s = await http().post('/api/seller/money/doc-link').set('Authorization', shop.auth).send({ kind: 'statement' }).expect(200);
+    const st = (await http().get(`/api/public/money/doc/${s.body.token}`).expect(200)).body;
+    expect(st.kind).toBe('statement');
+    expect(st.lines.length).toBeGreaterThan(0);
+    expect(st.totalIn).toBeGreaterThan(0);
+    const x = await http().get(`/api/public/money/doc/${s.body.token}/xlsx`).buffer(true).parse((res, cb) => {
+      const parts: Buffer[] = [];
+      res.on('data', (c: Buffer) => parts.push(c));
+      res.on('end', () => cb(null, Buffer.concat(parts)));
+    }).expect(200);
+    expect(x.headers['content-type']).toContain('spreadsheetml');
+    expect((x.body as Buffer).subarray(0, 2).toString()).toBe('PK');
+    // A receipt link has no Excel file, a made-up token reads nothing, and a backwards range is refused.
+    await http().get(`/api/public/money/doc/${r.body.token}/xlsx`).expect(404);
+    await http().get('/api/public/money/doc/AAAAAAAAAAAAAAAAAAAAAAAA').expect(404);
+    await http().post('/api/seller/money/doc-link').set('Authorization', shop.auth).send({ kind: 'statement', from: '2026-12-10', to: '2026-12-01' }).expect(400);
+  });
 });

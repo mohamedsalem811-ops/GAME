@@ -7,6 +7,7 @@ import type {
   AutoPayout,
   BankAccountView,
   PayoutChannel,
+  SellerDocLink,
   AssignedDriver,
   CreateOrderInput,
   FailReason,
@@ -167,6 +168,11 @@ export function useSellerApi() {
     setAutoPayout: (body: AutoPayout) =>
       request<AutoPayout>("/seller/money/auto", {
         method: "PUT",
+        body: JSON.stringify(body),
+      }),
+    docLink: (body: SellerDocLink) =>
+      request<{ token: string }>("/seller/money/doc-link", {
+        method: "POST",
         body: JSON.stringify(body),
       }),
     bankAccount: () => request<{ account: BankAccountView | null }>("/seller/bank-account"),
