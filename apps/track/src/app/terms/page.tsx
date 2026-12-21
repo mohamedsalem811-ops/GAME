@@ -143,6 +143,24 @@ export default async function TermsPage({ searchParams }: { searchParams: Promis
         </p>
       </section>
 
+      {(legal.clauses?.fragile || legal.clauses?.tryAtDoor) && (
+        <section>
+          <h2>{L('خدمات إضافية', 'Extra services')}</h2>
+          {legal.clauses.fragile && (
+            <>
+              <h3>{L('التغليف والطرود القابلة للكسر', 'Packaging and fragile parcels')}</h3>
+              <p style={{ whiteSpace: 'pre-line' }}>{legal.clauses.fragile[lang]}</p>
+            </>
+          )}
+          {legal.clauses.tryAtDoor && (
+            <>
+              <h3>{L('القياس عند الباب', 'Trying on at the door')}</h3>
+              <p style={{ whiteSpace: 'pre-line' }}>{legal.clauses.tryAtDoor[lang]}</p>
+            </>
+          )}
+        </section>
+      )}
+
       <section>
         <h2>{L('12. التغييرات والقانون', '12. Changes and law')}</h2>
         <ul>

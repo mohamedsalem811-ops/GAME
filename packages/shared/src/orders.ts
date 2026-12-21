@@ -172,6 +172,10 @@ export const createOrderSchema = quoteRequestSchema.extend({
   notes: z.string().trim().max(300).optional(),
   /** Uploaded first with POST /photos. */
   photoIds: z.array(z.string().uuid()).max(MAX_PARCEL_PHOTOS).default([]),
+  /** Left out: the pickup address's defaults. Used only while the handling switch is on. */
+  handling: z.lazy(() => handlingSchema).optional(),
+  /** The shop is closed now: hold the order and send it when it opens (else shop_closed). */
+  sendAtOpening: z.boolean().optional(),
 });
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
 

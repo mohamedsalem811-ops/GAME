@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatLibyanPhone, formatLyd, Language, TowerAlert, TowerOrder, TowerStage, TowerView } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, HANDLING_LABELS, Language, TowerAlert, TowerOrder, TowerStage, TowerView } from '@wasly/shared';
 import { api, makeL, L as LType } from '@/lib/text';
 import { FAIL_REASON_LABEL, PAYMENT_LABEL, STATUS, STEP_LABEL } from '@/lib/orders';
 import { TowerMap, DRIVER_COLOR } from './tower-map';
@@ -33,6 +33,15 @@ const COLUMNS: { key: TowerStage | 'problem'; ar: string; en: string }[] = [
   { key: 'to_drop', ar: 'إلى المستلم', en: 'To drop-off' },
   { key: 'problem', ar: 'مشكلة', en: 'Problem' },
 ];
+
+/** Tripoli clock time, with the weekday when it is not today. */
+function clock(iso: string) {
+  const d = new Date(iso);
+  const opts: Intl.DateTimeFormatOptions = { timeZone: 'Africa/Tripoli', hour: '2-digit', minute: '2-digit', hour12: false };
+  const day = (x: Date) => x.toLocaleDateString('en-CA', { timeZone: 'Africa/Tripoli' });
+  if (day(d) !== day(new Date())) opts.weekday = 'short';
+  return d.toLocaleString('en-GB', opts);
+}
 
 function ago(L: LType, iso: string, now: number) {
   const m = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
@@ -87,7 +96,12 @@ export function ControlTower({ lang, canAssign }: { lang: Language; canAssign: b
         <button type="button" className={`board-card${o.id === selectedId ? ' is-selected' : ''}`} onClick={() => setSelectedId(o.id)}>
           <span className="row between"><b dir="ltr">{o.code}</b><span className="muted small">{ago(L, o.createdAt, now)}</span></span>
           <span className="small">{o.seller.shopName ?? o.seller.name ?? '—'} → {o.recipient.name}</span>
-          <span className="muted small">{d ? <bdi>{d.name ?? formatLibyanPhone(d.phone)}</bdi> : L(`جولة ${o.dispatchRound}`, `Round ${o.dispatchRound}`)}</span>
+          {o.readyFrom ? (
+            <span className="held small">{L(`🕒 مجدول · يُرسل ${clock(o.readyFrom)}`, `🕒 Scheduled · sends ${clock(o.readyFrom)}`)}</span>
+          ) : (
+            <span className="muted small">{d ? <bdi>{d.name ?? formatLibyanPhone(d.phone)}</bdi> : L(`جولة ${o.dispatchRound}`, `Round ${o.dispatchRound}`)}</span>
+          )}
+          {o.handling.length > 0 && <span className="small" title={o.handling.map((h) => HANDLING_LABELS[h][lang]).join('، ')}>{o.handling.map((h) => HANDLING_LABELS[h].icon).join(' ')}</span>}
           {o.sentLater > 0 && <span className="sent-later small">{L(`📵 ${o.sentLater} خطوات أُرسلت لاحقًا`, `📵 ${o.sentLater} step(s) sent later`)}</span>}
         </button>
       </li>

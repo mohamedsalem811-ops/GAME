@@ -3,7 +3,12 @@ import type { AuthTokens, ClientApp, PublicUser } from '@wasly/shared';
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 export class ApiRequestError extends Error {
-  constructor(public readonly code: string, public readonly status: number) {
+  constructor(
+    public readonly code: string,
+    public readonly status: number,
+    /** Anything else the server sent with the error, such as when a closed shop opens. */
+    public readonly details: Record<string, unknown> = {},
+  ) {
     super(code);
   }
 }
@@ -84,7 +89,7 @@ export async function call<T>(path: string, init: CallInit = {}): Promise<T> {
   }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiRequestError(data.error ?? 'unknown', res.status);
+  if (!res.ok) throw new ApiRequestError(data.error ?? 'unknown', res.status, data);
   return data as T;
 }
 

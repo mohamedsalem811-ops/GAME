@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, RefreshControl, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { errorMessage, FREE_CANCEL_STATUSES, PAID_CANCEL_STATUSES, toLyd } from '@wasly/shared';
+import { errorMessage, FREE_CANCEL_STATUSES, HANDLING_LABELS, PAID_CANCEL_STATUSES, toLyd } from '@wasly/shared';
 import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen, StatusBadge, TopBar, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
@@ -115,8 +115,18 @@ export function SellerOrderScreen({ id }: { id: string }) {
         <Txt variant="title" tone={o.status === 'failed' ? 'default' : 'onHero'} accessibilityLiveRegion="polite">
           {st.long}
         </Txt>
-        {o.status === 'pending' ? (
+        {o.status === 'pending' && o.readyFrom ? (
+          <Txt tone="onHeroMuted">
+            {L(
+              `مجدول: نبحث عن سائق قبل الفتح بدقائق (${new Date(o.readyFrom).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: 'numeric', minute: '2-digit' })}).`,
+              `Scheduled: we look for a driver a few minutes before you open (${new Date(o.readyFrom).toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: 'numeric', minute: '2-digit' })}).`,
+            )}
+          </Txt>
+        ) : o.status === 'pending' ? (
           <Txt tone="onHeroMuted">{L('نبحث عن سائق قريب. سنخبرك حين يقبل.', 'We’re finding a driver near you and will tell you when one accepts.')}</Txt>
+        ) : null}
+        {o.handling?.length ? (
+          <Txt tone={o.status === 'failed' ? 'default' : 'onHeroMuted'}>{o.handling.map((h) => `${HANDLING_LABELS[h].icon} ${HANDLING_LABELS[h][lang]}`).join(' · ')}</Txt>
         ) : null}
         {where && (where.stage === 'to_pickup' || where.stage === 'on_the_way' || where.stage === 'arrived') ? (
           <>

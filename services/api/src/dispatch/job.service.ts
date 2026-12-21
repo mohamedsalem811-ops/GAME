@@ -199,10 +199,13 @@ export class JobService {
         .where(and(eq(orders.id, job.id), eq(orders.driverId, driverId), eq(orders.status, 'assigned')))
         .returning({ id: orders.id });
       if (!moved) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+      if (input.photoIds.length) {
+        await this.photos.attach(tx, job.id, driverId, 'pickup', input.photoIds, new Date(now.getTime() - STEP_PHOTO_MAX_AGE_MINUTES * 60_000));
+      }
       await recordEvent(tx, job.id, 'released', driverId, { reason: input.reason, note: input.note ?? null }, now);
       await tx.insert(auditLog).values({ actorId: driverId, action: 'order.release', targetId: job.id, data: { reason: input.reason } });
     });
-    this.push.seller('released', job);
+    this.push.seller(input.reason === 'bad_packaging' ? 'bad_packaging' : 'released', job);
     await this.dispatch.applyReleaseRule(driverId, now);
   }
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverIncentiveView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
+import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverIncentiveView, DriverJobView, errorMessage, HANDLING_LABELS, OfferView, toLyd } from '@wasly/shared';
 import { Button, Card, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -360,6 +360,11 @@ function OfferModal({ offer, onAccept, onReject, onTimeout }: { offer: OfferView
                 {sizeLabel(offer.parcel.size, L)}
                 {offer.parcel.pieces > 1 ? L(` · ${offer.parcel.pieces} قطع`, ` · ${offer.parcel.pieces} pieces`) : ''}
               </Txt>
+              {offer.handling?.length ? (
+                <Txt variant="small" style={{ textAlign: 'center' }} accessibilityLabel={offer.handling.map((h) => HANDLING_LABELS[h][lang]).join('، ')}>
+                  {offer.handling.map((h) => `${HANDLING_LABELS[h].icon} ${HANDLING_LABELS[h][lang]}`).join(' · ')}
+                </Txt>
+              ) : null}
             </Card>
             <Card style={{ flex: 1, alignItems: 'center' }}>
               <Icon name="cash" color={colors.brand} size={40} strokeWidth={1.8} />

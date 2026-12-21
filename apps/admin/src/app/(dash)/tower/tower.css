@@ -41,3 +41,4 @@
 .assign label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .tower-live a.button.btn-secondary { background: var(--card); color: var(--brand); border: 1px solid var(--border); padding: 8px 14px; text-decoration: none; }
 .tower-live .sent-later { color: #92400e; background: #fef3c7; border-radius: 8px; padding: 2px 8px; align-self: flex-start; }
+.tower-live .held { color: #1e3a8a; background: #dbeafe; border-radius: 8px; padding: 2px 8px; align-self: flex-start; }

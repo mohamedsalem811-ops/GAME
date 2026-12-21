@@ -49,6 +49,10 @@ export function eventText(e: OrderEventView, L: L): string {
   switch (e.type) {
     case 'created':
       return L('أنشأت الطلب', 'You created the order');
+    case 'held':
+      return L('المحل مقفل: نرسله وقت الفتح', 'The shop is closed: it goes out when you open');
+    case 'released_hold':
+      return L('حان وقت الفتح: نبحث عن سائق', 'Opening time: finding a driver');
     case 'located':
       if (d.unconfirmed) return L('لم يؤكد الزبون، فأرسلناه للسائقين على المنطقة', 'The customer didn’t confirm, so we sent it to drivers for the area');
       return d.confirmed ? L('أكّد الزبون أنه جاهز', 'The customer confirmed they are ready') : L('حدد الزبون موقعه', 'The customer dropped their pin');

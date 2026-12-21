@@ -68,7 +68,7 @@ describeDb('terms: lawyer blanks and seller acceptance (e2e)', () => {
 
   it('shows the blanks until the lawyer fills them, and only the super admin edits them', async () => {
     const before = (await http().get('/api/public/privacy').expect(200)).body;
-    expect(before.legal).toEqual({ compensationCap: null, recordsYears: null, termsVersion: 1 });
+    expect(before.legal).toEqual({ compensationCap: null, recordsYears: null, termsVersion: 1, clauses: { fragile: null, tryAtDoor: null } });
 
     const staffPhone = '0910000077';
     await pool.query(`insert into users (phone, name, role) values ('+218910000077', 'Desk', 'admin')`);
@@ -78,7 +78,12 @@ describeDb('terms: lawyer blanks and seller acceptance (e2e)', () => {
 
     await http().put('/api/admin/settings/legal').set('Authorization', admin.auth).send({ compensationCap: lyd(500), recordsYears: 10, termsVersion: 1 }).expect(200);
     const after = (await http().get('/api/public/privacy').expect(200)).body;
-    expect(after.legal).toEqual({ compensationCap: lyd(500), recordsYears: 10, termsVersion: 1 });
+    expect(after.legal).toEqual({ compensationCap: lyd(500), recordsYears: 10, termsVersion: 1, clauses: { fragile: null, tryAtDoor: null } });
+    // The lawyer's clauses for the newer services: shown once written in both languages.
+    const fragile = { ar: 'على التاجر تغليف الطرد القابل للكسر.', en: 'The seller packs a fragile parcel.' };
+    await http().put('/api/admin/settings/legal').set('Authorization', admin.auth).send({ compensationCap: lyd(500), recordsYears: 10, termsVersion: 1, clauses: { fragile, tryAtDoor: null } }).expect(200);
+    expect((await http().get('/api/public/privacy').expect(200)).body.legal.clauses).toEqual({ fragile, tryAtDoor: null });
+    await http().put('/api/admin/settings/legal').set('Authorization', admin.auth).send({ compensationCap: lyd(500), recordsYears: 10, termsVersion: 1, clauses: { fragile: { ar: 'x', en: '' }, tryAtDoor: null } }).expect(400);
     // Wrong values are refused.
     await http().put('/api/admin/settings/legal').set('Authorization', admin.auth).send({ compensationCap: -1, recordsYears: 10, termsVersion: 1 }).expect(400);
   });

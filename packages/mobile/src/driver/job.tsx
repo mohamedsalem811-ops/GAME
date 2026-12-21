@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
+import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, HANDLING_LABELS, HandlingOption, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -29,6 +29,7 @@ const releaseReasonLabel = (r: ReleaseReason, L: L) =>
     vehicle_problem: L('عطل في المركبة', 'Vehicle problem'),
     too_far: L('المسافة بعيدة', 'Too far'),
     seller_not_ready: L('التاجر غير جاهز', 'The seller isn’t ready'),
+    bad_packaging: L('التغليف غير كافٍ', 'Packaging not good enough'),
     emergency: L('ظرف طارئ', 'An emergency'),
     other: L('سبب آخر', 'Another reason'),
   })[r];
@@ -237,6 +238,8 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       <PinMap pins={jobPins(job, L)} showsMe />
 
+      {job.handling?.length ? <HandlingBanner handling={job.handling} /> : null}
+
       {toSeller && (job.pickup.note || job.pickup.storefrontUrl || (job.status === 'assigned' && job.notes)) ? (
         <Card>
           <Txt variant="label" tone="muted">{L('عند الاستلام', 'At pickup')}</Txt>
@@ -267,7 +270,7 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.status === 'assigned' ? (
         job.arrivedPickupAt ? (
-          <PickupStep key="pickup" busy={busy} onSubmit={(p) => step('picked-up', {}, { kind: 'pickup', p })} />
+          <PickupStep key="pickup" fragile={!!job.handling?.includes('fragile')} busy={busy} onSubmit={(p) => step('picked-up', {}, { kind: 'pickup', p })} />
         ) : (
           <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: وصلت إلى التاجر', 'Swipe: I’m at the seller')} onConfirm={() => !busy && step('arrived')} />
         )
@@ -340,14 +343,24 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
 /* ---- At the seller: photograph the parcel, then swipe ---- */
 
-function PickupStep({ busy, onSubmit }: { busy: boolean; onSubmit: (p: StepPhotos) => void }) {
+function PickupStep({ busy, fragile, onSubmit }: { busy: boolean; fragile: boolean; onSubmit: (p: StepPhotos) => void }) {
   const { L } = useL();
   const uploads = usePhotoUploads('pickup', 3);
   const ready = hasPhotos(uploads);
   return (
     <Card>
-      <Txt variant="bodyStrong">{L('صوّر الطرد قبل أن تستلمه', 'Photograph the parcel before you take it')}</Txt>
-      <PhotoPicker uploads={uploads} cameraOnly hint={L('من الكاميرا فقط. تأكد أن الطرد واضح وسليم.', 'Camera only. Make sure the parcel is clear and undamaged.')} />
+      <Txt variant="bodyStrong">
+        {fragile ? L('قابل للكسر: صوّر التغليف قبل أن تستلمه', 'Fragile: photograph the packaging before you take it') : L('صوّر الطرد قبل أن تستلمه', 'Photograph the parcel before you take it')}
+      </Txt>
+      <PhotoPicker
+        uploads={uploads}
+        cameraOnly
+        hint={
+          fragile
+            ? L('من الكاميرا فقط. صوّر التغليف بوضوح. إن كان لا يحمي الطرد، لا تستلمه واختر «التغليف غير كافٍ».', 'Camera only. Show the packaging clearly. If it would not protect the parcel, don’t take it: choose “Packaging not good enough”.')
+            : L('من الكاميرا فقط. تأكد أن الطرد واضح وسليم.', 'Camera only. Make sure the parcel is clear and undamaged.')
+        }
+      />
       {ready ? (
         <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: استلمت الطرد', 'Swipe: I have the parcel')} onConfirm={() => !busy && onSubmit(stepPhotos(uploads))} />
       ) : null}
@@ -562,12 +575,47 @@ function ReturnStep({ busy, onSubmit }: { busy: boolean; onSubmit: (p: StepPhoto
   );
 }
 
+/* ---- The shop's handling rules, always in view ---- */
+
+/** What to tell the driver at the door for each rule; the rest are about carrying. */
+const DOOR_RULE: Partial<Record<HandlingOption, [string, string]>> = {
+  no_open: ['الزبون يدفع قبل أن يفتح الطرد.', 'The customer pays before opening the parcel.'],
+  inspect: ['اترك الزبون يفتح الطرد ويشوفه قبل أن يدفع.', 'Let the customer open and check the parcel before paying.'],
+  no_try: ['القياس غير مسموح.', 'No trying on.'],
+  try_on: ['الزبون يقدر يقيس عند الباب.', 'The customer may try it on at the door.'],
+  high_value: ['قيمة عالية: لا تسلّم بدون رمز الاستلام.', 'High value: hand over only with the delivery code.'],
+};
+
+function HandlingBanner({ handling }: { handling: HandlingOption[] }) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const door = handling.flatMap((h) => (DOOR_RULE[h] ? [DOOR_RULE[h]!] : []));
+  return (
+    <View style={{ backgroundColor: colors.warningSoft, borderRadius: radii.md, padding: space.md, gap: space.xs }} accessibilityRole="summary">
+      <Row style={{ flexWrap: 'wrap' }} gap={space.sm}>
+        {handling.map((h) => (
+          <Txt key={h} variant="bodyStrong">
+            {HANDLING_LABELS[h].icon} {HANDLING_LABELS[h][lang]}
+          </Txt>
+        ))}
+      </Row>
+      {door.map(([ar, en]) => (
+        <Txt key={en} variant="small">
+          {L(ar, en)}
+        </Txt>
+      ))}
+    </View>
+  );
+}
+
 /* ---- Before pickup only: give the order back ---- */
 
-function ReleaseLink({ busy, onRelease }: { busy: boolean; onRelease: (body: { reason: ReleaseReason }) => void }) {
+function ReleaseLink({ busy, onRelease }: { busy: boolean; onRelease: (body: { reason: ReleaseReason; photoIds: string[] }) => void }) {
   const { L } = useL();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<ReleaseReason | null>(null);
+  const uploads = usePhotoUploads('pickup', 2);
+  const packaging = reason === 'bad_packaging';
   if (!open) return <Button variant="ghost" icon="undo" title={L('لا أستطيع إكمال هذا الطلب', 'I can’t do this order')} onPress={() => setOpen(true)} />;
   return (
     <Card>
@@ -580,7 +628,19 @@ function ReleaseLink({ busy, onRelease }: { busy: boolean; onRelease: (body: { r
           <Chip key={r} label={releaseReasonLabel(r, L)} selected={reason === r} onPress={() => setReason(r)} />
         ))}
       </Row>
-      <Button variant="danger" busy={busy} disabled={!reason} title={L('أرجع الطلب', 'Give it back')} onPress={() => reason && onRelease({ reason })} />
+      {packaging ? (
+        <>
+          <Txt variant="small">{L('صوّر التغليف ليرى التاجر المشكلة. لا يُحسب هذا عليك.', 'Photograph the packaging so the shop sees the problem. This does not count against you.')}</Txt>
+          <PhotoPicker uploads={uploads} cameraOnly hint={L('من الكاميرا فقط.', 'Camera only.')} />
+        </>
+      ) : null}
+      <Button
+        variant="danger"
+        busy={busy}
+        disabled={!reason || (packaging && !uploads.ids.length)}
+        title={L('أرجع الطلب', 'Give it back')}
+        onPress={() => reason && onRelease({ reason, photoIds: packaging ? uploads.ids : [] })}
+      />
       <Button variant="ghost" title={L('تراجع، سأكمله', 'Never mind, I’ll do it')} onPress={() => setOpen(false)} />
     </Card>
   );

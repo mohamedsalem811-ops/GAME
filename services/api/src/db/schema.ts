@@ -322,6 +322,10 @@ export const orders = pgTable(
     /** Where the driver really was at pickup, to suggest moving a pin that is off. */
     pickedUpLat: doublePrecision('picked_up_lat'),
     pickedUpLng: doublePrecision('picked_up_lng'),
+    /** Held until this time (the shop opens, later a delivery window); drivers get it a little before. */
+    readyFrom: timestamp('ready_from', { withTimezone: true }),
+    /** How to handle the parcel: fragile, no opening, try on and so on. */
+    handling: text('handling').array().$type<HandlingOption[]>().notNull().default(sql`'{}'::text[]`),
 
     recipientName: text('recipient_name').notNull(),
     recipientPhone: text('recipient_phone').notNull(),

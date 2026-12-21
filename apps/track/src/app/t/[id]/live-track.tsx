@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, TrackStage, TrackView, addMapTiles } from '@wasly/shared';
+import { errorMessage, formatLyd, HANDLING_CUSTOMER_TEXT, HANDLING_LABELS, TrackStage, TrackView, addMapTiles } from '@wasly/shared';
 import { GrowthFooter, RoadLine, ShopHeader } from '@/components/brand';
 import { ChatPanel } from './chat-panel';
 import { TransferCard } from '@/components/transfer-card';
@@ -62,6 +62,29 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
       </section>
 
       {(t.stage === 'on_the_way' || t.stage === 'arrived') && <TrackMap driver={t.driverAt} drop={t.drop} />}
+
+      {t.readyFrom && moving && (
+        <section className="card">
+          <span className="small muted">🕒 المحل مقفل الآن</span>
+          <strong>
+            يطلع طلبك وقت الفتح:{' '}
+            {new Date(t.readyFrom).toLocaleString('ar-LY', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: 'numeric', minute: '2-digit' })}
+          </strong>
+        </section>
+      )}
+
+      {!!t.handling?.length && moving && (
+        <section className="card">
+          <span className="small muted">تعليمات المتجر</span>
+          <ul className="rules">
+            {t.handling.map((h) => (
+              <li key={h}>
+                <span aria-hidden="true">{HANDLING_LABELS[h].icon}</span> {HANDLING_CUSTOMER_TEXT[h].ar.replace('{minutes}', String(t.tryMinutes ?? 5))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {t.deliveryCode && (
         <section className="card" style={{ alignItems: 'center', textAlign: 'center', borderColor: 'var(--accent)', borderWidth: 2 }}>

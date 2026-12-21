@@ -38,6 +38,7 @@ const NUMBERS: { group: [string, string]; fields: { key: NumberKey; ar: string; 
       { key: 'maxAddresses', ar: 'أقصى عدد عناوين للمحل', en: 'Most addresses per shop', unit: ['عناوين', 'addresses'] },
       { key: 'pinCheckMeters', ar: 'فحص الدبوس: البعد', en: 'Pin check: distance', unit: ['متر', 'm'] },
       { key: 'pinCheckPickups', ar: 'فحص الدبوس: استلامات متتالية', en: 'Pin check: pickups in a row', unit: ['مرات', 'pickups'] },
+      { key: 'holdLeadMinutes', ar: 'إرسال الطلب المؤجل قبل فتح المحل بـ', en: 'Send a held order before the shop opens by', unit: ['دقيقة', 'min'] },
     ],
   },
   {

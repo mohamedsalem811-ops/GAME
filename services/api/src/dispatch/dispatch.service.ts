@@ -12,6 +12,7 @@ import {
   OfferView,
   documentExpiry,
   DOCS_NEEDED_TO_DRIVE,
+  RELEASE_REASONS_NOT_COUNTED,
 } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
@@ -24,6 +25,7 @@ import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
 import { TrackingService } from '../orders/tracking.service';
+import { FeaturesService } from '../features/features.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { currentContractVersion, hasCurrentContract } from '../drivers/drivers.service';
 
@@ -51,6 +53,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     private readonly push: PushService,
     private readonly chat: ChatService,
     private readonly tracking: TrackingService,
+    private readonly features: FeaturesService,
   ) {}
 
   onModuleInit() {
@@ -161,6 +164,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       vehicle: order.vehicle,
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg },
       photoUrl: photo?.url ?? null,
+      handling: order.handling,
     };
   }
 
@@ -280,6 +284,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg, description: order.description },
       notes: order.notes,
       photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
+      handling: order.handling,
     };
   }
 
@@ -342,7 +347,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           eq(orderEvents.type, 'released'),
           eq(orderEvents.actorId, driverId),
           sql`${orderEvents.at} > ${since}`,
-          sql`coalesce(${orderEvents.data}->>'reason', '') <> 'seller_not_ready'`,
+          sql`coalesce(${orderEvents.data}->>'reason', '') not in (${sql.join(RELEASE_REASONS_NOT_COUNTED.map((r) => sql`${r}`), sql`, `)})`,
         ),
       );
     const n = r?.n ?? 0;
@@ -384,6 +389,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const settings = await this.settings();
     await this.expirePinWaits(settings, now);
     await this.tracking.sendPinReminders(settings.pinReminderMinutes, now).catch((e) => this.log.warn(`pin reminders failed: ${e}`));
+    await this.releaseHeld(now);
     const waiting = await this.db
       .select()
       .from(orders)
@@ -391,6 +397,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         and(
           eq(orders.status, 'pending'),
           isNull(orders.driverId),
+          isNull(orders.readyFrom),
           sql`not exists (select 1 from order_offers f where f.order_id = ${orders.id} and f.status = 'open')`,
         ),
       )
@@ -514,6 +521,19 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         where o.id = c.id`);
     }
     return inserted.length;
+  }
+
+  /** Held orders whose time is near go to drivers: the hold is cleared and the timeline says so. */
+  private async releaseHeld(now: Date) {
+    const lead = (await this.features.settings()).numbers.holdLeadMinutes;
+    const released = await this.db
+      .update(orders)
+      .set({ readyFrom: null, updatedAt: now })
+      .where(and(isNotNull(orders.readyFrom), lt(orders.readyFrom, new Date(now.getTime() + lead * 60_000 + 1))))
+      .returning({ id: orders.id, status: orders.status });
+    for (const o of released) {
+      if (o.status === 'pending' || o.status === 'awaiting_location') await recordEvent(this.db, o.id, 'released_hold', null, { by: 'system' }, now);
+    }
   }
 
   /**

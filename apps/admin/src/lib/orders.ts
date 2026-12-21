@@ -64,6 +64,7 @@ const RELEASE_REASON_LABEL = (L: L, r: string) =>
     vehicle_problem: L('عطل في المركبة', 'Vehicle problem'),
     too_far: L('بعيد', 'Too far'),
     seller_not_ready: L('التاجر غير جاهز', 'Seller not ready'),
+    bad_packaging: L('التغليف غير كافٍ', 'Packaging not good enough'),
     emergency: L('ظرف طارئ', 'Emergency'),
     other: L('سبب آخر', 'Other'),
   })[r] ?? r;
@@ -119,6 +120,12 @@ function eventText(L: L, e: OrderEventView): string {
     case 'return_confirmed': return L('أكّد التاجر وصول الطرد الراجع', 'The seller confirmed the parcel came back');
     case 'pin_reminder': return L('أرسلنا للمستلم تذكيرًا بتحديد موقعه', 'Texted the recipient a reminder to send their pin');
     case 'return_disputed': return L('قال التاجر إن الطرد لم يرجع', 'The seller says the parcel did not come back');
+    case 'held': {
+      const until = (e.data as { until?: string } | null)?.until;
+      const at = until ? new Date(until).toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+      return L(`المحل مقفل: مجدول حتى ${at}`, `Shop closed: scheduled until ${at}`);
+    }
+    case 'released_hold': return L('حان وقته: أُرسل للسائقين', 'Its time came: sent to drivers');
     case 'step_refused': {
       const r = (e.data ?? {}) as { step?: string; code?: string };
       return L(`رُفضت خطوة حفظها هاتف السائق بلا إشارة: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`, `A step the driver's phone saved with no signal was refused: ${STEP_LABEL(L, r.step ?? '')} (${r.code ?? ''})`);

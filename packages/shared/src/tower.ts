@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Dirhams } from './money';
-import type { OrderStatus } from './orders';
+import type { HandlingOption, OrderStatus } from './orders';
 import type { PaymentMethod, VehicleType } from './pricing';
 
 /**
@@ -70,6 +70,9 @@ export interface TowerOrder {
   pickup: { lat: number; lng: number; zone: string | null };
   drop: { lat: number | null; lng: number | null; zone: string | null };
   driverId: string | null;
+  /** Held until then (shown as "مجدول"); drivers get it shortly before. */
+  readyFrom: string | null;
+  handling: HandlingOption[];
 }
 
 export interface TowerDriver {

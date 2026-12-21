@@ -105,6 +105,12 @@ export interface TrackView {
   chatUnread: number;
   /** Paid by bank transfer: how much, to which account, and whether it arrived. */
   transfer: import('./finance').TransferInfo | null;
+  /** The shop's rules for this parcel, shown as plain sentences. */
+  handling?: import('./orders').HandlingOption[];
+  /** The shop is closed: it leaves when it opens. */
+  readyFrom?: string | null;
+  /** Try at the door: how long the driver waits. */
+  tryMinutes?: number | null;
 }
 
 export const ratingSchema = z.object({

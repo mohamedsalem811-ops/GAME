@@ -92,3 +92,4 @@ label { font-weight: 600; font-size: 14px; }
 @media (prefers-color-scheme: dark) {
   .draft-note { background: #2b2210; color: #fcd34d; border-color: #5c4614; }
 }
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }

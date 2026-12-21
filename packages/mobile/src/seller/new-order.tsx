@@ -20,6 +20,10 @@ import {
   suggestVehicle,
   toLyd,
   VehicleType,
+  HANDLING_LABELS,
+  HANDLING_OPTIONS,
+  HandlingOption,
+  handlingBlocked,
 } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, ParcelIcon, Row, Screen, Section, StatusBadge, Toggle, TopBar, Txt, useTheme } from '../ds';
 import { space } from '../ds/tokens';
@@ -31,6 +35,11 @@ import { newRequestKey } from '../api';
 import { TermsGate } from './terms';
 import { inAppMap, PinPicker } from '../pin-map';
 import { featuresOf } from '../features';
+
+/** When a closed shop opens, in Tripoli time: the weekday and the clock. */
+function openingText(iso: string, lang: 'ar' | 'en') {
+  return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: 'numeric', minute: '2-digit' });
+}
 import { PickupCard } from './pickup-card';
 
 const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
@@ -83,6 +92,10 @@ export function SellerNewOrderScreen() {
   // One order per visit to this screen, however many times a weak network makes the seller press.
   const orderKey = useRef(newRequestKey());
   const [error, setError] = useState<string | null>(null);
+  /** The shop is closed: when it opens, so the seller can send it then. */
+  const [closedUntil, setClosedUntil] = useState<string | null>(null);
+  /** The parcel's handling rules; null until the pickup address's defaults are in. */
+  const [handling, setHandling] = useState<HandlingOption[] | null>(null);
 
   const photos = usePhotoUploads('parcel');
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
@@ -95,6 +108,21 @@ export function SellerNewOrderScreen() {
     if (pickupId && addresses.data.some((a) => a.id === pickupId)) return;
     setPickupId((addresses.data.find((a) => a.isDefault) ?? addresses.data[0]).id);
   }, [addresses.data, pickupId]);
+
+  // Each pickup place brings its own handling defaults.
+  const pickupHandling = addresses.data?.find((a) => a.id === pickupId)?.handling;
+  useEffect(() => {
+    setHandling(pickupHandling ?? []);
+    setClosedUntil(null);
+  }, [pickupId, pickupHandling]);
+
+  function toggleHandling(h: HandlingOption) {
+    setHandling((list) => {
+      const now = list ?? [];
+      // Choosing one drops the options it clashes with (no opening vs. inspect, and so on).
+      return now.includes(h) ? now.filter((x) => x !== h) : [...now.filter((x) => !handlingBlocked([h]).includes(x)), h];
+    });
+  }
 
   function fillCustomer(c: Pick<SavedCustomer, 'name' | 'phone' | 'point' | 'zoneId' | 'area' | 'landmark'>) {
     setName(c.name);
@@ -282,7 +310,7 @@ export function SellerNewOrderScreen() {
     } else setContactNote(L('لا يوجد رقم ليبي لهذا الاسم. اكتبه بيدك.', 'This contact has no Libyan number. Type it in.'));
   }
 
-  async function submit() {
+  async function submit(sendAtOpening = false) {
     setTried(true);
     setError(null);
     if (!phoneOk || !placeOk || !pickupId || !picked) return;
@@ -305,12 +333,21 @@ export function SellerNewOrderScreen() {
         vehicle: picked.vehicle,
         notes: notes.trim() || undefined,
         photoIds: photos.ids,
+        handling: features.handling ? (handling ?? undefined) : undefined,
+        sendAtOpening: sendAtOpening || undefined,
       }, orderKey.current);
       router.replace(`/orders/${order.id}` as never);
     } catch (e) {
       const code = (e as { code?: string }).code ?? 'network';
       // The terms changed while the form was open: show the terms card again.
       if (code === 'terms_needed') void terms.reload(true);
+      if (code === 'shop_closed') {
+        // Nothing was made: the next press is a new request.
+        orderKey.current = newRequestKey();
+        const opensAt = (e as { details?: { opensAt?: string | null } }).details?.opensAt ?? null;
+        setClosedUntil(opensAt ?? '');
+        return;
+      }
       setError(code);
     } finally {
       setBusy(false);
@@ -381,6 +418,23 @@ export function SellerNewOrderScreen() {
                 : L('نحسب السعر…', 'Working out the price…')}
             </Txt>
           )}
+          {closedUntil !== null ? (
+            <Card>
+              <Row gap={space.sm}>
+                <Icon name="clock" color={colors.warning} />
+                <Txt variant="bodyStrong" style={{ flex: 1 }}>
+                  {closedUntil
+                    ? L(`المحل مقفل الآن. يفتح ${openingText(closedUntil, 'ar')}.`, `The shop is closed now. It opens ${openingText(closedUntil, 'en')}.`)
+                    : L('المحل مقفل الآن.', 'The shop is closed now.')}
+                </Txt>
+              </Row>
+              <Txt variant="small" tone="muted">
+                {L('نحفظ الطلب ونبحث عن سائق قبل الفتح بدقائق.', 'We keep the order and look for a driver a few minutes before you open.')}
+              </Txt>
+              {closedUntil ? <Button icon="clock" title={L('نرسله وقت الفتح', 'Send it when we open')} busy={busy} onPress={() => void submit(true)} /> : null}
+              <Button variant="ghost" title={L('غيّر مكان الاستلام', 'Change the pickup place')} onPress={() => setClosedUntil(null)} />
+            </Card>
+          ) : null}
           {error ? (
             <Txt tone="danger" accessibilityLiveRegion="polite">
               {error === 'photos_failed'
@@ -650,6 +704,20 @@ export function SellerNewOrderScreen() {
           </Txt>
         ) : null}
       </Section>
+
+      {features.handling ? (
+        <Section title={L('تعليمات الطرد', 'Handling')}>
+          <Row style={{ flexWrap: 'wrap' }}>
+            {HANDLING_OPTIONS.map((h) => {
+              const chosen = (handling ?? []).includes(h);
+              return <Chip key={h} label={`${HANDLING_LABELS[h].icon} ${HANDLING_LABELS[h][lang]}`} selected={chosen} onPress={() => toggleHandling(h)} />;
+            })}
+          </Row>
+          <Txt variant="small" tone="muted">
+            {L('يراها السائق والزبون. الاختيارات تأتي من عنوان الاستلام، وتقدر تغيّرها لهذا الطلب.', 'The driver and the customer see these. They come from the pickup address; change them for this order if needed.')}
+          </Txt>
+        </Section>
+      ) : null}
 
       <Field label={L('ملاحظة للسائق (اختياري)', 'Note for the driver (optional)')} value={notes} onChangeText={setNotes} multiline />
     </Screen>

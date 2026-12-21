@@ -98,6 +98,9 @@ export interface SellerOrder {
   photos: PhotoView[];
   vehicle: VehicleType;
   notes: string | null;
+  /** Held until the shop opens; missing on an older server. */
+  readyFrom?: string | null;
+  handling?: HandlingOption[];
   paymentMethod: "cash" | "transfer" | "prepaid";
   feePayer: "recipient" | "seller";
   goodsAmount: number;

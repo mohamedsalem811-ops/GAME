@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react';
 import { errorMessage, Language, LegalSettings } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
-type Values = { cap: string; years: string };
+/** Both languages written, or not shown at all. */
+const clause = (ar: string, en: string) => (ar.trim() && en.trim() ? { ar: ar.trim(), en: en.trim() } : null);
+
+type Values = { cap: string; years: string; fragileAr: string; fragileEn: string; tryAr: string; tryEn: string };
 
 /**
  * The blanks the company lawyer fills in. The public terms and privacy pages read them live and show
@@ -18,7 +21,15 @@ export function LegalForm({ lang, canEdit }: { lang: Language; canEdit: boolean 
 
   const show = (s: LegalSettings) => {
     setSaved(s);
-    setValues({ cap: s.compensationCap === null ? '' : String(s.compensationCap / 1000), years: s.recordsYears === null ? '' : String(s.recordsYears) });
+    const c = s.clauses ?? { fragile: null, tryAtDoor: null };
+    setValues({
+      cap: s.compensationCap === null ? '' : String(s.compensationCap / 1000),
+      years: s.recordsYears === null ? '' : String(s.recordsYears),
+      fragileAr: c.fragile?.ar ?? '',
+      fragileEn: c.fragile?.en ?? '',
+      tryAr: c.tryAtDoor?.ar ?? '',
+      tryEn: c.tryAtDoor?.en ?? '',
+    });
   };
 
   useEffect(() => {
@@ -32,6 +43,7 @@ export function LegalForm({ lang, canEdit }: { lang: Language; canEdit: boolean 
       compensationCap: cap === '' ? null : Math.round(Number(cap) * 1000),
       recordsYears: years === '' ? null : Number(years),
       termsVersion,
+      clauses: { fragile: clause(values!.fragileAr, values!.fragileEn), tryAtDoor: clause(values!.tryAr, values!.tryEn) },
     };
     const res = await api<LegalSettings>('/admin/settings/legal', { method: 'PUT', body: JSON.stringify(body) });
     if (res.ok) show(res.data);
@@ -83,6 +95,25 @@ export function LegalForm({ lang, canEdit }: { lang: Language; canEdit: boolean 
               </span>
               <span className="hint">{L('الطلبات والمبالغ والإيصالات والعقود الموقّعة، كما يطلب القانون. لا تُمحى حتى بعد حذف الحساب.', 'Orders, money, receipts and signed contracts, as the law requires. Kept even after an account is deleted.')}</span>
             </label>
+          </div>
+          <h3 style={{ marginBlockStart: 20 }}>{L('بنود الخدمات الجديدة', 'Clauses for the new services')}</h3>
+          <p className="muted small">
+            {L('يكتبها المحامي بالعربية والإنجليزية. البند يظهر في صفحة الشروط فقط بعد كتابته باللغتين.', 'The lawyer writes them in Arabic and English. A clause shows on the terms page only once both are written.')}
+          </p>
+          <div className="settings-grid">
+            {(
+              [
+                ['fragileAr', L('التغليف والطرود القابلة للكسر (عربي)', 'Packaging and fragile parcels (Arabic)'), 'rtl'],
+                ['fragileEn', L('التغليف والطرود القابلة للكسر (إنجليزي)', 'Packaging and fragile parcels (English)'), 'ltr'],
+                ['tryAr', L('القياس عند الباب (عربي)', 'Trying on at the door (Arabic)'), 'rtl'],
+                ['tryEn', L('القياس عند الباب (إنجليزي)', 'Trying on at the door (English)'), 'ltr'],
+              ] as const
+            ).map(([key, label, dir]) => (
+              <label key={key}>
+                {label}
+                <textarea rows={4} dir={dir} maxLength={3000} value={values[key]} disabled={!canEdit} placeholder={L('لم يُكتب بعد', 'Not written yet')} onChange={(e) => setValues({ ...values, [key]: e.target.value })} />
+              </label>
+            ))}
           </div>
           <p className="muted small" style={{ marginBlockStart: 16 }}>
             {L(`نسخة الشروط الحالية: ${saved.termsVersion}.`, `Current terms version: ${saved.termsVersion}.`)}

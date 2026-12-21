@@ -57,7 +57,7 @@ export class PublicPrivacyController {
     return {
       ...settings,
       office: { address: office.address, hours: office.hours, phone: office.phone || null },
-      legal: { compensationCap: legal.compensationCap, recordsYears: legal.recordsYears, termsVersion: legal.termsVersion },
+      legal: { compensationCap: legal.compensationCap, recordsYears: legal.recordsYears, termsVersion: legal.termsVersion, clauses: legal.clauses },
     };
   }
 }

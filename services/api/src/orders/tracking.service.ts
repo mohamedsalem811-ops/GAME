@@ -96,6 +96,8 @@ export class TrackingService {
       canRate: o.status === 'delivered' && !o.ratingStars,
       chatOpen: active && !!o.driverId,
       chatUnread: (await this.chat.unread(o.id, 'recipient')).driver_recipient ?? 0,
+      handling: o.handling,
+      readyFrom: o.readyFrom?.toISOString() ?? null,
     };
   }
 

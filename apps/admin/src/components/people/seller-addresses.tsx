@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { addMapTiles, errorMessage, formatLibyanPhone, HANDLING_LABELS, type HandlingOption, Language, type ShopHours } from '@wasly/shared';
@@ -43,10 +43,13 @@ export function SellerAddresses({ lang, sellerId, canEdit }: { lang: Language; s
   const latest = useRef({ list, draft });
   latest.current = { list, draft };
 
-  const load = () => api<Address[]>(base).then((r) => (r.ok ? setList(r.data) : setMessage({ ok: false, text: errorMessage(lang, r.error) })));
+  const load = useCallback(
+    () => api<Address[]>(base).then((r) => (r.ok ? setList(r.data) : setMessage({ ok: false, text: errorMessage(lang, r.error) }))),
+    [base, lang],
+  );
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   function draw() {
     const Lf = lf.current;

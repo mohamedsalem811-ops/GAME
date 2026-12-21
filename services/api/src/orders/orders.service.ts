@@ -25,6 +25,10 @@ import {
   DEFAULT_DISPATCH_SETTINGS,
   dispatchSettingsSchema,
   SavedCustomer,
+  HandlingOption,
+  handlingClash,
+  shopNextOpening,
+  shopOpenAt,
 } from '@wasly/shared';
 import { requireTerms } from '../privacy/legal';
 import { ApiError } from '../common/api-error';
@@ -95,6 +99,9 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     /** The seller's own rating of the driver. */
     sellerRating: o.sellerRatingStars ? { stars: o.sellerRatingStars, tags: o.sellerRatingTags ?? [], comment: o.sellerRatingComment } : null,
     canRateDriver: canRateDriver(o),
+    /** Held until then (the shop opens); no driver is looked for before it. */
+    readyFrom: o.readyFrom,
+    handling: o.handling,
   };
 }
 
@@ -289,6 +296,19 @@ export class OrdersService {
     const needsPin = (req.drop.askRecipient || confirmFirst) && !req.drop.point;
     const status: OrderStatus = needsPin ? 'awaiting_location' : 'pending';
     const goods = req.paymentMethod === 'prepaid' ? 0 : req.goodsAmount;
+    // Closed now: the shop chooses to send it at opening, else it is told when that is.
+    const now = new Date();
+    let readyFrom: Date | null = null;
+    if (pickup.hours.length && !shopOpenAt(pickup.hours, now) && (await this.features.on('shopHours', sellerId))) {
+      const opensAt = shopNextOpening(pickup.hours, now);
+      if (!req.sendAtOpening) throw new ApiError('shop_closed', HttpStatus.CONFLICT, { opensAt: opensAt?.toISOString() ?? null });
+      readyFrom = opensAt;
+    }
+    let handling: HandlingOption[] = [];
+    if (await this.features.on('handling', sellerId)) {
+      handling = req.handling ?? pickup.handling;
+      if (handlingClash(handling)) throw new ApiError('handling_clash', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
     const codeFrom = await this.deliveryCodeFrom();
     const deliveryCode = req.goodsAmount >= codeFrom ? String(randomInt(0, 10_000)).padStart(4, '0') : null;
 
@@ -326,11 +346,14 @@ export class OrdersService {
           goodsAmount: goods,
           quote,
           deliveryCode,
+          readyFrom,
+          handling,
         })
         .returning();
       await this.photos.attach(tx, inserted[0].id, sellerId, 'parcel', req.photoIds);
       await tx.insert(auditLog).values({ actorId: sellerId, action: 'order.create', targetId: inserted[0].id });
       await recordEvent(tx, inserted[0].id, 'created', sellerId);
+      if (readyFrom) await recordEvent(tx, inserted[0].id, 'held', sellerId, { until: readyFrom.toISOString(), why: 'shop_closed' });
       return inserted;
     });
     if (!row.dropArea) this.geocode.fillDropArea(row.id, row.dropLat, row.dropLng);

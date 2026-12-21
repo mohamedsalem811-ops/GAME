@@ -137,6 +137,8 @@ export interface OfferView {
   vehicle: VehicleType;
   parcel: { size: ParcelSize; pieces: number; weightKg: number };
   photoUrl: string | null;
+  /** The shop's handling rules (fragile, no opening…); missing on an older server. */
+  handling?: import('./orders').HandlingOption[];
 }
 
 /** Why a delivery failed. Refused in person needs no waiting or calls; the others do. */
@@ -145,7 +147,10 @@ export type FailReason = (typeof FAIL_REASONS)[number];
 export const FAIL_REASONS_NEEDING_WAIT: readonly FailReason[] = ['no_answer', 'wrong_address'];
 
 /** Why a driver gives an order back before pickup. Recorded against the driver. */
-export const RELEASE_REASONS = ['vehicle_problem', 'too_far', 'seller_not_ready', 'emergency', 'other'] as const;
+/** bad_packaging: the parcel is not packed well enough to carry; needs a photo and never counts against the driver. */
+export const RELEASE_REASONS = ['vehicle_problem', 'too_far', 'seller_not_ready', 'bad_packaging', 'emergency', 'other'] as const;
+/** Reasons that are the shop's doing, not the driver's. */
+export const RELEASE_REASONS_NOT_COUNTED: readonly ReleaseReason[] = ['seller_not_ready', 'bad_packaging'];
 export type ReleaseReason = (typeof RELEASE_REASONS)[number];
 
 /**
@@ -184,7 +189,14 @@ export const deliveredSchema = stepMetaSchema.extend({
 });
 export const failedSchema = stepMetaSchema.extend({ reason: z.enum(FAIL_REASONS), note: z.string().trim().max(300).optional(), photoIds });
 export const returnedSchema = stepMetaSchema.extend({ photoIds });
-export const releaseSchema = z.object({ reason: z.enum(RELEASE_REASONS), note: z.string().trim().max(300).optional() });
+export const releaseSchema = z
+  .object({
+    reason: z.enum(RELEASE_REASONS),
+    note: z.string().trim().max(300).optional(),
+    /** A camera photo of the packaging, for bad_packaging. */
+    photoIds: z.array(z.string().uuid()).max(3).default([]),
+  })
+  .refine((r) => r.reason !== 'bad_packaging' || r.photoIds.length > 0, { message: 'packaging photo needed', path: ['photoIds'] });
 export const callSchema = z.object({ to: z.enum(['seller', 'recipient']) });
 
 export const ORDER_EVENTS = [
@@ -206,6 +218,10 @@ export const ORDER_EVENTS = [
   'return_disputed',
   'pin_reminder',
   'step_refused',
+  /** Held until the shop opens. */
+  'held',
+  /** A held order went to drivers. */
+  'released_hold',
 ] as const;
 export type OrderEventType = (typeof ORDER_EVENTS)[number];
 
@@ -262,6 +278,7 @@ export interface DriverJobView {
   parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
   notes: string | null;
   photos: { id: string; kind: string; url: string }[];
+  handling?: import('./orders').HandlingOption[];
 }
 
 /** The driver assigned to an order, as the seller and staff see them. */

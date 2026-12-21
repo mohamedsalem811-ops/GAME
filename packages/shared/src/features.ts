@@ -71,6 +71,8 @@ export const featureNumbersSchema = z.object({
   placesExpireMonths: int(1, 60),
   /* Delivery windows */
   windowLeadMinutes: int(0, 180),
+  /** A held order goes to drivers this long before its time (a shop's opening). */
+  holdLeadMinutes: int(0, 60),
   exactSlotFee: int(0, 100_000),
   /** Minutes added to the worked-out prayer times so they match the local timetable. */
   prayerOffsetMinutes: int(-30, 30),
@@ -117,6 +119,7 @@ export const DEFAULT_FEATURE_NUMBERS: FeatureNumbers = {
   verifiedDoorMeters: 50,
   placesExpireMonths: 12,
   windowLeadMinutes: 25,
+  holdLeadMinutes: 10,
   exactSlotFee: 0,
   prayerOffsetMinutes: 0,
   claimsHoldHours: 24,

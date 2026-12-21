@@ -171,6 +171,8 @@ export class TowerService {
         pickup: { lat: o.pickupLat, lng: o.pickupLng, zone: zoneName.get(o.pickupZoneId) ?? null },
         drop: { lat: o.dropLat, lng: o.dropLng, zone: o.dropZoneId ? (zoneName.get(o.dropZoneId) ?? null) : null },
         driverId: o.driverId,
+        readyFrom: iso(o.readyFrom),
+        handling: o.handling,
       };
     });
 
@@ -196,7 +198,7 @@ export class TowerService {
       at: now.toISOString(),
       kpis: {
         active: list.length,
-        searching: list.filter((o) => o.stage === 'searching').length,
+        searching: list.filter((o) => o.stage === 'searching' && !o.readyFrom).length,
         onlineDrivers: online.length,
         freeDrivers: online.filter((d) => !d.orderId && !d.blocked).length,
         deliveredToday: today?.delivered ?? 0,
@@ -233,7 +235,7 @@ export class TowerService {
         const previous = current.driverId;
         const [order] = await tx
           .update(orders)
-          .set({ driverId, status: 'assigned', assignedAt: now, arrivedPickupAt: null, noDriverAt: null, updatedAt: now })
+          .set({ driverId, status: 'assigned', assignedAt: now, arrivedPickupAt: null, noDriverAt: null, readyFrom: null, updatedAt: now })
           .where(eq(orders.id, orderId))
           .returning();
         await tx

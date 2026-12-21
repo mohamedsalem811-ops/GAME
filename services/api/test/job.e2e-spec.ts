@@ -413,6 +413,14 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
     expect((await work('A')).pausedUntil).toBeNull();
 
+    // Packaging that would not protect the parcel: needs a camera photo, which the shop sees; never counted.
+    const badPack = await assigned('A');
+    await step('A', 'release', { reason: 'bad_packaging' }).expect(400);
+    await step('A', 'release', { reason: 'bad_packaging', photoIds: [await photo('A', 'pickup')] }).expect(204);
+    expect((await sellerOrder(badPack.id)).photos.some((p: { kind: string }) => p.kind === 'pickup')).toBe(true);
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    expect((await work('A')).pausedUntil).toBeNull();
+
     await assigned('A');
     await step('A', 'release', { reason: 'too_far' }).expect(204);
     await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
