@@ -34,6 +34,8 @@ import {
   VEHICLE_TYPES,
   WITHDRAWAL_STATUSES,
   BANK_ACCOUNT_STATUSES,
+  BATCH_STATUSES,
+  StatementMatch,
   PayoutChannel,
   LEAD_KINDS,
   LEAD_STATUSES,
@@ -817,4 +819,58 @@ export const leads = pgTable(
     handledBy: uuid('handled_by').references(() => users.id),
   },
   (t) => [index('leads_status_idx').on(t.status, t.createdAt)],
+);
+
+export const batchStatusEnum = pgEnum('batch_status', BATCH_STATUSES);
+
+/** A day's bank payouts, closed at the cut-off, sent to the bank as one file. */
+export const payoutBatches = pgTable('payout_batches', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  number: serial('number').notNull().unique(),
+  status: batchStatusEnum('status').notNull().default('closed'),
+  count: integer('count').notNull(),
+  total: integer('total').notNull(),
+  closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Null when the cut-off closed it by itself. */
+  closedBy: uuid('closed_by').references(() => users.id),
+  sentAt: timestamp('sent_at', { withTimezone: true }),
+  sentBy: uuid('sent_by').references(() => users.id),
+  bankRef: text('bank_ref'),
+  note: text('note'),
+});
+
+/** An uploaded bank statement. */
+export const bankStatements = pgTable('bank_statements', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  fileName: text('file_name').notNull(),
+  bank: text('bank').notNull(),
+  uploadedBy: uuid('uploaded_by').references(() => users.id),
+  uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+  lines: integer('lines').notNull().default(0),
+  repeated: integer('repeated').notNull().default(0),
+});
+
+/**
+ * One line of a bank statement. Its hash (date, amount, text, and its place among identical lines)
+ * is unique, so a file uploaded twice, or two statements that overlap, count each line once.
+ */
+export const bankStatementLines = pgTable(
+  'bank_statement_lines',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    statementId: uuid('statement_id')
+      .notNull()
+      .references(() => bankStatements.id),
+    hash: text('hash').notNull(),
+    date: text('date').notNull(),
+    description: text('description').notNull(),
+    reference: text('reference'),
+    amount: integer('amount').notNull(),
+    match: text('match').$type<StatementMatch>(),
+    matchId: uuid('match_id'),
+    matchedAt: timestamp('matched_at', { withTimezone: true }),
+    matchedBy: uuid('matched_by').references(() => users.id),
+    why: text('why'),
+  },
+  (t) => [uniqueIndex('bank_statement_lines_hash_idx').on(t.hash), index('bank_statement_lines_open_idx').on(t.statementId).where(sql`match is null`)],
 );

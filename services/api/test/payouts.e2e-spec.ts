@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import ExcelJS from 'exceljs';
 import { DEFAULT_FEATURE_SETTINGS, lyd } from '@wasly/shared';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config';
@@ -15,6 +16,7 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import { FinanceService } from '../src/money/finance.service';
+import { PayoutBatchesService, cutoffOn } from '../src/money/payout-batches.service';
 import { signCurrentContract } from './contract-helper';
 
 const DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -265,6 +267,128 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
     expect(after.bankPayout.payouts[0]).toMatchObject({ id, status: 'rejected', note: 'الاسم لا يطابق' });
     // Too late to reject twice.
     await http().post(`/api/admin/money/bank-payouts/${id}/reject`).set('Authorization', admin.auth).send({ note: 'again' }).expect(409);
+    await ledgerBalances();
+  });
+
+  it('closes the approved payouts into a batch at the cut-off, writes the bank file, and moves the books when sent', async () => {
+    const batches = app.get(PayoutBatchesService);
+    // Before noon in Tripoli nothing closes; the one approved payout waits.
+    const noon = cutoffOn(new Date(), '12:00');
+    expect(await batches.autoClose(new Date(noon.getTime() - 60_000))).toBeNull();
+    await kv.del('payout-batch:lock');
+    const approved = (await http().get('/api/admin/money/bank-payouts?status=approved').set('Authorization', admin.auth).expect(200)).body;
+    expect(approved).toHaveLength(1);
+    // Approved before tomorrow's noon: it closes then.
+    const b = await batches.autoClose(new Date(noon.getTime() + 24 * 3600_000));
+    expect(b).toMatchObject({ status: 'closed', count: 1, total: approved[0].amount });
+    expect(b!.payouts[0]).toMatchObject({ id: approved[0].id, status: 'in_batch', iban: 'LY38021001000000123456789', holderName: 'Salem Shop' });
+    // Wasly's bank holds nothing in the books yet (all cash went to the desk): deposit the whole total first.
+    expect(b!.bankBalance).toBe(0);
+    expect(b!.depositFirst).toBe(b!.total);
+    expect(b!.deskCash).toBeGreaterThanOrEqual(b!.total);
+
+    const file = await http().get(`/api/admin/money/batches/${b!.id}/file`).set('Authorization', admin.auth).expect(200);
+    expect(file.headers['content-type']).toContain('text/csv');
+    const lines = file.text.trim().split('\r\n');
+    expect(lines[0]).toBe('IBAN,Name,Amount,Reference');
+    const sum = lines.slice(1).reduce((n, l) => n + Math.round(Number(l.split(',')[2]) * 1000), 0);
+    expect(sum).toBe(b!.total);
+    expect(lines[1]).toContain(b!.payouts[0].reference);
+
+    // Nothing more to close now.
+    await http().post('/api/admin/money/batches/close').set('Authorization', admin.auth).expect(422);
+    const pendingBefore = (await money()).split.onTheWay as number;
+    const sent = (await http().post(`/api/admin/money/batches/${b!.id}/sent`).set('Authorization', admin.auth).send({ bankRef: 'BULK-0001' }).expect(200)).body;
+    expect(sent).toMatchObject({ status: 'sent', bankRef: 'BULK-0001', bankBalance: -b!.total });
+    expect(sent.payouts[0].status).toBe('sent');
+    expect((await money()).split.onTheWay).toBe(pendingBefore - b!.total);
+    await http().post(`/api/admin/money/batches/${b!.id}/sent`).set('Authorization', admin.auth).send({ bankRef: 'again' }).expect(409);
+    await ledgerBalances();
+  });
+
+  it('matches a bank statement: the batch, a customer transfer, and leaves the rest; a repeat upload counts nothing twice', async () => {
+    const batch = (await http().get('/api/admin/money/batches').set('Authorization', admin.auth).expect(200)).body[0];
+    const transfer = await http()
+      .post('/api/seller/orders')
+      .set('Authorization', shop.auth)
+      .send({
+        pickup: { addressId },
+        drop: { point: site('Ben Ashour') },
+        parcel: { size: 'shoebox' },
+        vehicle: 'motorbike',
+        paymentMethod: 'transfer',
+        feePayer: 'recipient',
+        goodsAmount: lyd(80),
+        recipient: { name: 'Huda', phone: '0925559876' },
+      })
+      .expect(201);
+    const pays = transfer.body.quote.recipientPays as number;
+    const d = (n: number) => (n / 1000).toFixed(3);
+    const csv = [
+      'Date,Details,Ref,Credit,Debit',
+      `2026-12-21,Bulk payout,BULK-0001,,"${Number(d(batch.total)).toLocaleString('en-US', { minimumFractionDigits: 3 })}"`,
+      `2026-12-21,"Transfer ${transfer.body.code} Huda",,${d(pays)},`,
+      '2026-12-21,Bank charges,,,2.500',
+    ].join('\r\n');
+    const mapping = { name: 'Test Bank', headerRow: 1, date: 'Date', description: 'Details', reference: 'Ref', credit: 'Credit', debit: 'Debit' };
+    const up = (file: Buffer, name: string, fields: Record<string, string>) => {
+      let r = http().post('/api/admin/money/statements').set('Authorization', admin.auth).attach('file', file, name);
+      for (const [k, v] of Object.entries(fields)) r = r.field(k, v);
+      return r;
+    };
+    const first = await up(Buffer.from(csv), 'statement.csv', { mapping: JSON.stringify(mapping) });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body).toMatchObject({ lines: 3, repeated: 0, payouts: 1, transfers: 1, unmatched: 1 });
+
+    // The batch's payout is paid, the transfer confirmed, and bank charges wait on the unmatched list.
+    expect((await money()).bankPayout.payouts.find((p: { status: string }) => p.status === 'paid')).toBeTruthy();
+    const { rows } = await pool.query(`select transfer_confirmed_at from orders where id = $1`, [transfer.body.id]);
+    expect(rows[0].transfer_confirmed_at).toBeTruthy();
+    const open = (await http().get('/api/admin/money/statements/lines').set('Authorization', admin.auth).expect(200)).body;
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ amount: -2500, why: 'no_reference', match: null });
+
+    // The same file again, by the kept mapping: nothing new.
+    const again = await up(Buffer.from(csv), 'statement.csv', { bank: 'Test Bank' }).expect(201);
+    expect(again.body).toMatchObject({ lines: 0, repeated: 3, payouts: 0, transfers: 0 });
+    await ledgerBalances();
+
+    // An Excel statement in the same layout reads the same way.
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Sheet1');
+    ws.addRow(['Date', 'Details', 'Ref', 'Credit', 'Debit']);
+    ws.addRow([new Date('2026-12-22T00:00:00Z'), 'Card fee', '', null, 1.25]);
+    const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
+    expect((await up(xlsx, 'statement.xlsx', { bank: 'Test Bank' }).expect(201)).body).toMatchObject({ lines: 1, unmatched: 1 });
+
+    // Finance clears the charges by hand.
+    const charges = (await http().get('/api/admin/money/statements/lines').set('Authorization', admin.auth).expect(200)).body;
+    for (const l of charges) await http().post(`/api/admin/money/statements/lines/${l.id}`).set('Authorization', admin.auth).send({ action: 'other', note: 'Bank charges' }).expect(200);
+    expect((await http().get('/api/admin/money/statements/lines').set('Authorization', admin.auth).expect(200)).body).toEqual([]);
+  });
+
+  it('puts a payout the bank sent back into the balance, texts the shop and stops its account until checked', async () => {
+    const paid = (await money()).bankPayout.payouts.find((p: { status: string }) => p.status === 'paid');
+    const before = await money();
+    const ref = (await http().get(`/api/admin/money/batches`).set('Authorization', admin.auth)).body[0];
+    const batch = (await http().get(`/api/admin/money/batches/${ref.id}`).set('Authorization', admin.auth).expect(200)).body;
+    const wp = batch.payouts.find((p: { id: string }) => p.id === paid.id).reference as string;
+    const csv = `Date,Details,Ref,Credit,Debit\r\n2026-12-23,Returned ${wp} account closed,,${(paid.amount / 1000).toFixed(3)},\r\n`;
+    const r = await http().post('/api/admin/money/statements').set('Authorization', admin.auth).attach('file', Buffer.from(csv), 'ret.csv').field('bank', 'Test Bank').expect(201);
+    expect(r.body).toMatchObject({ lines: 1, unmatched: 1 });
+    const line = (await http().get('/api/admin/money/statements/lines').set('Authorization', admin.auth).expect(200)).body[0];
+    expect(line.why).toBe('looks_returned');
+
+    const done = await http().post(`/api/admin/money/statements/lines/${line.id}`).set('Authorization', admin.auth).send({ action: 'returned', payoutRef: wp }).expect(200);
+    expect(done.body).toMatchObject({ match: 'returned', matchLabel: wp });
+    const after = await money();
+    expect(after.split.available - before.split.available).toBe(paid.amount + (paid.fee ?? 0));
+    expect(after.bankPayout.payouts.find((p: { id: string }) => p.id === paid.id).status).toBe('returned');
+    expect(after.bankPayout.account).toMatchObject({ status: 'on_hold', usable: false });
+    const texts = (await kv.list(DEV_SMS_LOG_KEY)).map((e) => JSON.parse(e)).filter((e: { phone: string }) => e.phone === '+218921500001');
+    expect(texts[0].message).toContain('رجع تحويل');
+    // No bank payout while the account is stopped.
+    expect((await http().post('/api/seller/money/withdraw').set('Authorization', shop.auth).send({ channel: 'bank', amount: lyd(20) }).expect(422)).body.error).toBe('account_on_hold');
     await ledgerBalances();
   });
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitSellerMoney, tripoliDayStart, withdrawableNow } from './finance';
+import { bankFileCsv, DEFAULT_FINANCE_SETTINGS, payoutRef, splitSellerMoney, tripoliDayStart, withdrawableNow } from './finance';
 
 test('the Tripoli day starts at 22:00 UTC the evening before', () => {
   assert.equal(tripoliDayStart(new Date('2026-12-09T10:00:00Z')).toISOString(), '2026-12-08T22:00:00.000Z');
@@ -43,4 +43,17 @@ test('a shop in debt has nothing available and shows what it owes', () => {
 
 test('nothing held back means the whole balance is available', () => {
   assert.equal(splitSellerMoney(80_000, [{ credit: 80_000, withDriver: false, clearing: false }], 0, 0).available, 80_000);
+});
+
+test('the bank file has the set columns, amounts in dinars, and quotes awkward names', () => {
+  const rows = [
+    { iban: 'LY83002048000020100120361', name: 'Salem, Shop', amount: 1_234_500, reference: payoutRef('0a1b2c3d-0000-0000-0000-000000000000') },
+    { iban: 'LY38021001000000123456789', name: 'Huda', amount: 50_000, reference: 'WP12345678' },
+  ];
+  assert.equal(
+    bankFileCsv(rows, DEFAULT_FINANCE_SETTINGS.bankFile.columns, '2026-12-21'),
+    'IBAN,Name,Amount,Reference\r\nLY83002048000020100120361,"Salem, Shop",1234.500,WP0A1B2C3D\r\nLY38021001000000123456789,Huda,50.000,WP12345678\r\n',
+  );
+  const custom = bankFileCsv(rows.slice(1), [{ header: 'Bank', field: 'bankCode' }, { header: 'Value date', field: 'date' }], '2026-12-21');
+  assert.equal(custom, 'Bank,Value date\r\n021,2026-12-21\r\n');
 });

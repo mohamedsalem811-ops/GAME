@@ -29,6 +29,13 @@ export const financeSettingsSchema = z.object({
   banks: z
     .array(z.object({ code: z.string().regex(/^\d{3}$/), name: z.string().trim().min(2).max(80) }))
     .max(80),
+  /** The columns of the bank file for a payout batch, in order; set from the bank's template. */
+  bankFile: z.object({
+    columns: z
+      .array(z.object({ header: z.string().trim().min(1).max(40), field: z.enum(['iban', 'name', 'amount', 'reference', 'bankCode', 'date']) }))
+      .min(1)
+      .max(12),
+  }),
   /** The cash point office, shown to drivers with the amount to hand in. */
   cashPoint: z.object({
     address: z.string().trim().max(300),
@@ -47,6 +54,14 @@ export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   chargeWaiting: true,
   bank: { bankName: '', accountName: '', accountNumber: '', iban: '' },
   banks: [],
+  bankFile: {
+    columns: [
+      { header: 'IBAN', field: 'iban' },
+      { header: 'Name', field: 'name' },
+      { header: 'Amount', field: 'amount' },
+      { header: 'Reference', field: 'reference' },
+    ],
+  },
   cashPoint: { address: '', hours: '' },
 };
 
@@ -351,4 +366,55 @@ export interface DriverIncentiveView {
   /** Today's target: deliveries done today, and whether the bonus is already earned. */
   daily: { target: number; done: number; amount: Dirhams; reached: boolean } | null;
   endsOn: string | null;
+}
+
+/* ---- Payout batches and the bank file ---- */
+
+export type BankFileField = FinanceSettings['bankFile']['columns'][number]['field'];
+export const BATCH_STATUSES = ['closed', 'sent'] as const;
+export type BatchStatus = (typeof BATCH_STATUSES)[number];
+
+/** The reference written on a bank payout, and looked for on the bank statement. */
+export function payoutRef(id: string): string {
+  return `WP${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+}
+
+export const batchSentSchema = z.object({
+  bankRef: z.string().trim().min(1).max(80),
+  note: z.string().trim().max(300).optional(),
+});
+
+export interface BankFileRow {
+  iban: string;
+  name: string;
+  /** Dirhams. */
+  amount: Dirhams;
+  reference: string;
+}
+
+/** A CSV the bank's bulk upload takes, in the columns set in Settings. Amounts in dinars with three decimals. */
+export function bankFileCsv(rows: BankFileRow[], columns: FinanceSettings['bankFile']['columns'], date: string): string {
+  const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const value = (r: BankFileRow, f: BankFileField) =>
+    f === 'iban' ? r.iban : f === 'name' ? r.name : f === 'amount' ? (r.amount / 1000).toFixed(3) : f === 'reference' ? r.reference : f === 'bankCode' ? r.iban.slice(4, 7) : date;
+  return [columns.map((c) => cell(c.header)).join(','), ...rows.map((r) => columns.map((c) => cell(value(r, c.field))).join(','))].join('\r\n') + '\r\n';
+}
+
+export interface PayoutBatchView {
+  id: string;
+  number: number;
+  status: BatchStatus;
+  count: number;
+  total: Dirhams;
+  closedAt: string;
+  sentAt: string | null;
+  bankRef: string | null;
+  note: string | null;
+  /** Wasly's bank balance in the books now. */
+  bankBalance: Dirhams;
+  /** Cash at the desk now. */
+  deskCash: Dirhams;
+  /** Deposit this much desk cash first, when the bank balance is short. */
+  depositFirst: Dirhams;
+  payouts: (WithdrawalView & { sellerId: string; shop: string | null; holderName: string | null; iban: string | null; reference: string })[];
 }

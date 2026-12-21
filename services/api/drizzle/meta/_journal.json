@@ -281,6 +281,20 @@
       "when": 1797881942627,
       "tag": "0039_bank_withdrawals",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797882273477,
+      "tag": "0040_payout_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797882425133,
+      "tag": "0041_bank_statements",
+      "breakpoints": true
     }
   ]
 }
