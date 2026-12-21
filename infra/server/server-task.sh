@@ -132,16 +132,13 @@ pilot_setup() {
   done
 
   echo "== Pilot staff (placeholder numbers: replace them with real ones before login SMS goes on)"
-  while IFS='|' read -r phone role name; do
-    id=$(psql_q "insert into users (phone, name, role, status) values ('$phone', '$name', '$role', 'active') on conflict (phone) do nothing returning id")
-    [ -n "$id" ] && psql_q "insert into audit_log (actor_id, action, target_id, data) values ('$sa', 'staff.upsert', '$id', jsonb_build_object('phone', '$phone', 'role', '$role'))" >/dev/null
-    echo "$role: $(psql_q "select name || ' ' || phone || ' ' || status from users where phone = '$phone'")"
-  done <<'STAFF'
-+218919990001|admin|مدير التجربة
-+218919990002|dispatcher|موزّع التجربة
-+218919990003|finance|خزينة التجربة
-+218919990004|support|دعم التجربة
-STAFF
+  # A list, not a here-document: psql inside the loop would read the rest of it.
+  for entry in '+218919990001|admin|مدير التجربة' '+218919990002|dispatcher|موزّع التجربة' '+218919990003|finance|خزينة التجربة' '+218919990004|support|دعم التجربة'; do
+    IFS='|' read -r phone role name <<<"$entry"
+    id=$(psql_q "insert into users (phone, name, role, status) values ('$phone', '$name', '$role', 'active') on conflict (phone) do nothing returning id" </dev/null)
+    [ -n "$id" ] && psql_q "insert into audit_log (actor_id, action, target_id, data) values ('$sa', 'staff.upsert', '$id', jsonb_build_object('phone', '$phone', 'role', '$role'))" </dev/null >/dev/null
+    echo "$role: $(psql_q "select name || ' ' || phone || ' ' || status from users where phone = '$phone'" </dev/null)"
+  done
 
   echo "== Office details on the server now (these tick themselves once filled in Settings)"
   echo "driver office: $(psql_q "select coalesce(nullif(value->>'address', ''), 'EMPTY') || ' / hours: ' || coalesce(nullif(value->>'hours', ''), 'EMPTY') from app_settings where key = 'office'")"
