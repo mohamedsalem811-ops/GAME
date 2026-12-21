@@ -220,7 +220,9 @@ export function SellerOrderScreen({ id }: { id: string }) {
         <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>
           <Txt variant="bodyStrong">{L(`أرسل هذا الرابط إلى ${o.recipient.name}`, `Send this link to ${o.recipient.name}`)}</Txt>
           <Txt variant="small" tone="muted">
-            {L('يفتحه ويضع دبوسًا على مكانه. بعدها نحسب السعر النهائي ونبدأ البحث عن سائق.', 'They open it and drop a pin. Then we fix the price and start looking for a driver.')}
+            {o.quote
+              ? L('يفتحه ويؤكد أنه جاهز للاستلام، أو يضع دبوسًا على مكانه. بعدها نبدأ البحث عن سائق.', 'They open it and confirm they are ready, or drop a pin. Then we start looking for a driver.')
+              : L('يفتحه ويضع دبوسًا على مكانه. بعدها نحسب السعر النهائي ونبدأ البحث عن سائق.', 'They open it and drop a pin. Then we fix the price and start looking for a driver.')}
           </Txt>
           <Txt selectable style={{ writingDirection: 'ltr' }}>
             {link}

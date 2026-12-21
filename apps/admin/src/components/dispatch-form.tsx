@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { DispatchSettings, errorMessage, Language } from '@wasly/shared';
 import { api, makeL } from '@/lib/text';
 
-type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired' | 'trackingSms' | 'carsTakeMotorbikeOrders'>;
+type Key = Exclude<keyof DispatchSettings, 'deliveryPhotoRequired' | 'trackingSms' | 'carsTakeMotorbikeOrders' | 'confirmAreaOrders'>;
 /** scale: the API keeps money in dirhams; the form shows dinars. */
 const FIELDS: { key: Key; unit: [string, string]; ar: string; en: string; hintAr: string; hintEn: string; scale?: number }[] = [
   { key: 'offerSeconds', unit: ['ثانية', 's'], ar: 'وقت قبول العرض', en: 'Time to accept', hintAr: 'كم ثانية يرى السائق العرض قبل أن ينتقل لغيره.', hintEn: 'How long a driver sees an offer before it moves on.' },
@@ -38,19 +38,21 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
   const [photoRequired, setPhotoRequired] = useState(false);
   const [trackingSms, setTrackingSms] = useState(true);
   const [carsTakeBikes, setCarsTakeBikes] = useState(true);
+  const [confirmArea, setConfirmArea] = useState(true);
 
   useEffect(() => {
     api<DispatchSettings>('/admin/settings/dispatch').then((r) => {
       if (r.ok) setPhotoRequired(r.data.deliveryPhotoRequired);
       if (r.ok) setTrackingSms(r.data.trackingSms);
       if (r.ok) setCarsTakeBikes(r.data.carsTakeMotorbikeOrders);
+      if (r.ok) setConfirmArea(r.data.confirmAreaOrders);
       if (r.ok) setValues(Object.fromEntries(FIELDS.map((f) => [f.key, String(r.data[f.key] / (f.scale ?? 1))])) as Record<Key, string>);
     });
   }, []);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired, trackingSms, carsTakeMotorbikeOrders: carsTakeBikes };
+    const body = { ...Object.fromEntries(FIELDS.map((f) => [f.key, Math.round(Number(values![f.key]) * (f.scale ?? 1))])), deliveryPhotoRequired: photoRequired, trackingSms, carsTakeMotorbikeOrders: carsTakeBikes, confirmAreaOrders: confirmArea };
     const res = await api<DispatchSettings>('/admin/settings/dispatch', { method: 'PUT', body: JSON.stringify(body) });
     setMessage(res.ok ? { ok: true, text: L('حُفظ. يسري على الجولة التالية.', 'Saved. It applies from the next round.') } : { ok: false, text: errorMessage(lang, res.error) });
   }
@@ -89,6 +91,16 @@ export function DispatchForm({ lang, canEdit }: { lang: Language; canEdit: boole
             <input type="checkbox" checked={carsTakeBikes} disabled={!canEdit} onChange={(e) => setCarsTakeBikes(e.target.checked)} />{' '}
             {L('سائقو السيارات يأخذون طلبات الدراجات أيضًا', 'Car drivers also get motorbike orders')}
             <span className="hint">{L('بعد أن تأخذ الدراجات وقتها وحدها. السعر يبقى سعر الدراجة.', 'After motorbikes had their minutes alone. The price stays the motorbike price.')}</span>
+          </label>
+          <label className="check" style={{ marginBlockStart: 12 }}>
+            <input type="checkbox" checked={confirmArea} disabled={!canEdit} onChange={(e) => setConfirmArea(e.target.checked)} />{' '}
+            {L('طلبات المنطقة بدون دبوس تنتظر تأكيد الزبون', 'Area orders without a pin wait for the customer to confirm')}
+            <span className="hint">
+              {L(
+                'يصل الزبون رابط يضع فيه موقعه أو يضغط «أنا جاهز». لا يخرج السائق قبل ذلك، فتقل المشاوير الضائعة. التذكير والإلغاء كما في انتظار الدبوس أعلاه.',
+                'The customer gets a link to drop a pin or tap “I’m ready”. No driver goes out before that, so fewer wasted trips. The reminder and cancel times are the pin-wait ones above.',
+              )}
+            </span>
           </label>
           {canEdit && <div className="actions" style={{ marginBlockStart: 20 }}><button type="submit">{L('حفظ', 'Save')}</button></div>}
           {message && <p className={message.ok ? 'muted' : 'error'} role="status">{message.text}</p>}

@@ -19,6 +19,8 @@ export interface LocateInfo {
   landmark: string | null;
   area: string | null;
   shared: boolean;
+  /** No pin needed: the area is known, and the customer can just confirm they are ready. */
+  canConfirm?: boolean;
   /** Dirhams, once the price is known. */
   toPay: number | null;
   paymentMethod: 'cash' | 'transfer' | 'prepaid';

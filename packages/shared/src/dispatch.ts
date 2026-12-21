@@ -46,6 +46,11 @@ export const dispatchSettingsSchema = z.object({
   /** An order still waiting for the recipient's pin after this many hours is cancelled, free. */
   pinExpireHours: z.number().int().min(1).max(168),
   /**
+   * Orders sent to an area without a pin wait for the customer to confirm on their link
+   * (or drop a pin) before a driver is sent, so drivers don't go out for nobody.
+   */
+  confirmAreaOrders: z.boolean(),
+  /**
    * The give-back rule: this many orders given back after accepting, within the window,
    * pauses the driver automatically. "Seller not ready" never counts. 0: off.
    */
@@ -78,6 +83,7 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   bikeOnlyMinutes: 2,
   pinReminderMinutes: 15,
   pinExpireHours: 24,
+  confirmAreaOrders: true,
   releaseLimit: 3,
   releaseWindowDays: 7,
   releasePauseHours: 24,

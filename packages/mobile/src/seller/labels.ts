@@ -6,7 +6,7 @@ type L = (ar: string, en: string) => string;
 export function statusText(status: OrderStatus, L: L): { tone: StatusTone; short: string; long: string } {
   switch (status) {
     case 'awaiting_location':
-      return { tone: 'waiting', short: L('بانتظار الموقع', 'Waiting for location'), long: L('ننتظر أن يحدد الزبون موقعه', 'Waiting for the customer to share their location') };
+      return { tone: 'waiting', short: L('بانتظار الموقع', 'Waiting for location'), long: L('ننتظر أن يحدد الزبون موقعه أو يؤكد أنه جاهز', 'Waiting for the customer to share their location or confirm they are ready') };
     case 'pending':
       return { tone: 'waiting', short: L('ينتظر سائقًا', 'Waiting for a driver'), long: L('الطلب جاهز وينتظر سائقًا', 'Ready and waiting for a driver') };
     case 'assigned':
@@ -45,12 +45,12 @@ export const failReasonText = (r: FailReason, L: L) =>
 
 /** One line of the order's timeline. */
 export function eventText(e: OrderEventView, L: L): string {
-  const d = (e.data ?? {}) as { to?: string; reason?: string; by?: string };
+  const d = (e.data ?? {}) as { to?: string; reason?: string; by?: string; confirmed?: boolean };
   switch (e.type) {
     case 'created':
       return L('أنشأت الطلب', 'You created the order');
     case 'located':
-      return L('حدد الزبون موقعه', 'The customer dropped their pin');
+      return d.confirmed ? L('أكّد الزبون أنه جاهز', 'The customer confirmed they are ready') : L('حدد الزبون موقعه', 'The customer dropped their pin');
     case 'assigned':
       return L(`قبله ${e.by ?? 'سائق'}`, `${e.by ?? 'A driver'} accepted`);
     case 'released':

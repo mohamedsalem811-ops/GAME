@@ -145,6 +145,7 @@ export const RECIPIENT_CHECK_DAYS = 180;
 
 export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });
 
+export const recipientConfirmSchema = z.object({ details: z.string().trim().max(200).optional() });
 export const recipientLocationSchema = latLngSchema.extend({ details: z.string().trim().max(200).optional() });
 
 export interface VehicleQuote {

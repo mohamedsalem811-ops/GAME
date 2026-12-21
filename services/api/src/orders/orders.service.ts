@@ -332,7 +332,9 @@ export class OrdersService {
       quote = chosen.quote;
     }
 
-    const needsPin = req.drop.askRecipient && !req.drop.point;
+    // An area without a pin: the customer confirms on their link before a driver goes out.
+    const confirmFirst = !req.drop.point && !req.drop.askRecipient && !!dropZone && (await this.dispatchSettings()).confirmAreaOrders;
+    const needsPin = (req.drop.askRecipient || confirmFirst) && !req.drop.point;
     const status: OrderStatus = needsPin ? 'awaiting_location' : 'pending';
     const goods = req.paymentMethod === 'prepaid' ? 0 : req.goodsAmount;
     const codeFrom = await this.deliveryCodeFrom();
@@ -355,7 +357,7 @@ export class OrdersService {
           dropZoneId: dropZone?.id ?? null,
           dropLandmark: req.drop.landmark ?? null,
           dropArea: req.drop.area ?? null,
-          locationToken: req.drop.askRecipient ? randomBytes(12).toString('base64url') : null,
+          locationToken: needsPin || req.drop.askRecipient ? randomBytes(12).toString('base64url') : null,
           trackToken: randomBytes(12).toString('base64url'),
           parcelSize: req.parcel.size,
           pieces: req.parcel.pieces,
@@ -474,6 +476,8 @@ export class OrdersService {
       landmark: row.dropLandmark,
       area: row.dropArea,
       shared: !!row.locationSharedAt,
+      /** Without a pin, the area is enough: the customer can just confirm they are ready. */
+      canConfirm: row.status === 'awaiting_location' && !!row.dropZoneId && !!row.quote,
       /** The amount to prepare, once the price is known. */
       toPay: row.quote ? row.quote.recipientPays : null,
       paymentMethod: row.paymentMethod,
@@ -522,10 +526,32 @@ export class OrdersService {
     return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }
 
-  private async deliveryCodeFrom() {
+  private async dispatchSettings() {
     const row = await this.db.query.appSettings.findFirst({ where: eq(appSettings.key, 'dispatch') });
     const parsed = dispatchSettingsSchema.safeParse({ ...DEFAULT_DISPATCH_SETTINGS, ...((row?.value as object) ?? {}) });
-    return parsed.success ? parsed.data.deliveryCodeFrom : DEFAULT_DISPATCH_SETTINGS.deliveryCodeFrom;
+    return parsed.success ? parsed.data : DEFAULT_DISPATCH_SETTINGS;
+  }
+
+  private async deliveryCodeFrom() {
+    return (await this.dispatchSettings()).deliveryCodeFrom;
+  }
+
+  /**
+   * The customer can't or won't drop a pin, but the seller gave the area: they confirm they are
+   * ready, and the order goes to a driver who calls them when near.
+   */
+  async confirmRecipient(token: string, details?: string) {
+    const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
+    if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (row.status !== 'awaiting_location' || !row.dropZoneId || !row.quote) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
+    const [updated] = await this.db
+      .update(orders)
+      .set({ status: 'pending', dropDetails: details ?? row.dropDetails, updatedAt: new Date() })
+      .where(and(eq(orders.id, row.id), eq(orders.status, 'awaiting_location')))
+      .returning();
+    if (!updated) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
+    await recordEvent(this.db, row.id, 'located', null, { confirmed: true });
+    return { code: orderCode(updated.number), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }
 
   private async view(o: OrderRow, ctx: PriceContext) {

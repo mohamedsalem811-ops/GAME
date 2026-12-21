@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFile } from '@nestjs/common';
 import { z } from 'zod';
-import { chatQuerySchema, ratingSchema, recipientLocationSchema, recipientMessageSchema } from '@wasly/shared';
+import { chatQuerySchema, ratingSchema, recipientConfirmSchema, recipientLocationSchema, recipientMessageSchema } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { OrdersService } from './orders.service';
 import { TrackingService } from './tracking.service';
@@ -30,6 +30,13 @@ export class PublicController {
     @Body(new ZodPipe(recipientLocationSchema)) body: z.output<typeof recipientLocationSchema>,
   ) {
     return this.orders.setRecipientLocation(token, body);
+  }
+
+  /** No pin: the customer confirms they are ready, in the area the seller gave. */
+  @Post('locate/:token/confirm')
+  @HttpCode(200)
+  confirm(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(recipientConfirmSchema)) body: z.output<typeof recipientConfirmSchema>) {
+    return this.orders.confirmRecipient(token, body.details);
   }
 
   /** A voice note for the driver, left on the pin page. */

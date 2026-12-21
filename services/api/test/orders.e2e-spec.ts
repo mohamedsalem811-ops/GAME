@@ -342,6 +342,47 @@ describeDb('orders and prices (e2e)', () => {
     await http().get(`/api/public/locate/${orders[0].locationToken ?? 'xxxxxxxxxxxx'}`).expect(404);
   });
 
+  it('holds an area-only order until the customer confirms they are ready (a super admin switch)', async () => {
+    const zones = (await http().get('/api/seller/zones').set('Authorization', seller).expect(200)).body as { id: string; nameEn: string }[];
+    const zoneId = zones.find((z) => z.nameEn === 'Janzour')!.id;
+    const create = () =>
+      http()
+        .post('/api/seller/orders')
+        .set('Authorization', seller)
+        .send({
+          pickup: { point: site('Dahra') },
+          drop: { zoneId, landmark: 'Near the bakery' },
+          parcel: { size: 'envelope' },
+          paymentMethod: 'cash',
+          feePayer: 'recipient',
+          goodsAmount: lyd(20),
+          vehicle: 'motorbike',
+          recipient: { name: 'Salma', phone: '0913330000' },
+        })
+        .expect(201);
+    const held = (await create()).body;
+    expect(held.status).toBe('awaiting_location');
+    expect(held.quote).not.toBeNull(); // the area gives the price
+    const token = held.locationToken;
+    expect((await http().get(`/api/public/locate/${token}`).expect(200)).body).toMatchObject({ canConfirm: true, landmark: 'Near the bakery' });
+    const ok = await http().post(`/api/public/locate/${token}/confirm`).send({ details: 'Third floor' }).expect(200);
+    expect(ok.body.toPay).toBe(held.quote.recipientPays);
+    const order = (await http().get(`/api/seller/orders/${held.id}`).set('Authorization', seller).expect(200)).body;
+    expect(order.status).toBe('pending');
+    expect(order.events.find((e: { type: string }) => e.type === 'located').data).toEqual({ confirmed: true });
+    await http().post(`/api/public/locate/${token}/confirm`).send({}).expect(409);
+    expect((await http().get(`/api/public/locate/${token}`).expect(200)).body.canConfirm).toBe(false);
+
+    // Switched off: the order goes straight to a driver, as before.
+    const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, confirmAreaOrders: false }).expect(200);
+    expect((await create()).body.status).toBe('pending');
+    await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, confirmAreaOrders: true }).expect(200);
+    const pool = new Pool({ connectionString: DATABASE_URL });
+    await pool.query(`update orders set status = 'cancelled' where recipient_name = 'Salma'`);
+    await pool.end();
+  });
+
   it('applies a seller deal to the delivery price', async () => {
     const me = (await http().get('/api/me').set('Authorization', seller)).body;
     await http().put(`/api/admin/sellers/${me.id}/deal`).set('Authorization', admin).send({ deal: { kind: 'percent', value: 50 } }).expect(200);

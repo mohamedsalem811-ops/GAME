@@ -22,6 +22,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
   const [voiceSent, setVoiceSent] = useState<number | null>(null);
   const [done, setDone] = useState<{ toPay: number; transfer: TransferInfo | null } | null>(info.shared && info.toPay !== null ? { toPay: info.toPay, transfer: info.transfer } : null);
   const [moveAgain, setMoveAgain] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const shop = info.shopName ?? 'المتجر';
 
   function locate() {
@@ -42,6 +43,27 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
       },
       { enableHighAccuracy: true, timeout: 15000 },
     );
+  }
+
+  /** No pin: the area the shop gave is enough, and a driver will call when near. */
+  async function confirmReady() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/locate/${token}/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ details: details.trim() || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? 'unknown');
+      setConfirmed(true);
+      setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function send() {
@@ -84,7 +106,7 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
           <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 12.5l4.5 4.5L19 7" />
           </svg>
-          <h1>شكرًا {info.recipientName}! وصلنا موقعك</h1>
+          <h1>{confirmed ? `شكرًا ${info.recipientName}! أكّدت أنك جاهز` : `شكرًا ${info.recipientName}! وصلنا موقعك`}</h1>
           <p className="muted">
             {canMove ? `نبحث الآن عن سائق يوصل طلبك (${info.code}) من ${shop}.` : `طلبك (${info.code}) من ${shop} مع السائق الآن.`}
           </p>
@@ -114,9 +136,10 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
             تابع طلبك على الخريطة
           </a>
         ) : null}
+        {confirmed ? <p className="small muted">سيتصل بك السائق عندما يقترب من {info.area ?? 'منطقتك'}. أبقِ هاتفك قريبًا.</p> : null}
         {canMove ? (
           <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
-            غيّر مكان الدبوس
+            {confirmed ? 'ضع دبوسًا ليصل السائق أسرع' : 'غيّر مكان الدبوس'}
           </button>
         ) : null}
         <GrowthFooter />
@@ -163,6 +186,16 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
           ضع الدبوس أولًا لتتمكن من الإرسال.
         </p>
       )}
+      {info.canConfirm && !moveAgain ? (
+        <section className="card">
+          <p>
+            <b>لا تريد وضع دبوس؟</b> يكفي أن تؤكد أنك جاهز لاستلام الطلب{info.area ? ` في ${info.area}` : ''}، ويتصل بك السائق عندما يقترب.
+          </p>
+          <button className="btn btn-secondary" disabled={busy} onClick={confirmReady}>
+            أنا جاهز، أرسلوا السائق
+          </button>
+        </section>
+      ) : null}
       <GrowthFooter />
     </main>
   );
