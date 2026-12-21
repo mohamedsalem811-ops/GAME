@@ -158,5 +158,10 @@ describeDb('held orders: shop hours and handling (e2e)', () => {
     const res = await order({ handling: ['documents'] }).expect(201);
     expect(res.body.handling).toEqual(['documents']);
     expect(res.body.readyFrom).toBeNull();
+
+    // The office can list only the orders with one handling option.
+    const docs = await http().get('/api/admin/orders?handling=documents').set('Authorization', admin.auth).expect(200);
+    expect(docs.body.orders.map((o: { id: string }) => o.id)).toEqual([res.body.id]);
+    await http().get('/api/admin/orders?handling=nonsense').set('Authorization', admin.auth).expect(400);
   });
 });

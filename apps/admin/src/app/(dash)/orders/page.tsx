@@ -1,18 +1,19 @@
 import Link from 'next/link';
-import { formatLibyanPhone, formatLyd, ORDER_STATUSES } from '@wasly/shared';
+import { formatLibyanPhone, formatLyd, HANDLING_LABELS, HANDLING_OPTIONS, ORDER_STATUSES } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { AdminOrder, STATUS } from '@/lib/orders';
 import { backendFetch } from '@/lib/session';
 import { makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../studio.css';
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; before?: string }> }) {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; handling?: string; before?: string }> }) {
   const { lang } = await getT();
   const L = makeL(lang);
   const sp = await searchParams;
   const qs = new URLSearchParams();
   if (sp.q) qs.set('q', sp.q);
   if (sp.status) qs.set('status', sp.status);
+  if (sp.handling) qs.set('handling', sp.handling);
   if (sp.before) qs.set('before', sp.before);
   const res = await backendFetch(`/admin/orders?${qs}`);
   const data: { orders: AdminOrder[]; next: string | null } = res.ok ? await res.json() : { orders: [], next: null };
@@ -28,6 +29,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           <select name="status" defaultValue={sp.status ?? ''}>
             <option value="">{L('كل الحالات', 'All statuses')}</option>
             {ORDER_STATUSES.map((s) => <option key={s} value={s}>{L(STATUS[s].ar, STATUS[s].en)}</option>)}
+          </select>
+          <select name="handling" defaultValue={sp.handling ?? ''} aria-label={L('تعليمات المتجر', 'Shop handling')}>
+            <option value="">{L('كل التعليمات', 'Any handling')}</option>
+            {HANDLING_OPTIONS.map((h) => <option key={h} value={h}>{HANDLING_LABELS[h].icon} {HANDLING_LABELS[h][lang]}</option>)}
           </select>
           <button type="submit">{L('بحث', 'Search')}</button>
         </form>
@@ -55,7 +60,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <tbody>
               {data.orders.map((o) => (
                 <tr key={o.id}>
-                  <td><Link href={`/orders/${o.id}`} className="ltr"><b>{o.code}</b></Link></td>
+                  <td>
+                    <Link href={`/orders/${o.id}`} className="ltr"><b>{o.code}</b></Link>
+                    {!!o.handling?.length && <div className="small" title={o.handling.map((h) => HANDLING_LABELS[h][lang]).join('، ')}>{o.handling.map((h) => HANDLING_LABELS[h].icon).join(' ')}</div>}
+                  </td>
                   <td className="muted">{date.format(new Date(o.createdAt))}</td>
                   <td>{o.seller ? <Link href={`/sellers/${o.sellerId}`}>{o.seller.shopName ?? o.seller.name ?? <bdi dir="ltr">{formatLibyanPhone(o.seller.phone)}</bdi>}</Link> : '—'}</td>
                   <td>{o.recipient.name}<div className="muted small"><bdi dir="ltr">{formatLibyanPhone(o.recipient.phone)}</bdi></div></td>
@@ -75,7 +83,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         )}
       </section>
       {data.next && (
-        <Link href={`/orders?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.status ? { status: sp.status } : {}), before: data.next })}`}>
+        <Link href={`/orders?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.status ? { status: sp.status } : {}), ...(sp.handling ? { handling: sp.handling } : {}), before: data.next })}`}>
           {L('الأقدم ←', 'Older →')}
         </Link>
       )}

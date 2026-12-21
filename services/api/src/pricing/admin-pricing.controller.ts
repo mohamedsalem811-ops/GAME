@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { and, eq, ilike, inArray, or } from 'drizzle-orm';
+import { and, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  HANDLING_OPTIONS,
   normalizeLibyanPhone,
   PARCEL_SIZES,
   PAYMENT_METHODS,
@@ -35,7 +36,7 @@ const simulateBodySchema = simulateSchema.extend({
   goodsAmount: z.number().int().min(0).default(0),
 });
 
-const adminListSchema = listQuerySchema.extend({ q: z.string().trim().max(80).optional() });
+const adminListSchema = listQuerySchema.extend({ q: z.string().trim().max(80).optional(), handling: z.enum(HANDLING_OPTIONS).optional() });
 
 @Controller('admin')
 @UseGuards(AuthGuard)
@@ -165,6 +166,10 @@ export class AdminPricingController {
   @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
   async listOrders(@Query(new ZodPipe(adminListSchema)) q: z.output<typeof adminListSchema>) {
     let where = q.status?.length ? inArray(orders.status, q.status) : undefined;
+    if (q.handling) {
+      const has = sql`${q.handling} = ANY(${orders.handling})`;
+      where = where ? and(where, has) : has;
+    }
     if (q.q) {
       const phone = normalizeLibyanPhone(q.q);
       const number = Number(q.q.replace(/^WS-?/i, ''));

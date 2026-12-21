@@ -1,8 +1,9 @@
-import type { OrderEventView, OrderStatus, Quote } from '@wasly/shared';
+import type { HandlingOption, OrderEventView, OrderStatus, Quote } from '@wasly/shared';
 import type { L } from './text';
 
 export interface AdminOrder {
   id: string;
+  handling?: HandlingOption[] | null;
   code: string;
   status: OrderStatus;
   createdAt: string;
