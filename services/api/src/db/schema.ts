@@ -36,6 +36,7 @@ import {
   BANK_ACCOUNT_STATUSES,
   BATCH_STATUSES,
   StatementMatch,
+  AutoPayout,
   PayoutChannel,
   LEAD_KINDS,
   LEAD_STATUSES,
@@ -111,6 +112,8 @@ export const sellerProfiles = pgTable('seller_profiles', {
   pageUrl: text('page_url'),
   /** A special delivery price for this seller, such as a launch discount. */
   deal: jsonb('deal').$type<SellerDeal>(),
+  /** The weekly automatic bank payout. */
+  autoPayout: jsonb('auto_payout').$type<AutoPayout>(),
   /** Where bank payouts go. */
   payoutBankName: text('payout_bank_name'),
   payoutAccountName: text('payout_account_name'),

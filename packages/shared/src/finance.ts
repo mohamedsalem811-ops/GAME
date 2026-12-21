@@ -265,6 +265,10 @@ export interface SellerMoney {
     fee: Dirhams;
     account: import('./iban').BankAccountView | null;
     payouts: WithdrawalView[];
+    /** Transfers left free this week. */
+    freeLeft: number;
+    /** Only while weekly payouts are on for the shop. */
+    auto?: AutoPayout;
   };
   cashPoint: FinanceSettings['cashPoint'];
   lines: StatementLine[];
@@ -418,3 +422,20 @@ export interface PayoutBatchView {
   depositFirst: Dirhams;
   payouts: (WithdrawalView & { sellerId: string; shop: string | null; holderName: string | null; iban: string | null; reference: string })[];
 }
+
+/* ---- Automatic weekly payouts ---- */
+
+/** The shop's weekly payout: on its day, everything available above what it keeps goes to its bank. */
+export const autoPayoutSchema = z.object({
+  on: z.boolean(),
+  /** 0 = Sunday … 6 = Saturday, Tripoli. */
+  day: z.number().int().min(0).max(6),
+  /** Left in the balance (dirhams). */
+  keep: z.number().int().min(0).max(100_000_000),
+});
+export type AutoPayout = z.infer<typeof autoPayoutSchema>;
+export const DEFAULT_AUTO_PAYOUT: AutoPayout = { on: false, day: 0, keep: 0 };
+
+/** Why a bank payout waits for a person: a new shop's first, or far above the shop's usual. */
+export const PAYOUT_FLAGS = ['new_shop', 'unusual_amount'] as const;
+export type PayoutFlag = (typeof PAYOUT_FLAGS)[number];

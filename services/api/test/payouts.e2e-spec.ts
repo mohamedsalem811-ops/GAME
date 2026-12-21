@@ -16,6 +16,7 @@ import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
 import { TRIPOLI_SITES } from '../src/pricing/tripoli-draft';
 import { DispatchService } from '../src/dispatch/dispatch.service';
 import { FinanceService } from '../src/money/finance.service';
+import { PayoutsService, tripoliWeek } from '../src/money/payouts.service';
 import { PayoutBatchesService, cutoffOn } from '../src/money/payout-batches.service';
 import { signCurrentContract } from './contract-helper';
 
@@ -38,6 +39,8 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
   let admin: Who;
   let shop: Who;
   let driver: Who;
+  let fatma: Who;
+  let omar: Who;
   let addressId: string;
   let jpeg: Buffer;
 
@@ -209,8 +212,8 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
 
   it('moves the money at the request, never twice, and needs a second person (and the super admin for big amounts)', async () => {
     await pool.query(`insert into users (phone, name, role) values ('+218910000061', 'Fatma', 'finance'), ('+218910000062', 'Omar', 'finance')`);
-    const fatma = await login('0910000061', 'admin');
-    const omar = await login('0910000062', 'admin');
+    fatma = await login('0910000061', 'admin');
+    omar = await login('0910000062', 'admin');
     // The office account from the last test: verified and past its hold.
     await pool.query(`update seller_bank_accounts set status = 'verified', hold_until = now() - interval '1 minute' where seller_id = $1 and replaced_at is null`, [shop.id]);
     await switches({}, { claimsHoldHours: 0, secondApprovalAbove: lyd(1000), autoApproveSmall: false });
@@ -234,7 +237,8 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
     expect((a.status === 422 ? a : b).body.error).toBe('amount_too_high');
     const after = await money();
     expect(after.split.onTheWay).toBe(ask);
-    expect(after.bankPayout.available).toBe(all - ask);
+    // The week's free transfer is used, so the next one shows its fee.
+    expect(after.bankPayout).toMatchObject({ available: all - ask - lyd(1), fee: lyd(1), freeLeft: 0 });
     expect(after.bankPayout.payouts[0]).toMatchObject({ amount: ask, status: 'requested', channel: 'bank', account: '6789' });
     const id = after.bankPayout.payouts[0].id as string;
 
@@ -259,7 +263,9 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
     const before = await money();
     const r = await http().post('/api/seller/money/withdraw').set('Authorization', shop.auth).send({ channel: 'bank', amount: lyd(50) }).expect(200);
     const id = r.body.bankPayout.payouts[0].id as string;
-    expect(r.body.bankPayout.available).toBe(before.bankPayout.available - lyd(50));
+    // The second transfer this week: its fee comes off too.
+    expect(r.body.bankPayout.payouts[0]).toMatchObject({ amount: lyd(50), fee: lyd(1) });
+    expect(r.body.bankPayout.available).toBe(before.bankPayout.available - lyd(50) - lyd(1));
     await http().post(`/api/admin/money/bank-payouts/${id}/reject`).set('Authorization', admin.auth).send({ note: 'الاسم لا يطابق' }).expect(200);
     const after = await money();
     expect(after.bankPayout.available).toBe(before.bankPayout.available);
@@ -389,6 +395,60 @@ describeDb('bank payouts: the balance split, accounts, withdrawals and batches (
     expect(texts[0].message).toContain('رجع تحويل');
     // No bank payout while the account is stopped.
     expect((await http().post('/api/seller/money/withdraw').set('Authorization', shop.auth).send({ channel: 'bank', amount: lyd(20) }).expect(422)).body.error).toBe('account_on_hold');
+    await ledgerBalances();
+  });
+
+  it('flags a new shop\'s first payout and an unusual amount, keeps them from approving themselves, and charges past the free transfers', async () => {
+    // Finance checked the account again after the return.
+    const acc = (await money()).bankPayout.account;
+    await http().post(`/api/admin/money/bank-accounts/${acc.id}/review`).set('Authorization', admin.auth).send({ status: 'verified' }).expect(200);
+    // Small payouts would approve themselves, if nothing needed a look.
+    await switches({}, { claimsHoldHours: 0, autoApproveSmall: true, autoApproveBelow: lyd(1000), unusualPayoutFactor: 3 });
+    const ask = async (amount: number) =>
+      (await http().post('/api/seller/money/withdraw').set('Authorization', shop.auth).send({ channel: 'bank', amount }).expect(200)).body.bankPayout;
+
+    // Nothing paid out yet and the shop joined today: a person looks. This week's free transfer is used.
+    expect((await money()).bankPayout).toMatchObject({ freeLeft: 1, fee: 0 });
+    let bp = await ask(lyd(20));
+    expect(bp.payouts[0]).toMatchObject({ amount: lyd(20), fee: 0, status: 'requested', flags: ['new_shop'] });
+    expect(bp).toMatchObject({ freeLeft: 0, fee: lyd(1) });
+    const first = bp.payouts[0].id as string;
+    await http().post(`/api/admin/money/bank-payouts/${first}/prepare`).set('Authorization', admin.auth).expect(200);
+    await http().post(`/api/admin/money/bank-payouts/${first}/approve`).set('Authorization', fatma.auth).expect(200);
+
+    // The second this week pays the fee; a small usual amount approves itself.
+    bp = await ask(lyd(30));
+    expect(bp.payouts[0]).toMatchObject({ amount: lyd(30), fee: lyd(1), status: 'approved', flags: [] });
+
+    // Far above the usual (20 and 30): flagged, so it waits even though it is small.
+    bp = await ask(lyd(200));
+    expect(bp.payouts[0]).toMatchObject({ status: 'requested', flags: ['unusual_amount'] });
+    await ledgerBalances();
+  });
+
+  it('makes the weekly payout by itself on the shop\'s day, once, keeping what the shop asked to keep', async () => {
+    const payouts = app.get(PayoutsService);
+    const now = new Date();
+    const { weekday, day } = tripoliWeek(now);
+    // While weekly payouts are off for the shop, its setting is refused.
+    await http().put('/api/seller/money/auto').set('Authorization', shop.auth).send({ on: true, day: weekday, keep: lyd(10) }).expect(403);
+    await switches({ autoPayouts: { mode: 'chosen', chosen: [shop.id] } }, { claimsHoldHours: 0 });
+    await http().put('/api/seller/money/auto').set('Authorization', shop.auth).send({ on: true, day: weekday, keep: lyd(10) }).expect(200);
+    const before = (await money()).bankPayout;
+    expect(before.auto).toEqual({ on: true, day: weekday, keep: lyd(10) });
+
+    const at = new Date(Math.max(now.getTime(), day.getTime() + 9 * 3600_000));
+    await kv.del('auto-payouts:lock');
+    expect(await payouts.autoRun(at)).toBe(1);
+    const after = (await money()).bankPayout;
+    expect(after.payouts[0]).toMatchObject({ amount: before.available - lyd(10), fee: lyd(1) });
+    // Only what it keeps is left, and a second run the same day makes nothing.
+    expect((await money()).split.available).toBe(lyd(10));
+    await kv.del('auto-payouts:lock');
+    expect(await payouts.autoRun(at)).toBe(0);
+    // Not before 08:00.
+    await kv.del('auto-payouts:lock');
+    expect(await payouts.autoRun(new Date(day.getTime() + 7 * 3600_000))).toBe(0);
     await ledgerBalances();
   });
 });

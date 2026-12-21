@@ -12,6 +12,7 @@ import {
   sellerProfileSchema,
   chatQuerySchema,
   withdrawSchema,
+  autoPayoutSchema,
   sendMessageSchema,
   sellerRatingSchema,
   recipientCheckQuerySchema,
@@ -61,6 +62,12 @@ export class SellerController {
   async money(@CurrentUser() me: AccessPayload) {
     const m = await this.finance.sellerMoney(me.sub);
     return m.split ? { ...m, bankPayout: await this.payouts.summary(me.sub) } : m;
+  }
+
+  /** The weekly automatic bank payout: on or off, the day, and what to keep. */
+  @Put('money/auto')
+  setAuto(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(autoPayoutSchema)) body: z.output<typeof autoPayoutSchema>) {
+    return this.payouts.setAuto(me.sub, body);
   }
 
   /** Asks for money: in cash at the office, or to the shop's bank account. */

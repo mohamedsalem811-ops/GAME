@@ -1,6 +1,8 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { BANK_PAYOUT_OPEN, formatLyd, maskIban, Role, WithdrawalStatus, WithdrawalView, withdrawableNow } from '@wasly/shared';
+import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { and, desc, eq, gte, inArray, isNotNull, notInArray, sql } from 'drizzle-orm';
+import { AutoPayout, BANK_PAYOUT_OPEN, DEFAULT_AUTO_PAYOUT, formatLyd, maskIban, PayoutFlag, Role, tripoliDayStart, WithdrawalStatus, WithdrawalView, withdrawableNow } from '@wasly/shared';
+import { APP_CONFIG, AppConfig } from '../config';
+import { KV_STORE, KvStore } from '../common/kv-store';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { auditLog, sellerBankAccounts, sellerProfiles, users, withdrawals } from '../db/schema';
@@ -12,6 +14,13 @@ import { post, Tx } from './ledger';
 
 type Row = typeof withdrawals.$inferSelect;
 const dinars = (d: number) => `${formatLyd(d)} د.ل`;
+
+/** Sunday 00:00 in Tripoli of the week holding `now`, and the Tripoli weekday (0 = Sunday). */
+export function tripoliWeek(now: Date) {
+  const day = tripoliDayStart(now);
+  const weekday = new Date(day.getTime() + 2 * 3600_000 + 12 * 3600_000).getUTCDay();
+  return { start: new Date(day.getTime() - weekday * 86400_000), weekday, day };
+}
 
 export function payoutView(w: Row, iban?: string | null, secondAbove = Infinity): WithdrawalView {
   return {
@@ -40,9 +49,14 @@ export function payoutView(w: Row, iban?: string | null, secondAbove = Infinity)
  * approves, and big amounts need the super admin as well. Batches and the bank file come next.
  */
 @Injectable()
-export class PayoutsService {
+export class PayoutsService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(PayoutsService.name);
+  private timer?: NodeJS.Timeout;
+
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(KV_STORE) private readonly kv: KvStore,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly finance: FinanceService,
     private readonly accounts: BankAccountsService,
@@ -58,9 +72,101 @@ export class PayoutsService {
     return Math.max(0, split.available - (cash?.amount ?? 0));
   }
 
-  /** The fee for one more transfer this week (the weekly free ones come first). */
-  async feeFor(_sellerId: string, _tx: Tx | Db = this.db): Promise<number> {
-    return 0;
+  onModuleInit() {
+    if (this.config.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => this.autoRun().catch((e) => this.log.error(`weekly payouts failed: ${e}`)), 30 * 60_000);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Bank transfers asked for this week (Sunday to Saturday, Tripoli), not counting rejected or returned ones. */
+  private async usedThisWeek(sellerId: string, tx: Tx | Db, now = new Date()) {
+    const [r] = await tx
+      .select({ n: sql<string>`count(*)` })
+      .from(withdrawals)
+      .where(
+        and(
+          eq(withdrawals.sellerId, sellerId),
+          eq(withdrawals.channel, 'bank'),
+          notInArray(withdrawals.status, ['rejected', 'returned']),
+          gte(withdrawals.requestedAt, tripoliWeek(now).start),
+        ),
+      );
+    return Number(r?.n ?? 0);
+  }
+
+  /** The fee for one more transfer this week: the weekly free ones come first. */
+  async feeFor(sellerId: string, tx: Tx | Db = this.db, now = new Date()): Promise<number> {
+    const { numbers } = await this.features.settings();
+    return (await this.usedThisWeek(sellerId, tx, now)) >= numbers.freeTransfersPerWeek ? numbers.extraTransferFee : 0;
+  }
+
+  /**
+   * Why a person must look first: a new shop's first payout within its first days, or an amount far
+   * above what the shop usually takes out (the average of its last five).
+   */
+  private async flagsFor(tx: Tx, sellerId: string, amount: number): Promise<PayoutFlag[]> {
+    const { numbers } = await this.features.settings();
+    const flags: PayoutFlag[] = [];
+    const seller = await tx.query.users.findFirst({ where: eq(users.id, sellerId) });
+    const past = await tx
+      .select({ amount: sql<number>`coalesce(${withdrawals.paidAmount}, ${withdrawals.amount})` })
+      .from(withdrawals)
+      .where(and(eq(withdrawals.sellerId, sellerId), inArray(withdrawals.status, ['paid', 'sent', 'in_batch', 'approved'])))
+      .orderBy(desc(withdrawals.requestedAt))
+      .limit(5);
+    if (seller && !past.length && Date.now() - seller.createdAt.getTime() < numbers.newShopReviewDays * 86400_000) flags.push('new_shop');
+    if (past.length) {
+      const usual = past.reduce((n, p) => n + Number(p.amount), 0) / past.length;
+      if (amount > usual * numbers.unusualPayoutFactor) flags.push('unusual_amount');
+    }
+    return flags;
+  }
+
+  /* ---- Weekly payouts ---- */
+
+  async auto(sellerId: string): Promise<AutoPayout> {
+    const p = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) });
+    return p?.autoPayout ?? DEFAULT_AUTO_PAYOUT;
+  }
+
+  async setAuto(sellerId: string, value: AutoPayout) {
+    if (!(await this.features.on('autoPayouts', sellerId)) || !(await this.features.on('bankPayouts', sellerId))) throw new ApiError('feature_off', HttpStatus.FORBIDDEN);
+    await this.db.update(sellerProfiles).set({ autoPayout: value }).where(eq(sellerProfiles.userId, sellerId));
+    await this.db.insert(auditLog).values({ actorId: sellerId, action: 'money.auto_payout', targetId: sellerId, data: value });
+    return value;
+  }
+
+  /**
+   * From 08:00 Tripoli on each shop's chosen day, one request for everything available above what it
+   * keeps; it goes through every check a request by hand does, and lands in that day's batch.
+   */
+  async autoRun(now = new Date()) {
+    const { weekday, day } = tripoliWeek(now);
+    if (now.getTime() < day.getTime() + 8 * 3600_000) return 0;
+    if ((await this.kv.incr('auto-payouts:lock', 120)) > 1) return 0;
+    const shops = await this.db.select({ id: sellerProfiles.userId, auto: sellerProfiles.autoPayout }).from(sellerProfiles).where(isNotNull(sellerProfiles.autoPayout));
+    let made = 0;
+    for (const s of shops) {
+      if (!s.auto?.on || s.auto.day !== weekday) continue;
+      if (!(await this.features.on('autoPayouts', s.id))) continue;
+      const done = await this.db.query.withdrawals.findFirst({
+        where: and(eq(withdrawals.sellerId, s.id), eq(withdrawals.auto, true), gte(withdrawals.requestedAt, day)),
+      });
+      if (done) continue;
+      try {
+        const amount = (await this.bankAvailable(s.id)) - (await this.feeFor(s.id, this.db, now)) - s.auto.keep;
+        if (amount <= 0) continue;
+        await this.request(s.id, amount, undefined, { auto: true });
+        made++;
+      } catch (e) {
+        // A check said no (the minimum, the account's hold): next week, or by hand.
+        this.log.warn(`weekly payout for ${s.id} skipped: ${(e as ApiError).code ?? e}`);
+      }
+    }
+    return made;
   }
 
   /** The shop asks for an amount, or all of it, to its bank account. */
@@ -94,7 +200,7 @@ export class PayoutsService {
           fromCash += f.fromCash;
           fromBank += f.fromBank;
         }
-        const flags: string[] = [];
+        const flags = await this.flagsFor(tx, sellerId, amount);
         // Small amounts to a verified account approve themselves, when nothing needs a look.
         const autoOk = numbers.autoApproveSmall && amount < numbers.autoApproveBelow && flags.length === 0;
         const now = new Date();
@@ -201,7 +307,15 @@ export class PayoutsService {
   async summary(sellerId: string) {
     const available = await this.bankAvailable(sellerId);
     const fee = await this.feeFor(sellerId);
-    return { available: Math.max(0, available - fee), fee, account: await this.accounts.mine(sellerId), payouts: await this.mine(sellerId) };
+    const { numbers } = await this.features.settings();
+    return {
+      available: Math.max(0, available - fee),
+      fee,
+      account: await this.accounts.mine(sellerId),
+      payouts: await this.mine(sellerId),
+      freeLeft: Math.max(0, numbers.freeTransfersPerWeek - (await this.usedThisWeek(sellerId, this.db))),
+      ...((await this.features.on('autoPayouts', sellerId)) ? { auto: await this.auto(sellerId) } : {}),
+    };
   }
 
   /** The shop's recent bank payouts, newest first. */
