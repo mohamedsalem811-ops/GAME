@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import { canPickContact, pickContact } from './contact-pick';
 import {
   RecipientCheck,
   errorMessage,
@@ -71,6 +72,7 @@ export function SellerNewOrderScreen() {
   const [vehicle, setVehicle] = useState<VehicleType | null>(null);
   const [notes, setNotes] = useState('');
   const [pasted, setPasted] = useState<'ok' | 'empty' | null>(null);
+  const [contactNote, setContactNote] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   // One order per visit to this screen, however many times a weak network makes the seller press.
@@ -247,6 +249,18 @@ export function SellerNewOrderScreen() {
     setPasted('ok');
   }
 
+  /** A customer from the phone's contacts: the first Libyan mobile number they have. */
+  async function fromContacts() {
+    const c = await pickContact().catch(() => null);
+    if (!c) return;
+    const libyan = c.phones.map((n) => normalizeLibyanPhone(n)).find(Boolean);
+    if (c.name) setName(c.name);
+    if (libyan) {
+      setPhone(libyan.replace(/^\+218/, '0'));
+      setContactNote(null);
+    } else setContactNote(L('لا يوجد رقم ليبي لهذا الاسم. اكتبه بيدك.', 'This contact has no Libyan number. Type it in.'));
+  }
+
   async function submit() {
     setTried(true);
     setError(null);
@@ -409,6 +423,8 @@ export function SellerNewOrderScreen() {
           ltr
           hint={tried && !phoneOk ? L('اكتب رقمًا ليبيًا صحيحًا، مثل 0912345678', 'Enter a valid Libyan number, like 0912345678') : undefined}
         />
+        {canPickContact ? <Button variant="secondary" icon="user" title={L('اختر من جهات الاتصال', 'Pick from contacts')} onPress={fromContacts} /> : null}
+        {contactNote ? <Txt variant="small" tone="danger">{contactNote}</Txt> : null}
         {risk?.warn ? (
           <Card>
             <StatusBadge tone="problem" label={L('انتبه لهذا الرقم', 'Careful with this number')} />

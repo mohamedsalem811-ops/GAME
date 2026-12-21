@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@wasly/shared": "workspace:*",
+    "expo-contacts": "*",
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {
