@@ -254,10 +254,11 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.status === 'picked_up' ? (
         job.arrivedDropAt ? (
-          <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
+          <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number; bonus?: number }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
             if (r && r !== 'queued') {
               onChange(null);
-              onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل.`, `Delivered. You earned ${toLyd(r.earnings)} LYD.`) });
+              const extra = r.bonus ? L(` ومكافأة ${toLyd(r.bonus)} د.ل.`, ` plus a ${toLyd(r.bonus)} LYD bonus.`) : '.';
+              onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل`, `Delivered. You earned ${toLyd(r.earnings)} LYD`) + extra });
             }
           })} onFail={({ photos, ...body }) => step('failed', body, { kind: 'attempt', p: photos })} />
         ) : (

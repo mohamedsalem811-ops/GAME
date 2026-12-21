@@ -1,6 +1,7 @@
 import { ContractForm } from '@/components/contract-form';
 import { DispatchForm } from '@/components/dispatch-form';
 import { FinanceForm } from '@/components/finance-form';
+import { IncentivesForm } from '@/components/incentives-form';
 import { LegalForm } from '@/components/legal-form';
 import { OfficeForm } from '@/components/office-form';
 import { PrivacyForm } from '@/components/privacy-form';
@@ -15,6 +16,7 @@ import '../studio.css';
 const SECTIONS = [
   { id: 'fees', ar: 'الرسوم والحدود', en: 'Fees and limits' },
   { id: 'money', ar: 'المال والسحب', en: 'Money and withdrawals' },
+  { id: 'bonuses', ar: 'مكافآت السائقين', en: 'Driver bonuses' },
   { id: 'dispatch', ar: 'إرسال الطلبات للسائقين', en: 'Sending orders to drivers' },
   { id: 'office', ar: 'مكتب التسجيل', en: 'Registration office' },
   { id: 'website', ar: 'الموقع', en: 'Website' },
@@ -49,6 +51,7 @@ export default async function SettingsPage() {
       </nav>
       <div id="fees" className="jump-target"><SettingsForm lang={lang} canEdit={canEdit} /></div>
       <div id="money" className="jump-target"><FinanceForm lang={lang} canEdit={canEdit} /></div>
+      <div id="bonuses" className="jump-target"><IncentivesForm lang={lang} canEdit={canEdit} /></div>
       <div id="dispatch" className="jump-target"><DispatchForm lang={lang} canEdit={canEdit} /></div>
       <div id="office" className="jump-target"><OfficeForm lang={lang} canEdit={canEdit} /></div>
       <div id="website" className="jump-target"><WebsiteForm lang={lang} canEdit={canEdit} /></div>

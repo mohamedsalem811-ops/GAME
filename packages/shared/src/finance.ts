@@ -76,6 +76,8 @@ export const LEDGER_KINDS = [
   'deposit',
   'adjustment',
   'claim',
+  'launch_bonus',
+  'target_bonus',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
@@ -94,6 +96,8 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   deposit: ['إيداع في البنك', 'Bank deposit'],
   adjustment: ['تصحيح', 'Adjustment'],
   claim: ['تعويض', 'Compensation'],
+  launch_bonus: ['مكافأة البداية', 'Launch bonus'],
+  target_bonus: ['مكافأة الهدف اليومي', 'Daily target bonus'],
 };
 
 /* ---- Requests ---- */
@@ -215,4 +219,36 @@ export function tripoliDayStart(at = new Date()): Date {
 export function withdrawableNow(available: number, dailyLimit: number, takenToday: number): number {
   const left = dailyLimit > 0 ? Math.max(0, dailyLimit - takenToday) : Infinity;
   return Math.max(0, Math.min(available, left));
+}
+
+/* ---- Launch bonuses for drivers, set by the super admin ---- */
+
+export const driverIncentivesSchema = z.object({
+  enabled: z.boolean(),
+  /** The last day bonuses count (YYYY-MM-DD, Tripoli); empty = until turned off. */
+  endsOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .or(z.literal('')),
+  /** Extra money on each of a new driver's first deliveries. */
+  launch: z.object({ amount: z.number().int().min(0).max(lyd(100)), firstDeliveries: z.number().int().min(0).max(500) }),
+  /** A one-off amount for reaching this many deliveries in one day. */
+  daily: z.object({ deliveries: z.number().int().min(0).max(100), amount: z.number().int().min(0).max(lyd(500)) }),
+});
+export type DriverIncentives = z.infer<typeof driverIncentivesSchema>;
+
+export const DEFAULT_INCENTIVES: DriverIncentives = {
+  enabled: false,
+  endsOn: '',
+  launch: { amount: lyd(5), firstDeliveries: 20 },
+  daily: { deliveries: 10, amount: lyd(30) },
+};
+
+/** What the driver's work screen shows while bonuses are on. */
+export interface DriverIncentiveView {
+  /** Bonus on each delivery, and how many bonus deliveries are left. */
+  launch: { amount: Dirhams; left: number } | null;
+  /** Today's target: deliveries done today, and whether the bonus is already earned. */
+  daily: { target: number; done: number; amount: Dirhams; reached: boolean } | null;
+  endsOn: string | null;
 }

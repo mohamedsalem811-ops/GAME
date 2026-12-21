@@ -131,6 +131,21 @@ export class PushService {
     );
   }
 
+  /** The driver reached today's delivery target. */
+  targetReached(driverId: string, deliveries: number, amount: number) {
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({
+          title: t('وصلت إلى هدف اليوم!', 'You hit today’s target!')(lang),
+          body: t(`${deliveries} توصيلة اليوم: أضفنا ${toLyd(amount)} د.ل مكافأة إلى أرباحك.`, `${deliveries} deliveries today: we added a ${toLyd(amount)} LYD bonus to your earnings.`)(lang),
+        }),
+        { type: 'money' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** The evening summary of a seller's day. */
   sellerSummary(d: { sellerId: string; delivered: number; notDelivered: number; open: number; collected: number }, available: number) {
     const parts = (l: Lang) =>

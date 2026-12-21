@@ -2,7 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import { and, eq, or } from 'drizzle-orm';
 import { Inject } from '@nestjs/common';
 import { z } from 'zod';
-import { adjustSchema, depositSchema, DRIVER_QR_PREFIX, financeSettingsSchema, normalizeLibyanPhone, payoutSchema, settleSchema, transferConfirmSchema, withdrawCancelSchema, withdrawSchema } from '@wasly/shared';
+import { adjustSchema, depositSchema, DRIVER_QR_PREFIX, driverIncentivesSchema,
+  financeSettingsSchema, normalizeLibyanPhone, payoutSchema, settleSchema, transferConfirmSchema, withdrawCancelSchema, withdrawSchema } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { ZodPipe } from '../common/zod-pipe';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
@@ -32,6 +33,18 @@ export class MoneyController {
   @Roles('super_admin')
   updateSettings(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(financeSettingsSchema)) body: z.output<typeof financeSettingsSchema>) {
     return this.finance.updateSettings(me.sub, body);
+  }
+
+  @Get('settings/incentives')
+  @Roles('super_admin', 'admin', 'dispatcher', 'support', 'finance')
+  incentives() {
+    return this.finance.incentives();
+  }
+
+  @Put('settings/incentives')
+  @Roles('super_admin')
+  updateIncentives(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(driverIncentivesSchema)) body: z.output<typeof driverIncentivesSchema>) {
+    return this.finance.updateIncentives(me.sub, body);
   }
 
   @Get('money')

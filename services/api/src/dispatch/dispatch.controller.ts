@@ -78,14 +78,15 @@ export class DriverWorkController {
 
   @Get('work')
   async work(@CurrentUser() me: AccessPayload) {
-    const [state, offer, job, money, collection] = await Promise.all([
+    const [state, offer, job, money, collection, incentive] = await Promise.all([
       this.dispatch.state(me.sub),
       this.dispatch.currentOffer(me.sub),
       this.dispatch.currentJob(me.sub),
       this.finance.driverBrief(me.sub),
       this.collection.forDriver(me.sub),
+      this.finance.driverIncentive(me.sub),
     ]);
-    return { ...state, offer, job, money, collection };
+    return { ...state, offer, job, money, collection, incentive };
   }
 
   /** Cash held, earnings, the deadline to settle, and the QR code for the cash desk. */

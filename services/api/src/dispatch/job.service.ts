@@ -113,6 +113,7 @@ export class JobService {
     const gps = await this.near(driverId, job, 'drop', t);
     const now = t.at;
     const rules = await this.finance.rules();
+    let bonus = { launch: 0, target: 0 };
     await this.step(
       job,
       driverId,
@@ -122,11 +123,14 @@ export class JobService {
         photos: { kind: 'delivery', ids: input.photoIds },
         data: { ...gps, ...(cash ? { cash } : {}), ...t.mark },
         at: now,
-        after: (tx, o) => this.finance.onDelivered(tx, o, driverId, rules),
+        after: async (tx, o) => {
+          bonus = await this.finance.onDelivered(tx, o, driverId, rules);
+        },
       },
     );
     this.push.seller('delivered', job);
-    return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, cashCollected: cash };
+    if (bonus.target) this.push.targetReached(driverId, rules.incentives.daily.deliveries, bonus.target);
+    return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, bonus: bonus.launch + bonus.target, cashCollected: cash };
   }
 
   /**

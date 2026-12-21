@@ -368,6 +368,38 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     expect(sent.body).toContain(`${mine!.delivered} delivered`);
   });
 
+  it('pays launch bonuses set by the super admin: on early deliveries and on reaching the day’s target', async () => {
+    await pool.query(`update orders set status = 'cancelled' where status = 'pending'`);
+    const done = (await pool.query(`select count(*)::int as n from orders where driver_id = $1 and status = 'delivered'`, [d.A.id])).rows[0].n as number;
+    const today = (await pool.query(
+      `select count(*)::int as n from orders where driver_id = $1 and status = 'delivered' and (delivered_at at time zone 'Africa/Tripoli')::date = (now() at time zone 'Africa/Tripoli')::date`,
+      [d.A.id],
+    )).rows[0].n as number;
+    const rules = { enabled: true, endsOn: '', launch: { amount: 500, firstDeliveries: done + 1 }, daily: { deliveries: today + 2, amount: 3000 } };
+    await http().put('/api/admin/settings/incentives').set('Authorization', d.A.auth).send(rules).expect(403);
+    await http().put('/api/admin/settings/incentives').set('Authorization', admin).send({ ...rules, endsOn: 'soon' }).expect(400);
+    await http().put('/api/admin/settings/incentives').set('Authorization', admin).send(rules).expect(200);
+    expect((await work('A')).incentive).toMatchObject({ launch: { amount: 500, left: 1 }, daily: { target: today + 2, done: today, reached: false } });
+
+    const deliver = async () => {
+      await assigned('A');
+      await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
+      return (await step('A', 'delivered', { cashConfirmed: true }).expect(200)).body;
+    };
+    expect((await deliver()).bonus).toBe(500); // the last launch-bonus delivery
+    expect((await deliver()).bonus).toBe(3000); // reaches today's target
+    expect((await deliver()).bonus).toBe(0);
+    const view = (await work('A')).incentive;
+    expect(view).toMatchObject({ launch: null, daily: { reached: true } });
+    const lines = (await http().get('/api/driver/money').set('Authorization', d.A.auth).expect(200)).body.lines as { kind: string; amount: number }[];
+    expect(lines.filter((l) => l.kind.endsWith('_bonus')).map((l) => l.kind).sort()).toEqual(['launch_bonus', 'target_bonus']);
+
+    // Turned off, or past the end date: nothing more, and the screen shows nothing.
+    await http().put('/api/admin/settings/incentives').set('Authorization', admin).send({ ...rules, endsOn: '2020-01-01' }).expect(200);
+    expect((await work('A')).incentive).toBeNull();
+    await http().put('/api/admin/settings/incentives').set('Authorization', admin).send({ ...rules, enabled: false }).expect(200);
+  });
+
   it('pauses a driver who gives back too many orders, until the time is up or the office lifts it', async () => {
     const settings = (await http().get('/api/admin/settings/dispatch').set('Authorization', admin).expect(200)).body;
     // A gave one back earlier; two within the window pauses them.

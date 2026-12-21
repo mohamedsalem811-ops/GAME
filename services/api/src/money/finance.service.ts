@@ -5,6 +5,7 @@ import {
   adjustSchema,
   depositSchema,
   DRIVER_QR_PREFIX,
+  DriverIncentives,
   DriverMoney,
   FinanceSettings,
   formatLyd,
@@ -27,6 +28,7 @@ import { PricingService } from '../pricing/pricing.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { deliveryLines, feeLines, Line, post, returnFeeFor, Tx, waitingFeeFor } from './ledger';
 import { FINANCE_KEY, readFinanceSettings } from './finance-settings';
+import { incentiveView, INCENTIVES_KEY, postBonuses, readIncentives } from './incentives';
 
 const TRIPOLI_MS = 2 * 3600_000;
 const STATEMENT_LINES = 100;
@@ -99,19 +101,42 @@ export class FinanceService {
     return value;
   }
 
-  /* ---- Postings from the delivery steps, inside their transactions ---- */
+  /* ---- Launch bonuses for drivers ---- */
 
-  async rules(): Promise<{ pricing: PricingSettings; finance: FinanceSettings }> {
-    const [pricing, finance] = await Promise.all([this.pricing.settings(), this.settings()]);
-    return { pricing, finance };
+  incentives(): Promise<DriverIncentives> {
+    return readIncentives(this.db);
   }
 
+  async updateIncentives(actorId: string, value: DriverIncentives) {
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(appSettings)
+        .values({ key: INCENTIVES_KEY, value, updatedBy: actorId })
+        .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedBy: actorId, updatedAt: new Date() } });
+      await tx.insert(auditLog).values({ actorId, action: 'settings.incentives', data: value });
+    });
+    return value;
+  }
+
+  async driverIncentive(driverId: string) {
+    return incentiveView(this.db, driverId, await this.incentives());
+  }
+
+  /* ---- Postings from the delivery steps, inside their transactions ---- */
+
+  async rules(): Promise<{ pricing: PricingSettings; finance: FinanceSettings; incentives: DriverIncentives }> {
+    const [pricing, finance, incentives] = await Promise.all([this.pricing.settings(), this.settings(), this.incentives()]);
+    return { pricing, finance, incentives };
+  }
+
+  /** Returns any bonus the driver earned on top of their share. */
   async onDelivered(tx: Tx, o: OrderRow, actorId: string, r: Awaited<ReturnType<FinanceService['rules']>>) {
-    if (!o.quote || !o.driverId) return;
+    if (!o.quote || !o.driverId) return { launch: 0, target: 0 };
     await post(tx, { kind: 'delivery', orderId: o.id, actorId }, deliveryLines(o));
     if (r.finance.chargeWaiting) {
       await post(tx, { kind: 'waiting_fee', orderId: o.id, actorId }, feeLines(o, waitingFeeFor(o, o.deliveredAt, r.pricing), r.pricing, o.driverId));
     }
+    return postBonuses(tx, o, actorId, r.incentives);
   }
 
   /** Back with the seller: the return fee, and any waiting. */
@@ -157,7 +182,7 @@ export class FinanceService {
       where driver_id = ${driverId} and status = 'delivered' and delivered_at >= ${from}`).then((r) => r.rows);
     const [f] = await this.db.execute<{ n: string | null }>(sql`
       select coalesce(sum(-amount), 0) as n from ledger_entries
-      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee') and created_at >= ${from}`).then((r) => r.rows);
+      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'launch_bonus', 'target_bonus') and created_at >= ${from}`).then((r) => r.rows);
     return Number(d?.n ?? 0) + Number(f?.n ?? 0);
   }
 

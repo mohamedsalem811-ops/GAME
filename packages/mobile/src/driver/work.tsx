@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
+import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverIncentiveView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
 import { Button, Card, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -27,6 +27,8 @@ interface Work {
   pausedUntil?: string | null;
   /** Documents ending within 30 days, or ended. */
   documents?: DocumentExpiry[];
+  /** Launch bonuses, while the super admin has them on. */
+  incentive?: DriverIncentiveView | null;
   offer: OfferView | null;
   job: DriverJobView | null;
   money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
@@ -207,6 +209,7 @@ export function WorkPanel() {
         </View>
       ) : null}
       {work.documents?.length ? <DocumentsStrip documents={work.documents} /> : null}
+      {work.incentive && !work.job ? <BonusStrip b={work.incentive} /> : null}
       {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
       {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
       {work.job ? (
@@ -455,6 +458,37 @@ function DocumentsStrip({ documents }: { documents: DocumentExpiry[] }) {
           ? errorMessage(lang, 'document_expired')
           : L('جدّدها وأحضرها إلى مكتب وصّلي قبل أن تنتهي حتى لا تتوقف طلباتك.', 'Renew them and bring them to the Wasly office before they end, so your orders don’t stop.')}
       </Txt>
+    </View>
+  );
+}
+
+/** Launch bonuses: what an early delivery adds, and progress to today's target. */
+function BonusStrip({ b }: { b: DriverIncentiveView }) {
+  const { L } = useL();
+  const { colors } = useTheme();
+  if (!b.launch && !b.daily) return null;
+  return (
+    <View style={{ backgroundColor: colors.brandSoft, borderRadius: radii.xl, padding: space.lg, gap: space.sm }}>
+      <StatusBadge tone="done" label={L('مكافآت', 'Bonuses')} />
+      {b.launch ? (
+        <Txt variant="body">
+          {L(
+            `+${toLyd(b.launch.amount)} د.ل على كل توصيلة، لآخر ${b.launch.left} توصيلات من بدايتك.`,
+            `+${toLyd(b.launch.amount)} LYD on each delivery, for ${b.launch.left} more of your first deliveries.`,
+          )}
+        </Txt>
+      ) : null}
+      {b.daily ? (
+        <Txt variant="body" accessibilityLiveRegion="polite">
+          {b.daily.reached
+            ? L(`وصلت إلى هدف اليوم وأخذت ${toLyd(b.daily.amount)} د.ل. أحسنت!`, `You reached today’s target and earned ${toLyd(b.daily.amount)} LYD. Well done!`)
+            : L(
+                `هدف اليوم: ${b.daily.done} من ${b.daily.target} توصيلات، ثم ${toLyd(b.daily.amount)} د.ل مكافأة.`,
+                `Today’s target: ${b.daily.done} of ${b.daily.target} deliveries, then a ${toLyd(b.daily.amount)} LYD bonus.`,
+              )}
+        </Txt>
+      ) : null}
+      {b.endsOn ? <Txt tone="muted">{L(`حتى ${b.endsOn}`, `Until ${b.endsOn}`)}</Txt> : null}
     </View>
   );
 }
