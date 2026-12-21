@@ -7,8 +7,9 @@ import { auditLog, driverProfiles, refreshTokens, sellerProfiles, UserRow, users
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-export function toPublicUser(row: UserRow): PublicUser {
-  return { id: row.id, phone: row.phone, name: row.name, role: row.role, status: row.status, hasPassword: !!row.passwordHash, mustChangePassword: row.mustChangePassword };
+/** `reset`: this session came from an SMS code for a forgotten password, so it must choose a new one. */
+export function toPublicUser(row: UserRow, reset = false): PublicUser {
+  return { id: row.id, phone: row.phone, name: row.name, role: row.role, status: row.status, hasPassword: !!row.passwordHash, mustChangePassword: row.mustChangePassword || reset };
 }
 
 @Injectable()

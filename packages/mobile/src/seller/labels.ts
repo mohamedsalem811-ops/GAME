@@ -45,11 +45,12 @@ export const failReasonText = (r: FailReason, L: L) =>
 
 /** One line of the order's timeline. */
 export function eventText(e: OrderEventView, L: L): string {
-  const d = (e.data ?? {}) as { to?: string; reason?: string; by?: string; confirmed?: boolean };
+  const d = (e.data ?? {}) as { to?: string; reason?: string; by?: string; confirmed?: boolean; unconfirmed?: boolean };
   switch (e.type) {
     case 'created':
       return L('أنشأت الطلب', 'You created the order');
     case 'located':
+      if (d.unconfirmed) return L('لم يؤكد الزبون، فأرسلناه للسائقين على المنطقة', 'The customer didn’t confirm, so we sent it to drivers for the area');
       return d.confirmed ? L('أكّد الزبون أنه جاهز', 'The customer confirmed they are ready') : L('حدد الزبون موقعه', 'The customer dropped their pin');
     case 'assigned':
       return L(`قبله ${e.by ?? 'سائق'}`, `${e.by ?? 'A driver'} accepted`);

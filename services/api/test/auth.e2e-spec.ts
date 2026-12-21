@@ -19,6 +19,15 @@ const describeDb = DATABASE_URL ? describe : describe.skip;
 describeDb('auth flow (e2e)', () => {
   let app: INestApplication;
   const kv = new MemoryKvStore();
+  /** Clears the wrong-password counts for a number (they are keyed by its password round and place). */
+  const clearPasswordFails = async (e164: string) => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const { rows } = await pool.query<{ r: string | null }>('select floor(extract(epoch from password_changed_at))::text as r from users where phone = $1', [e164]);
+    await pool.end();
+    const round = rows[0]?.r ?? '0';
+    for (const ip of ['', '::ffff:127.0.0.1', '127.0.0.1', '::1', '10.9.9.9']) await kv.del(`pw:fail:${e164}:${round}:${ip}`);
+    await kv.del(`pw:fail:${e164}:${round}`);
+  };
   const http = () => request(app.getHttpServer());
   /** Phones that got a real SMS (the test sender also keeps each code in the log). */
   const smsSentTo: string[] = [];
@@ -61,6 +70,8 @@ describeDb('auth flow (e2e)', () => {
       .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
+    // As on the server: the caller's own address comes from the proxy in front.
+    app.getHttpAdapter().getInstance().set('trust proxy', 'loopback, linklocal, uniquelocal');
     await app.init();
   });
 
@@ -181,14 +192,28 @@ describeDb('auth flow (e2e)', () => {
       }
       const locked = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(429);
       expect(locked.body.error).toBe('too_many_attempts');
-      await kv.del(`pw:fail:${e164}`);
+      // Someone guessing elsewhere does not lock the owner out of their own place.
+      await http().post('/api/auth/login').set('X-Forwarded-For', '10.9.9.9').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(200);
+      await clearPasswordFails(e164);
     });
 
-    it('changing the password needs the current one', async () => {
+    it('tries sent at the same moment still stop at the limit', async () => {
+      const tries = await Promise.all(Array.from({ length: 12 }, () => http().post('/api/auth/login').send({ phone, app: 'seller', password: 'wrong-wrong' })));
+      expect(tries.filter((t) => t.status === 401).length).toBe(5);
+      expect(tries.filter((t) => t.status === 429).length).toBe(7);
+      await clearPasswordFails(e164);
+    });
+
+    it('changing the password needs the current one, and ends sign-ins from before at once', async () => {
       const s = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(200);
+      const other = await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'shop-tripoli-1' }).expect(200);
       const no = await http().post('/api/auth/password').set(tok(s.body.accessToken)).send({ password: 'new-pass-22' }).expect(400);
       expect(no.body.error).toBe('current_password_needed');
-      await http().post('/api/auth/password').set(tok(s.body.accessToken)).send({ password: 'new-pass-22', currentPassword: 'shop-tripoli-1' }).expect(200);
+      // Access tokens carry whole seconds: the change must come in a later second than the old sign-in.
+      await new Promise((r) => setTimeout(r, 1100));
+      const changed = await http().post('/api/auth/password').set(tok(s.body.accessToken)).send({ password: 'new-pass-22', currentPassword: 'shop-tripoli-1' }).expect(200);
+      await http().get('/api/me').set(tok(other.body.accessToken)).expect(401);
+      await http().get('/api/me').set(tok(changed.body.accessToken)).expect(200);
       await http().post('/api/auth/login').send({ phone, app: 'seller', password: 'new-pass-22' }).expect(200);
     });
 
@@ -201,9 +226,18 @@ describeDb('auth flow (e2e)', () => {
 
       const reset = await login(phone, 'seller');
       expect(reset.body.user.mustChangePassword).toBe(true);
-      // Face ID keys stop working until the new password is set and they are turned on again.
-      await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(401);
-      const set = await http().post('/api/auth/password').set(tok(reset.body.accessToken)).send({ password: 'fresh-pass-33' }).expect(200);
+      // Only this session must choose: Face ID on the person's own phone keeps working meanwhile.
+      await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(200);
+      // Until the new password, the code session reaches only the sign-in routes.
+      const blocked = await http().get('/api/seller/orders').set(tok(reset.body.accessToken)).expect(403);
+      expect(blocked.body.error).toBe('password_change_required');
+      const me = await http().get('/api/me').set(tok(reset.body.accessToken)).expect(200);
+      expect(me.body.mustChangePassword).toBe(true);
+      // The reset carries over a refresh.
+      const again = await http().post('/api/auth/refresh').send({ refreshToken: reset.body.refreshToken }).expect(200);
+      expect(again.body.user.mustChangePassword).toBe(true);
+      await new Promise((r) => setTimeout(r, 1100));
+      const set = await http().post('/api/auth/password').set(tok(again.body.accessToken)).send({ password: 'fresh-pass-33' }).expect(200);
       expect(set.body.user.mustChangePassword).toBe(false);
       await http().post('/api/auth/device/login').send({ ...key.body, app: 'seller' }).expect(401);
       const methods = await http().get('/api/auth/methods').set(tok(set.body.accessToken)).expect(200);

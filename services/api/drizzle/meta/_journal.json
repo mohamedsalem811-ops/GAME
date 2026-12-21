@@ -225,6 +225,13 @@
       "when": 1797838268327,
       "tag": "0031_incentives",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797840934515,
+      "tag": "0032_session_reset",
+      "breakpoints": true
     }
   ]
 }

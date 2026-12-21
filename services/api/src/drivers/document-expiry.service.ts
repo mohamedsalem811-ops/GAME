@@ -39,7 +39,8 @@ export class DocumentExpiryService implements OnModuleInit, OnModuleDestroy {
   }
 
   async run(now = new Date()): Promise<{ reminded: number; offline: number }> {
-    if (tripoliHour(now) < FROM_HOUR) return { reminded: 0, offline: 0 };
+    // Taking a driver offline happens at any hour; only the reminders wait for the morning.
+    const quiet = tripoliHour(now) < FROM_HOUR;
     const today = tripoliToday(now);
     const soon = sql`(${today}::date + ${DOC_EXPIRY_WARN_DAYS}::int)`;
     const rows = await this.db
@@ -72,6 +73,7 @@ export class DocumentExpiryService implements OnModuleInit, OnModuleDestroy {
         await this.db.insert(auditLog).values({ actorId: null, action: 'driver.offline_document', targetId: d.id, data: { documents: ended.map((e) => e.doc) } });
         offline++;
       }
+      if (quiet) continue;
       for (const e of documentExpiry(d, today)) {
         const due = e.daysLeft >= 0 ? (DOC_EXPIRY_REMIND_DAYS as readonly number[]).includes(e.daysLeft) : -e.daysLeft % 7 === 1;
         if (!due) continue;

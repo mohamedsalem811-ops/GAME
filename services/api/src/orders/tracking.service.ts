@@ -165,7 +165,12 @@ export class TrackingService {
         const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
         const shop = profile?.shopName ?? 'المتجر';
         const base = this.config.PUBLIC_TRACK_URL.replace(/\/$/, '');
-        await this.sms.send(o.recipientPhone, `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${base}/p/${o.locationToken}`);
+        // An area order only needs a "ready" (or a pin); the others need the pin.
+        const text =
+          o.dropZoneId && o.quote
+            ? `${shop} سيرسل طلبك مع وصّلي. أكّد أنك جاهز أو حدّد موقعك بضغطة: ${base}/p/${o.locationToken}`
+            : `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${base}/p/${o.locationToken}`;
+        await this.sms.send(o.recipientPhone, text);
         await recordEvent(this.db, o.id, 'pin_reminder', null, {}, now);
       } catch (e) {
         this.logger.warn(`Pin reminder for ${o.id} failed: ${(e as Error).message}`);

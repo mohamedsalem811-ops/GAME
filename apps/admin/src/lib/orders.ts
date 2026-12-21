@@ -97,7 +97,7 @@ function eventText(L: L, e: OrderEventView): string {
   const why = d.note ? ` — ${d.note}` : '';
   switch (e.type) {
     case 'created': return L(`أنشأه التاجر ${who}`, `Created by the seller ${who}`);
-    case 'located': return (e.data as { confirmed?: boolean } | null)?.confirmed ? L('أكّد المستلم أنه جاهز (بدون دبوس)', 'The recipient confirmed they are ready (no pin)') : L('حدد المستلم موقعه', 'The recipient dropped a pin');
+    case 'located': return (e.data as { unconfirmed?: boolean } | null)?.unconfirmed ? L('أُرسل للسائقين دون تأكيد المستلم (انتهت مدة الانتظار)', 'Sent to drivers without the recipient’s confirmation (the wait ran out)') : (e.data as { confirmed?: boolean } | null)?.confirmed ? L('أكّد المستلم أنه جاهز (بدون دبوس)', 'The recipient confirmed they are ready (no pin)') : L('حدد المستلم موقعه', 'The recipient dropped a pin');
     case 'assigned':
       if (d.by === 'office') return L(`أعطاه ${e.by ?? 'المكتب'} للسائق ${d.driverName ?? ''}`, `${e.by ?? 'The office'} gave it to ${d.driverName ?? 'a driver'}`);
       return L(`قبله ${who}`, `Accepted by ${who}`);

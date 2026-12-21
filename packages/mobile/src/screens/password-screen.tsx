@@ -10,7 +10,7 @@ import { Body, Button, ErrorText, Field, Screen, Title } from '../components/ui'
  * or with a temporary password from the office chooses their own. Then Face ID / fingerprint is offered.
  */
 export function PasswordScreen() {
-  const { user, setPassword, biometric, enableBiometric, logout } = useAuth();
+  const { user, setPassword, enableBiometric, bioOfferDone, logout } = useAuth();
   const { lang } = useI18n();
   const L = (ar: string, en: string) => (lang === 'ar' ? ar : en);
   const [password, setPw] = useState('');
@@ -25,8 +25,7 @@ export function PasswordScreen() {
     if (password !== again) return setError(L('كلمتا المرور غير متطابقتين.', 'The two passwords don’t match.'));
     setBusy(true);
     try {
-      await setPassword(password);
-      if (biometric.available) setOfferBio(true);
+      if (await setPassword(password)) setOfferBio(true);
       else router.replace('/home');
     } catch (err) {
       setError(errorMessage(lang, (err as Error).message));
@@ -43,8 +42,14 @@ export function PasswordScreen() {
       // Cancelled or not possible: they can turn it on later from the account page.
     } finally {
       setBusy(false);
-      router.replace('/home');
+      done();
     }
+  }
+
+  function done() {
+    bioOfferDone();
+    // After the guard has opened home.
+    setTimeout(() => router.replace('/home'), 0);
   }
 
   if (offerBio) {
@@ -53,7 +58,7 @@ export function PasswordScreen() {
         <Title>{L('الدخول بالبصمة أو الوجه؟', 'Sign in with Face ID or fingerprint?')}</Title>
         <Body muted>{L('في المرة القادمة تدخل بلمسة، بلا كتابة كلمة المرور. يبقى المفتاح على هذا الهاتف فقط.', 'Next time you sign in with a touch, without typing the password. The key stays on this phone only.')}</Body>
         <Button title={L('نعم، فعّله', 'Yes, turn it on')} onPress={turnOnBio} busy={busy} />
-        <Button variant="link" title={L('ليس الآن', 'Not now')} onPress={() => router.replace('/home')} />
+        <Button variant="link" title={L('ليس الآن', 'Not now')} onPress={done} />
       </Screen>
     );
   }

@@ -166,6 +166,7 @@ export const API_ERRORS = [
   'current_password_needed',
   'passkey_failed',
   'device_key_invalid',
+  'password_change_required',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
 

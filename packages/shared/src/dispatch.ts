@@ -51,6 +51,11 @@ export const dispatchSettingsSchema = z.object({
    */
   confirmAreaOrders: z.boolean(),
   /**
+   * An area order the customer has not confirmed after this many minutes is sent to drivers anyway
+   * (the area is known and priced), so a customer who never opens the link still gets the parcel. 0: keep waiting.
+   */
+  confirmWaitMinutes: z.number().int().min(0).max(24 * 60),
+  /**
    * The give-back rule: this many orders given back after accepting, within the window,
    * pauses the driver automatically. "Seller not ready" never counts. 0: off.
    */
@@ -84,6 +89,7 @@ export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
   pinReminderMinutes: 15,
   pinExpireHours: 24,
   confirmAreaOrders: true,
+  confirmWaitMinutes: 30,
   releaseLimit: 3,
   releaseWindowDays: 7,
   releasePauseHours: 24,

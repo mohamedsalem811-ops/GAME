@@ -19,9 +19,11 @@ interface AuthValue {
   verifyCode: (code: string) => Promise<void>;
   /** Signs in with the password. Throws 'password_not_set' when the number has none yet. */
   loginWithPassword: (phone: string, password: string) => Promise<void>;
-  /** Signed in, but must choose a password before anything else. */
+  /** Signed in, but must choose a password before anything else (or answer the Face ID offer right after). */
   needsPassword: boolean;
-  setPassword: (password: string, currentPassword?: string) => Promise<void>;
+  /** Resolves true when Face ID / fingerprint should be offered next; call `bioOfferDone` once answered. */
+  setPassword: (password: string, currentPassword?: string) => Promise<boolean>;
+  bioOfferDone: () => void;
   /** Face ID / fingerprint: can this phone do it, and is it set up (for which number)? */
   biometric: { available: boolean; mark: DeviceMark | null };
   enableBiometric: (prompt: string) => Promise<void>;
@@ -41,6 +43,8 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
   const [ready, setReady] = useState(false);
   const [pendingPhone, setPendingPhone] = useState<string | null>(null);
   const [mark, setMark] = useState<DeviceMark | null>(null);
+  // Right after choosing a password the screen stays up to offer Face ID, until it is answered.
+  const [bioOffer, setBioOffer] = useState(false);
   useEffect(() => {
     deviceMark().then(setMark);
   }, []);
@@ -138,16 +142,26 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
       async loginWithPassword(phone, password) {
         await save(await api.login(phone, password, app));
       },
-      needsPassword: !!user && (!user.hasPassword || user.mustChangePassword),
+      needsPassword: !!user && (!user.hasPassword || user.mustChangePassword || bioOffer),
       async setPassword(password, currentPassword) {
-        const tokens = await request<AuthTokens>('/auth/password', { method: 'POST', body: JSON.stringify({ password, currentPassword }) });
-        await save(tokens);
+        const first = !user?.hasPassword || user.mustChangePassword;
+        const offer = first && biometricAvailable();
+        if (offer) setBioOffer(true);
+        try {
+          const tokens = await request<AuthTokens>('/auth/password', { method: 'POST', body: JSON.stringify({ password, currentPassword }) });
+          await save(tokens);
+        } catch (err) {
+          setBioOffer(false);
+          throw err;
+        }
         // A reset removes this phone's Face ID key on the server; forget it here too.
         if (user?.mustChangePassword) {
           await forgetDeviceKey();
           setMark(null);
         }
+        return offer;
       },
+      bioOfferDone: () => setBioOffer(false),
       biometric: { available: biometricAvailable(), mark },
       async enableBiometric(prompt) {
         if (!user) return;
@@ -180,7 +194,7 @@ export function AuthProvider({ app, children }: { app: Exclude<ClientApp, 'admin
       },
       request,
     }),
-    [app, user, ready, pendingPhone, save, request, mark],
+    [app, user, ready, pendingPhone, save, request, mark, bioOffer],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -48,7 +48,7 @@ export class AdminController {
   @Get('staff')
   @Roles('super_admin', 'admin')
   async listStaff() {
-    return (await this.users.listStaff()).map(toPublicUser);
+    return (await this.users.listStaff()).map((u) => toPublicUser(u));
   }
 
   @Post('staff')

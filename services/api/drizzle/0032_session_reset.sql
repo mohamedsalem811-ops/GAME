@@ -1,0 +1,1 @@
+ALTER TABLE "refresh_tokens" ADD COLUMN "reset" boolean DEFAULT false NOT NULL;

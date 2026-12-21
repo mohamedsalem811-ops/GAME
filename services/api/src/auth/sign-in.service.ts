@@ -9,9 +9,11 @@ import { auditLog, deviceKeys, passkeys, users, UserRow } from '../db/schema';
 import { hashPassword, verifyPassword } from './password';
 import { TokensService } from './tokens.service';
 
-/** Wrong passwords before the number is locked for a while. */
+/** Wrong passwords from one place before the number is locked there for a while. */
 export const PASSWORD_MAX_FAILS = 5;
 export const PASSWORD_LOCK_SECONDS = 15 * 60;
+/** Wrong passwords for one number from everywhere together, so guessing from many places stays slow too. */
+export const PASSWORD_MAX_FAILS_ALL = 30;
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest();
 
@@ -24,33 +26,41 @@ export class SignInService {
     private readonly tokens: TokensService,
   ) {}
 
-  /** The account, if the password is right. Unknown numbers and numbers without a password get the same answer. */
-  async checkPassword(phone: string, password: string): Promise<UserRow> {
-    const failKey = `pw:fail:${phone}`;
-    const fails = Number((await this.kv.get(failKey)) ?? 0);
-    if (fails >= PASSWORD_MAX_FAILS) throw new ApiError('too_many_attempts', HttpStatus.TOO_MANY_REQUESTS, { retryAfterSeconds: await this.kv.ttl(failKey) });
+  /**
+   * The account, if the password is right. Unknown numbers and numbers without a password both get
+   * password_not_set, so the app can offer the SMS code way in.
+   * Each try is counted before the password is checked, so tries sent at the same moment cannot pass the limit.
+   * The count is per number and place (IP): someone else guessing cannot lock the owner out from their own phone.
+   * A new password (or a temporary one from the office) starts the count again.
+   */
+  async checkPassword(phone: string, password: string, ip = ''): Promise<UserRow> {
     const user = await this.db.query.users.findFirst({ where: eq(users.phone, phone) });
-    if (!user?.passwordHash || user.deletedAt) throw new ApiError('password_not_set', HttpStatus.CONFLICT);
-    if (!(await verifyPassword(password, user.passwordHash))) {
-      await this.kv.incr(failKey, PASSWORD_LOCK_SECONDS);
-      throw new ApiError('wrong_password', HttpStatus.UNAUTHORIZED);
+    const round = user?.passwordChangedAt ? Math.floor(user.passwordChangedAt.getTime() / 1000) : 0;
+    const placeKey = `pw:fail:${phone}:${round}:${ip}`;
+    const allKey = `pw:fail:${phone}:${round}`;
+    const [here, all] = await Promise.all([this.kv.incr(placeKey, PASSWORD_LOCK_SECONDS), this.kv.incr(allKey, PASSWORD_LOCK_SECONDS)]);
+    if (here > PASSWORD_MAX_FAILS || all > PASSWORD_MAX_FAILS_ALL) {
+      const key = here > PASSWORD_MAX_FAILS ? placeKey : allKey;
+      throw new ApiError('too_many_attempts', HttpStatus.TOO_MANY_REQUESTS, { retryAfterSeconds: await this.kv.ttl(key) });
     }
-    await this.kv.del(failKey);
+    if (!user?.passwordHash || user.deletedAt) throw new ApiError('password_not_set', HttpStatus.CONFLICT);
+    if (!(await verifyPassword(password, user.passwordHash))) throw new ApiError('wrong_password', HttpStatus.UNAUTHORIZED);
+    await Promise.all([this.kv.del(placeKey), this.kv.del(allKey)]);
     return user;
   }
 
   /**
    * Sets the person's own password. Changing an existing one needs the current one, unless
-   * they must choose a new one (they just confirmed by SMS code, or the office gave a temporary one).
-   * Every other session ends; a reset also removes Face ID / fingerprint keys.
+   * they must choose a new one (this session came from an SMS code, or the office gave a temporary one).
+   * Every session ends (sign-ins from before stop working at once); a reset also removes Face ID / fingerprint keys.
    */
-  async setOwnPassword(userId: string, password: string, currentPassword?: string): Promise<UserRow> {
+  async setOwnPassword(userId: string, password: string, currentPassword?: string, resetSession = false, ip = ''): Promise<UserRow> {
     const user = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
-    const resetting = user.mustChangePassword;
+    const resetting = user.mustChangePassword || resetSession;
     if (user.passwordHash && !resetting) {
       if (!currentPassword) throw new ApiError('current_password_needed', HttpStatus.BAD_REQUEST);
-      await this.checkPassword(user.phone, currentPassword);
+      await this.checkPassword(user.phone, currentPassword, ip);
     }
     const hash = await hashPassword(password);
     const [row] = await this.db.transaction(async (tx) => {
@@ -87,14 +97,6 @@ export class SignInService {
       return updated;
     });
     await this.tokens.revokeAllFor(targetId);
-    await this.kv.del(`pw:fail:${target.phone}`);
-    return row!;
-  }
-
-  /** After an SMS code for an account that has a password: it must choose a new one before anything else. */
-  async requireNewPassword(user: UserRow): Promise<UserRow> {
-    if (!user.passwordHash || user.mustChangePassword) return user;
-    const [row] = await this.db.update(users).set({ mustChangePassword: true, updatedAt: new Date() }).where(eq(users.id, user.id)).returning();
     return row!;
   }
 

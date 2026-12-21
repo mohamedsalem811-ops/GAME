@@ -41,11 +41,19 @@ export class AuthGuard implements CanActivate {
     if (!token) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
     const claims = await this.tokens.verifyAccess(token);
     // The token says who; the account says what they may do now, so a role change or suspension applies at once.
-    const [user] = await this.db.select({ role: users.role, status: users.status, deletedAt: users.deletedAt }).from(users).where(eq(users.id, claims.sub));
+    const [user] = await this.db
+      .select({ role: users.role, status: users.status, deletedAt: users.deletedAt, passwordChangedAt: users.passwordChangedAt, mustChangePassword: users.mustChangePassword })
+      .from(users)
+      .where(eq(users.id, claims.sub));
     if (!user || user.deletedAt) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    // A new or temporary password ends every sign-in from before it, at once, not when the token runs out.
+    if (user.passwordChangedAt && (claims.iat ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
+    // Until a new password is chosen (temporary password, or signed in with a code to reset), only the sign-in routes work.
+    const path: string = req.path ?? req.url ?? '';
+    if ((user.mustChangePassword || claims.reset) && !/^\/api\/(auth\/|me$)/.test(path)) throw new ApiError('password_change_required', HttpStatus.FORBIDDEN);
     // Suspended drivers keep their app, to see why and reach the office; every work action checks they are active.
     if (user.status === 'suspended' && user.role !== 'driver') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
-    req.auth = { sub: claims.sub, role: user.role } satisfies AccessPayload;
+    req.auth = { sub: claims.sub, role: user.role, reset: !!claims.reset } satisfies AccessPayload;
     // When a driver's phone was out of reach is what lets a step saved with no signal keep its own time.
     if (user.role === 'driver') await heardFrom(this.kv, claims.sub).catch(() => undefined);
 

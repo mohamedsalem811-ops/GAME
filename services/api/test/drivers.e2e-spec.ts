@@ -259,7 +259,9 @@ describeDb('drivers: joining and office registration (e2e)', () => {
 
     // Ended yesterday: taken offline, and can't come back online until the office enters the new date.
     await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ licenceExpiresOn: inDays(-1) }).expect(200);
-    expect(await reminders.run(noon)).toEqual({ reminded: 1, offline: 1 });
+    // Offline at once, even at night; the reminder itself waits for the morning.
+    expect(await reminders.run(new Date(`${today}T04:00:00Z`))).toEqual({ reminded: 0, offline: 1 });
+    expect(await reminders.run(noon)).toEqual({ reminded: 1, offline: 0 });
     const work = (await http().get('/api/driver/work').set('Authorization', driver).expect(200)).body;
     expect(work.online).toBe(false);
     const refused = await http().put('/api/driver/online').set('Authorization', driver).send({ online: true }).expect(403);

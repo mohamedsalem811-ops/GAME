@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Ip, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   CLIENT_APPS,
@@ -35,15 +35,15 @@ export class AuthController {
 
   @Post('auth/login')
   @HttpCode(HttpStatus.OK)
-  login(@Body(new ZodPipe(passwordLoginSchema)) body: z.output<typeof passwordLoginSchema>) {
-    return this.auth.loginWithPassword(body.phone, body.password, body.app);
+  login(@Body(new ZodPipe(passwordLoginSchema)) body: z.output<typeof passwordLoginSchema>, @Ip() ip: string) {
+    return this.auth.loginWithPassword(body.phone, body.password, body.app, ip);
   }
 
   @Post('auth/password')
   @HttpCode(HttpStatus.OK)
   @UseGuards(AuthGuard)
-  setPassword(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(setPasswordSchema)) body: z.output<typeof setPasswordSchema>) {
-    return this.auth.setPassword(me.sub, body.password, body.currentPassword);
+  setPassword(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(setPasswordSchema)) body: z.output<typeof setPasswordSchema>, @Ip() ip: string) {
+    return this.auth.setPassword(me.sub, body.password, body.currentPassword, !!me.reset, ip);
   }
 
   @Get('auth/methods')
@@ -141,6 +141,6 @@ export class AuthController {
   async me(@CurrentUser() auth: AccessPayload) {
     const user = await this.users.findById(auth.sub);
     if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
-    return toPublicUser(user);
+    return toPublicUser(user, !!auth.reset);
   }
 }

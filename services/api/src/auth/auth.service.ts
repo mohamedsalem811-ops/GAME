@@ -30,19 +30,18 @@ export class AuthService {
       if (app === 'admin') throw new ApiError('not_allowed_in_app', HttpStatus.FORBIDDEN);
       user = await this.users.createSelfSignup(phone, app);
     }
-    // A code for an account that has a password is the "forgot my password" way in:
-    // the apps then ask for a new password before anything else.
-    if (roleAllowedInApp(user.role, app) && !isLockedOut(user)) user = await this.signIn.requireNewPassword(user);
-    return this.issueFor(user, app);
+    // A code for an account that has a password is the "forgot my password" way in: only this
+    // session must choose a new one. Face ID on the person's other phones keeps working.
+    return this.issueFor(user, app, !!user.passwordHash);
   }
 
-  async loginWithPassword(phone: string, password: string, app: ClientApp): Promise<AuthTokens> {
-    return this.issueFor(await this.signIn.checkPassword(phone, password), app);
+  async loginWithPassword(phone: string, password: string, app: ClientApp, ip = ''): Promise<AuthTokens> {
+    return this.issueFor(await this.signIn.checkPassword(phone, password, ip), app);
   }
 
   /** Sets the person's password, ends their other sessions, and gives this one fresh tokens. */
-  async setPassword(userId: string, password: string, currentPassword?: string): Promise<AuthTokens> {
-    const user = await this.signIn.setOwnPassword(userId, password, currentPassword);
+  async setPassword(userId: string, password: string, currentPassword?: string, reset = false, ip = ''): Promise<AuthTokens> {
+    const user = await this.signIn.setOwnPassword(userId, password, currentPassword, reset, ip);
     const tokens = await this.tokens.issue(user);
     return { ...tokens, user: toPublicUser(user) };
   }
@@ -56,23 +55,23 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {
-    const userId = await this.tokens.consumeRefresh(refreshToken);
+    const { userId, reset } = await this.tokens.consumeRefresh(refreshToken);
     const user = await this.users.findById(userId);
     if (!user) throw new ApiError('unauthorized', HttpStatus.UNAUTHORIZED);
     if (isLockedOut(user)) throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
-    const tokens = await this.tokens.issue(user);
-    return { ...tokens, user: toPublicUser(user) };
+    const tokens = await this.tokens.issue(user, reset);
+    return { ...tokens, user: toPublicUser(user, reset) };
   }
 
   logout(refreshToken: string) {
     return this.tokens.revoke(refreshToken);
   }
 
-  private async issueFor(user: UserRow, app: ClientApp): Promise<AuthTokens> {
+  private async issueFor(user: UserRow, app: ClientApp, reset = false): Promise<AuthTokens> {
     if (!roleAllowedInApp(user.role, app)) throw new ApiError('not_allowed_in_app', HttpStatus.FORBIDDEN);
     if (isLockedOut(user)) throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
-    const tokens = await this.tokens.issue(user);
-    return { ...tokens, user: toPublicUser(user) };
+    const tokens = await this.tokens.issue(user, reset);
+    return { ...tokens, user: toPublicUser(user, reset) };
   }
 }
 

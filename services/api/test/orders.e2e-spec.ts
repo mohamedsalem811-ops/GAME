@@ -5,6 +5,7 @@ import request from 'supertest';
 import { Pool } from 'pg';
 import { DEFAULT_PRICE_RULE, lyd } from '@wasly/shared';
 import { AppModule } from '../src/app.module';
+import { DispatchService } from '../src/dispatch/dispatch.service';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
@@ -378,6 +379,15 @@ describeDb('orders and prices (e2e)', () => {
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, confirmAreaOrders: false }).expect(200);
     expect((await create()).body.status).toBe('pending');
     await http().put('/api/admin/settings/dispatch').set('Authorization', admin).send({ ...settings, confirmAreaOrders: true }).expect(200);
+
+    // A customer who never confirms still gets the parcel: after the confirm wait it goes to drivers, not cancelled.
+    const waiting = (await create()).body;
+    expect(waiting.status).toBe('awaiting_location');
+    await app.get(DispatchService).tick(new Date(Date.now() + (settings.confirmWaitMinutes + 1) * 60_000));
+    const sent = (await http().get(`/api/seller/orders/${waiting.id}`).set('Authorization', seller).expect(200)).body;
+    expect(sent.status).not.toBe('awaiting_location');
+    expect(sent.status).not.toBe('cancelled');
+    expect(sent.events.find((e: { type: string }) => e.type === 'located').data).toMatchObject({ unconfirmed: true });
     const pool = new Pool({ connectionString: DATABASE_URL });
     await pool.query(`update orders set status = 'cancelled' where recipient_name = 'Salma'`);
     await pool.end();

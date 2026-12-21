@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import {
   DEFAULT_DISPATCH_SETTINGS,
   DispatchSettings,
@@ -498,8 +498,27 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     return inserted.length;
   }
 
-  /** Orders whose recipient never sent their pin are cancelled, free, and the seller is told. */
+  /**
+   * An order to a known, priced area that the customer has not confirmed goes to drivers after
+   * the confirm wait. Orders with no area at all, whose recipient never sent their pin, are
+   * cancelled after the pin wait, free, and the seller is told.
+   */
   private async expirePinWaits(s: DispatchSettings, now: Date) {
+    if (s.confirmWaitMinutes > 0) {
+      const sent = await this.db
+        .update(orders)
+        .set({ status: 'pending', updatedAt: now })
+        .where(
+          and(
+            eq(orders.status, 'awaiting_location'),
+            isNotNull(orders.dropZoneId),
+            isNotNull(orders.quote),
+            lt(orders.createdAt, new Date(now.getTime() - s.confirmWaitMinutes * 60_000)),
+          ),
+        )
+        .returning({ id: orders.id });
+      for (const o of sent) await recordEvent(this.db, o.id, 'located', null, { unconfirmed: true, by: 'system' }, now);
+    }
     const before = new Date(now.getTime() - s.pinExpireHours * 3600_000);
     const expired = await this.db
       .update(orders)
