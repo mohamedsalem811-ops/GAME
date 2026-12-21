@@ -43,7 +43,8 @@ export function SellerNewOrderScreen() {
   const terms = useLoad(sellerApi.terms);
   const customers = useLoad(() => sellerApi.customers());
   // "Send again" opens this screen with the old order's id.
-  const { again } = useLocalSearchParams<{ again?: string }>();
+  // A message shared into the app from WhatsApp (or elsewhere) arrives as `shared`.
+  const { again, shared } = useLocalSearchParams<{ again?: string; shared?: string }>();
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -219,6 +220,20 @@ export function SellerNewOrderScreen() {
     } catch {
       text = '';
     }
+    fill(text);
+  }
+
+  // The shared message fills the form once the areas are loaded (to match the area named in it).
+  const sharedDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!shared || !zones.data || sharedDone.current === shared) return;
+    sharedDone.current = shared;
+    fill(shared);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shared, zones.data]);
+
+  /** Fills the form from a chat message: name, phone, area, landmark, price, pieces, and a pin from a map link. */
+  function fill(text: string) {
     const p = parseChat(text);
     setLinkState(null);
     if (p.point) takeLinkPin(p.point);

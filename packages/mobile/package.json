@@ -24,6 +24,7 @@
     "expo-clipboard": "*",
     "expo-constants": "*",
     "expo-file-system": "*",
+    "expo-sharing": "*",
     "expo-font": "*",
     "expo-haptics": "*",
     "expo-localization": "*",

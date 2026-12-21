@@ -15,9 +15,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const shop = t?.shopName ?? 'وصّلي';
   // Delivered: the link shows the "Delivered" card, for the seller to share.
   const delivered = t?.status === 'delivered';
+  const live = !!t && ['finding_driver', 'to_pickup', 'on_the_way', 'arrived'].includes(t.stage);
   const title = delivered ? `وصل طلبك من ${shop}` : t ? `طلبك من ${shop} مع وصّلي` : 'تتبّع طلبك مع وصّلي';
   const description = delivered ? 'شكرًا لطلبك. وصّلي: توصيل فوري في طرابلس.' : 'تابع السائق على الخريطة واعرف متى يصل طلبك.';
-  const image = delivered ? `/t/${id}/card` : '/og.png';
+  // The stage in the address: WhatsApp keeps one picture per address, and each stage has its own card.
+  const image = delivered || live ? `/t/${id}/card?s=${t!.stage}` : '/og.png';
   return { title, description, openGraph: { title, description, siteName: 'وصّلي', locale: 'ar_LY', type: 'website', images: [{ url: image, width: 1200, height: 630 }] }, robots: { index: false } };
 }
 

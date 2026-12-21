@@ -7,6 +7,7 @@ import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen,
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, trackLink, useLoad, useSellerApi } from './data';
+import { canShareFiles, sharePicture } from './share-in';
 import { RateDriverCard } from './rate-driver';
 import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';
@@ -369,6 +370,14 @@ export function SellerOrderScreen({ id }: { id: string }) {
               }).catch(() => undefined)
             }
           />
+          {canShareFiles ? (
+            <Button
+              variant="secondary"
+              icon="image"
+              title={L('شاركها صورة للحالة', 'Share as a picture for Status')}
+              onPress={() => sharePicture(`${trackLink(o.trackToken!)}/card?size=story`, L('بطاقة وصل طلبك', 'Delivered card')).catch(() => undefined)}
+            />
+          ) : null}
         </Card>
       ) : null}
 

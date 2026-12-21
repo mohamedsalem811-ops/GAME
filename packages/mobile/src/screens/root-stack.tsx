@@ -8,6 +8,7 @@ import { ThemeProvider, useTheme, useWaslyFonts } from '../ds/theme';
 import { PushSetup } from '../push';
 import { ConnectionBar } from '../connection-bar';
 import { installErrorReporting } from '../error-report';
+import { IncomingShare } from '../seller/share-in';
 
 function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: string[] }) {
   const { user, ready, needsPassword } = useAuth();
@@ -17,6 +18,8 @@ function Routes({ app, screens }: { app: Exclude<ClientApp, 'admin'>; screens: s
     <>
       <StatusBar style={dark ? 'light' : 'dark'} />
       {user ? <PushSetup app={app} /> : null}
+      {/* A customer's message shared into the seller app opens a filled-in order. */}
+      {app === 'seller' && user && !needsPassword ? <IncomingShare /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
         {/* Signed in without a password of their own: choose one before anything else. */}
         <Stack.Protected guard={!!user && needsPassword}>

@@ -89,6 +89,20 @@
         {
           "contactsPermission": "وصّلي يفتح جهات الاتصال لتختار الزبون الذي ترسل له الطلب. | Wasly opens your contacts so you can pick the customer you are sending to."
         }
+      ],
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": false
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain"
+            ]
+          }
+        }
       ]
     ],
     "experiments": {
