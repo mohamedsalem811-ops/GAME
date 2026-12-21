@@ -28,10 +28,13 @@ for _ in $(seq 1 90); do
 done
 docker exec "$name" pg_isready -h 127.0.0.1 -U wasly -d wasly >/dev/null 2>&1 || fail "test database did not start"
 
-docker exec -i "$name" pg_restore -h 127.0.0.1 -U wasly -d wasly --no-owner --exit-on-error < "$dump" \
+# Into a truly empty database: the image's default one already has PostGIS schemas
+# (such as tiger) that the backup brings back itself.
+docker exec "$name" createdb -h 127.0.0.1 -U wasly -T template0 restored || fail "could not create the empty test database"
+docker exec -i "$name" pg_restore -h 127.0.0.1 -U wasly -d restored --no-owner --exit-on-error < "$dump" \
   || fail "pg_restore of $dump failed"
 
-q() { docker exec "$name" psql -h 127.0.0.1 -U wasly -d wasly -tAX -c "$1"; }
+q() { docker exec "$name" psql -h 127.0.0.1 -U wasly -d restored -tAX -c "$1"; }
 
 # Every table the app needs came back.
 for t in users orders order_events ledger_entries driver_profiles seller_profiles zones zone_prices photos support_tickets app_settings; do

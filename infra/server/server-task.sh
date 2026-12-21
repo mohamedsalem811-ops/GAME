@@ -191,6 +191,7 @@ case "${1:-}" in
   pilot-setup) pilot_setup ;;
   maps-key) maps_key ;;
   offsite) offsite ;;
+  restore-test) ./restore-test.sh </dev/null ;;
   switch) switch ;;
   *) echo "Unknown task '${1:-}'"; exit 1 ;;
 esac
