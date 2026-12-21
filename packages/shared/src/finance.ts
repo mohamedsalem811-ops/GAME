@@ -25,6 +25,10 @@ export const financeSettingsSchema = z.object({
     accountNumber: z.string().trim().max(60),
     iban: z.string().trim().max(60),
   }),
+  /** Libyan banks by their three-digit code in the IBAN; names the shops' accounts. */
+  banks: z
+    .array(z.object({ code: z.string().regex(/^\d{3}$/), name: z.string().trim().min(2).max(80) }))
+    .max(80),
   /** The cash point office, shown to drivers with the amount to hand in. */
   cashPoint: z.object({
     address: z.string().trim().max(300),
@@ -42,6 +46,7 @@ export const DEFAULT_FINANCE_SETTINGS: FinanceSettings = {
   transferBeforeDelivery: true,
   chargeWaiting: true,
   bank: { bankName: '', accountName: '', accountNumber: '', iban: '' },
+  banks: [],
   cashPoint: { address: '', hours: '' },
 };
 
@@ -61,7 +66,7 @@ export const WEEKDAYS: [string, string][] = [
  * transfers waiting for delivery, earnings) and Wasly's own revenue count down.
  * Every movement is a set of entries that adds up to zero.
  */
-export const LEDGER_ACCOUNTS = ['driver', 'seller_cash', 'seller_bank', 'revenue', 'cash_desk', 'bank', 'transfers'] as const;
+export const LEDGER_ACCOUNTS = ['driver', 'seller_cash', 'seller_bank', 'revenue', 'cash_desk', 'bank', 'transfers', 'payouts_pending'] as const;
 export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
 
 export const LEDGER_KINDS = [
@@ -79,6 +84,12 @@ export const LEDGER_KINDS = [
   'launch_bonus',
   'target_bonus',
   'try_fee',
+  /** Bank payouts: the money leaves the shop's balance at the request and waits in "payouts on the way". */
+  'payout_requested',
+  'payout_sent',
+  /** Back to the shop: a rejected request, or a transfer the bank returned. */
+  'payout_returned',
+  'payout_fee',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
@@ -100,6 +111,10 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   claim: ['تعويض', 'Compensation'],
   launch_bonus: ['مكافأة البداية', 'Launch bonus'],
   target_bonus: ['مكافأة الهدف اليومي', 'Daily target bonus'],
+  payout_requested: ['طلب سحب', 'Withdrawal requested'],
+  payout_sent: ['حوالة مرسلة', 'Transfer sent'],
+  payout_returned: ['رجوع مبلغ', 'Money returned'],
+  payout_fee: ['رسوم حوالة', 'Transfer fee'],
 };
 
 /* ---- Requests ---- */
@@ -129,21 +144,50 @@ export const adjustSchema = z.object({
   amount,
   note: z.string().trim().min(3).max(200),
 });
-/** The seller asks for their balance; it is paid in cash at the office. */
-export const withdrawSchema = z.object({ requestId: requestIdSchema });
+/**
+ * The seller asks for money: in cash at the office (all of it, as before, or an amount) or,
+ * while bank payouts are on for the shop, to its bank account.
+ */
+export const withdrawSchema = z.object({
+  requestId: requestIdSchema,
+  channel: z.enum(PAYOUT_CHANNELS).optional(),
+  /** Leave out for all of it. */
+  amount: z.number().int().positive().optional(),
+});
+export const payoutRejectSchema = z.object({ note: z.string().trim().min(3).max(200) });
 export const withdrawCancelSchema = z.object({ note: z.string().trim().min(3).max(200) });
 
 /**
  * A seller's withdrawal: asked for in the app once orders are delivered, prepared by the
  * office, then collected in cash at the office.
  */
-export const WITHDRAWAL_STATUSES = ['requested', 'ready', 'paid', 'cancelled'] as const;
+/**
+ * Cash: requested → ready → paid, or cancelled.
+ * Bank: requested → approved → in_batch → sent → paid (found on the bank statement),
+ * or rejected before it is sent, or returned by the bank after.
+ */
+export const WITHDRAWAL_STATUSES = ['requested', 'ready', 'paid', 'cancelled', 'approved', 'in_batch', 'sent', 'rejected', 'returned'] as const;
 export type WithdrawalStatus = (typeof WITHDRAWAL_STATUSES)[number];
+/** A bank payout's steps still ahead of the bank; the money already sits in "payouts on the way". */
+export const BANK_PAYOUT_OPEN: WithdrawalStatus[] = ['requested', 'approved', 'in_batch', 'sent'];
 
 export interface WithdrawalView {
   id: string;
   amount: Dirhams;
   status: WithdrawalStatus;
+  /** Missing on an older server: cash. */
+  channel?: PayoutChannel;
+  /** The transfer fee taken from the balance (bank only). */
+  fee?: Dirhams;
+  /** The bank account's last four digits. */
+  account?: string | null;
+  preparedAt?: string | null;
+  approvedAt?: string | null;
+  sentAt?: string | null;
+  /** Big amounts: the super admin's approval is still needed. */
+  needsSecond?: boolean;
+  /** Why a person must look at it before it is approved (a new shop, an unusual amount). */
+  flags?: string[];
   requestedAt: string;
   readyAt: string | null;
   paidAt: string | null;
@@ -196,6 +240,17 @@ export interface SellerMoney {
   dailyLimit: Dirhams;
   /** Asked for or ready at the office; only one at a time. */
   withdrawal: WithdrawalView | null;
+  /** The balance in its parts; only while bank payouts are on for the shop. */
+  split?: SellerSplit;
+  /** Bank payouts, while they are on for the shop. */
+  bankPayout?: {
+    /** The most a bank payout asked for now can be, the fee taken off. */
+    available: Dirhams;
+    /** The fee for the next transfer this week. */
+    fee: Dirhams;
+    account: import('./iban').BankAccountView | null;
+    payouts: WithdrawalView[];
+  };
   cashPoint: FinanceSettings['cashPoint'];
   lines: StatementLine[];
 }
@@ -218,6 +273,49 @@ export function tripoliDayStart(at = new Date()): Date {
 }
 
 /** What a seller can withdraw now: their balance, within what is left of today's limit (0 = no limit). */
+/**
+ * A shop's money, split into its parts. Each delivered order's credit sits in one part only:
+ * with the driver (cash the driver has not handed in yet) first, then clearing (inside the
+ * claims hold). What is left of the balance, less anything held, is available.
+ */
+export interface SellerSplitOrder {
+  /** What the order put in the shop's balance, fees taken off (dirhams). */
+  credit: Dirhams;
+  /** Cash order delivered after its driver's last settlement. */
+  withDriver: boolean;
+  /** Delivered within the claims hold. */
+  clearing: boolean;
+}
+
+export interface SellerSplit {
+  available: Dirhams;
+  withDriver: Dirhams;
+  clearing: Dirhams;
+  held: Dirhams;
+  /** Asked for and not paid yet. */
+  onTheWay: Dirhams;
+  /** The shop owes Wasly (fees beyond its balance). */
+  owed: Dirhams;
+}
+
+export function splitSellerMoney(balance: Dirhams, list: SellerSplitOrder[], held: Dirhams, onTheWay: Dirhams): SellerSplit {
+  let withDriver = 0;
+  let clearing = 0;
+  for (const o of list) {
+    if (o.credit <= 0) continue;
+    if (o.withDriver) withDriver += o.credit;
+    else if (o.clearing) clearing += o.credit;
+  }
+  return {
+    available: Math.max(0, balance - withDriver - clearing - held),
+    withDriver,
+    clearing,
+    held,
+    onTheWay,
+    owed: Math.max(0, -balance),
+  };
+}
+
 export function withdrawableNow(available: number, dailyLimit: number, takenToday: number): number {
   const left = dailyLimit > 0 ? Math.max(0, dailyLimit - takenToday) : Infinity;
   return Math.max(0, Math.min(available, left));

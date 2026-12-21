@@ -29,3 +29,4 @@ export * from './legal';
 export * from './collection';
 export * from './website';
 export * from './features';
+export * from './iban';

@@ -316,6 +316,24 @@ export class PushService {
     );
   }
 
+  /** A shop's bank account changed: a warning, in case it was not them. */
+  bankAccountChanged(sellerId: string, last4: string) {
+    this.later(() =>
+      this.toUser(
+        sellerId,
+        (lang) => ({
+          title: t('تغيّر حسابك البنكي', 'Your bank account changed')(lang),
+          body: t(
+            `الحساب الجديد ينتهي بـ ${last4}. إن لم تكن أنت، اتصل بنا فورًا.`,
+            `The new account ends in ${last4}. If this was not you, call us at once.`,
+          )(lang),
+        }),
+        { type: 'bank_account' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
   /** Waits for every send started so far (tests, and a clean shutdown). */
   async idle() {
     while (this.pending.size) await Promise.all([...this.pending]);

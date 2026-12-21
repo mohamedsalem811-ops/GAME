@@ -33,6 +33,8 @@ import {
   SellerDeal,
   VEHICLE_TYPES,
   WITHDRAWAL_STATUSES,
+  BANK_ACCOUNT_STATUSES,
+  PayoutChannel,
   LEAD_KINDS,
   LEAD_STATUSES,
   CHAT_KINDS,
@@ -738,11 +740,64 @@ export const withdrawals = pgTable(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     cancelledBy: uuid('cancelled_by').references(() => users.id),
     note: text('note'),
+    /* Bank payouts */
+    channel: text('channel').$type<PayoutChannel>().notNull().default('cash'),
+    bankAccountId: uuid('bank_account_id'),
+    fee: integer('fee').notNull().default(0),
+    /** What came out of each of the shop's two balances at the request, to put back the same way. */
+    fromCash: integer('from_cash').notNull().default(0),
+    fromBank: integer('from_bank').notNull().default(0),
+    preparedAt: timestamp('prepared_at', { withTimezone: true }),
+    preparedBy: uuid('prepared_by').references(() => users.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    /** Big amounts: the super admin's approval as well. */
+    superApprovedAt: timestamp('super_approved_at', { withTimezone: true }),
+    superApprovedBy: uuid('super_approved_by').references(() => users.id),
+    batchId: uuid('batch_id'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    returnedAt: timestamp('returned_at', { withTimezone: true }),
+    /** Reasons a person must look before approving (fraud rules). */
+    flags: text('flags').array().notNull().default(sql`'{}'::text[]`),
+    /** Made by the weekly automatic payout. */
+    auto: boolean('auto').notNull().default(false),
   },
   (t) => [
-    // One open withdrawal per seller at a time.
-    uniqueIndex('withdrawals_open_idx').on(t.sellerId).where(sql`status in ('requested', 'ready')`),
+    // One open cash withdrawal per seller at a time; bank payouts are held by the balance lock instead.
+    uniqueIndex('withdrawals_open_idx').on(t.sellerId).where(sql`status in ('requested', 'ready') and channel = 'cash'`),
+    index('withdrawals_bank_open_idx').on(t.status).where(sql`channel = 'bank'`),
     index('withdrawals_seller_idx').on(t.sellerId, t.requestedAt),
+  ],
+);
+
+export const bankAccountStatusEnum = pgEnum('bank_account_status', BANK_ACCOUNT_STATUSES);
+
+/**
+ * A shop's bank account for payouts. A change adds a row and marks the old one replaced,
+ * so the history stays. Money goes only to a verified account past its hold time.
+ */
+export const sellerBankAccounts = pgTable(
+  'seller_bank_accounts',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    sellerId: uuid('seller_id')
+      .notNull()
+      .references(() => users.id),
+    iban: text('iban').notNull(),
+    holderName: text('holder_name').notNull(),
+    status: bankAccountStatusEnum('status').notNull().default('name_check'),
+    holdUntil: timestamp('hold_until', { withTimezone: true }).notNull(),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdBy: uuid('created_by').references(() => users.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id),
+    replacedAt: timestamp('replaced_at', { withTimezone: true }),
+  },
+  (t) => [
+    // One current account per shop.
+    uniqueIndex('seller_bank_accounts_current_idx').on(t.sellerId).where(sql`replaced_at is null`),
+    index('seller_bank_accounts_seller_idx').on(t.sellerId, t.createdAt),
   ],
 );
 

@@ -25,6 +25,7 @@ import { ChatService } from './chat.service';
 import { audioOf, UploadedAudio, VoiceUpload } from '../voice/voice-upload';
 import { OrdersService } from './orders.service';
 import { FinanceService } from '../money/finance.service';
+import { PayoutsService } from '../money/payouts.service';
 import { allowedMapUrl, resolveMapLink } from './map-link';
 import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
@@ -50,21 +51,28 @@ export class SellerController {
     private readonly tracking: TrackingService,
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
+    private readonly payouts: PayoutsService,
     @Inject(KV_STORE) private readonly kv: KvStore,
     private readonly addressBook: AddressesService,
   ) {}
 
   /** The seller's balance, statement and any withdrawal waiting at the office. */
   @Get('money')
-  money(@CurrentUser() me: AccessPayload) {
-    return this.finance.sellerMoney(me.sub);
+  async money(@CurrentUser() me: AccessPayload) {
+    const m = await this.finance.sellerMoney(me.sub);
+    return m.split ? { ...m, bankPayout: await this.payouts.summary(me.sub) } : m;
   }
 
-  /** Asks for the balance, to collect in cash at the office. */
+  /** Asks for money: in cash at the office, or to the shop's bank account. */
   @Post('money/withdraw')
   @HttpCode(200)
-  withdraw(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(withdrawSchema)) body: z.output<typeof withdrawSchema>) {
-    return this.finance.withdraw(me.sub, body.requestId);
+  async withdraw(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(withdrawSchema)) body: z.output<typeof withdrawSchema>) {
+    if (body.channel === 'bank') {
+      await this.payouts.request(me.sub, body.amount, body.requestId);
+      return this.money(me);
+    }
+    await this.finance.withdraw(me.sub, body.requestId, body.amount);
+    return this.money(me);
   }
 
   @Post('money/withdraw/cancel')

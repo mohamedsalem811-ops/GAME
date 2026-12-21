@@ -260,6 +260,27 @@
       "when": 1797871984748,
       "tag": "0036_try_at_door",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797881527595,
+      "tag": "0037_payout_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797881668371,
+      "tag": "0038_seller_bank_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797881942627,
+      "tag": "0039_bank_withdrawals",
+      "breakpoints": true
     }
   ]
 }

@@ -98,6 +98,26 @@ export function FinanceForm({ lang, canEdit }: { lang: Language; canEdit: boolea
             {text('bank', 'iban', 'IBAN', 'IBAN', true)}
           </div>
 
+          <h3 className="sub">{L('رموز المصارف', 'Bank codes')}</h3>
+          <p className="hint">
+            {L(
+              'الأرقام الثلاثة بعد رقمي التحقق في الـIBAN الليبي تدل على المصرف. أضف كل مصرف ورمزه كما يعطيه مصرفك، ليظهر اسم المصرف في حسابات المتاجر.',
+              'The three digits after the check digits in a Libyan IBAN name the bank. Add each bank and its code as your bank gives them, so shop accounts show the bank name.',
+            )}
+          </p>
+          <div className="settings-grid">
+            {s.banks.map((b, i) => (
+              <div key={i} className="grid-head" style={{ margin: 0 }}>
+                <input dir="ltr" aria-label={L('الرمز', 'Code')} value={b.code} maxLength={3} style={{ width: 70 }} disabled={!canEdit}
+                  onChange={(e) => setS({ ...s, banks: s.banks.map((x, j) => (j === i ? { ...x, code: e.target.value.replace(/\D/g, '') } : x)) })} />
+                <input aria-label={L('اسم المصرف', 'Bank name')} value={b.name} disabled={!canEdit}
+                  onChange={(e) => setS({ ...s, banks: s.banks.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                {canEdit && <button type="button" className="ghost" onClick={() => setS({ ...s, banks: s.banks.filter((_, j) => j !== i) })}>{L('حذف', 'Remove')}</button>}
+              </div>
+            ))}
+          </div>
+          {canEdit && <button type="button" className="ghost" onClick={() => setS({ ...s, banks: [...s.banks, { code: '', name: '' }] })}>{L('+ مصرف', '+ Bank')}</button>}
+
           <h3 className="sub">{L('مكتب تسليم النقد', 'Cash point office')}</h3>
           <p className="hint">{L('يظهر للسائق في شاشة المال.', "Shown to drivers on their money screen.")}</p>
           <div className="settings-grid">
