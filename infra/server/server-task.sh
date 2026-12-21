@@ -38,6 +38,14 @@ check() {
   echo "settings saved: $(psql_q "select string_agg(key, ' ' order by key) from app_settings")"
   echo "zones: $(psql_q "select count(*) from zones")"
   echo
+  echo "== Setup list (filled or empty only)"
+  echo "office: $(psql_q "select case when coalesce(value->>'address','') <> '' and coalesce(value->>'hours','') <> '' then 'filled' else 'empty' end from app_settings where key = 'office'")"
+  echo "cash point: $(psql_q "select case when coalesce(value#>>'{cashPoint,address}','') <> '' and coalesce(value#>>'{cashPoint,hours}','') <> '' then 'filled' else 'empty' end from app_settings where key = 'finance'")"
+  echo "bank account: $(psql_q "select case when coalesce(value#>>'{bank,bankName}','') <> '' and coalesce(value#>>'{bank,accountName}','') <> '' then 'filled' else 'empty' end from app_settings where key = 'finance'")"
+  echo "ticked by hand: $(psql_q "select coalesce(string_agg(k, ' ' order by k), 'none') from app_settings, jsonb_object_keys(value) k where key = 'setup_done'")"
+  echo "staff: $(psql_q "select string_agg(role || ' ..' || right(phone, 3) || case when password_hash is null then ' (no password yet)' else '' end, ', ' order by role) from users where role not in ('seller', 'driver')")"
+  echo "phones with push: $(psql_q "select coalesce(string_agg(app || ' ' || platform || '=' || n, ' '), 'none') from (select app, platform, count(*) n from push_tokens group by app, platform) x")"
+  echo
   echo "== Backups"
   ls -1t backups 2>/dev/null | head -5
   [ -f backups/.offsite-ok ] && echo "last off-site copy: $(cat backups/.offsite-ok)" || echo "no off-site copy yet"
