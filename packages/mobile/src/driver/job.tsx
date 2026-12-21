@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
-import { DriverJobView, errorMessage, FAIL_REASONS, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
+import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -9,6 +9,7 @@ import { useL } from '../i18n';
 import { PhotoPicker, PhotoUploads, usePhotoUploads } from '../photos';
 import { outbox, QueuedPath } from './outbox';
 import { MapPin, PinMap } from '../pin-map';
+import * as Location from 'expo-location';
 import { sizeLabel, zoneName } from '../seller/labels';
 
 type L = ReturnType<typeof useL>['L'];
@@ -46,6 +47,34 @@ export interface JobDone {
   text: string;
 }
 
+/** Within this many metres of the stop, the app offers the "I've arrived" swipe first. */
+const NEAR_M = 120;
+
+/**
+ * How far the driver is from where they are heading, from the phone's last
+ * known place (the tracking already keeps it fresh). Null when unknown.
+ */
+function useMetresTo(target: { lat: number | null; lng: number | null } | null): number | null {
+  const [m, setM] = useState<number | null>(null);
+  const lat = target?.lat ?? null;
+  const lng = target?.lng ?? null;
+  useEffect(() => {
+    if (lat == null || lng == null) return setM(null);
+    let live = true;
+    const look = () =>
+      Location.getLastKnownPositionAsync({ maxAge: 60_000 })
+        .then((p) => live && setM(p ? distanceMeters({ lat: p.coords.latitude, lng: p.coords.longitude }, { lat, lng }) : null))
+        .catch(() => undefined);
+    look();
+    const t = setInterval(look, 15_000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [lat, lng]);
+  return m;
+}
+
 /**
  * The order in hand, one step at a time. Each step is a swipe, and every
  * proof photo comes from the camera there and then, never from the gallery.
@@ -58,6 +87,9 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
   const [busy, setBusy] = useState(false);
 
   const toSeller = job.status !== 'picked_up';
+  const waitingToArrive = (job.status === 'assigned' && !job.arrivedPickupAt) || (job.status === 'picked_up' && !job.arrivedDropAt);
+  const metres = useMetresTo(waitingToArrive ? (job.status === 'assigned' ? job.pickup : job.drop) : null);
+  const near = metres != null && metres <= NEAR_M;
   const target = toSeller ? job.pickup : job.drop;
   const nav = target.lat != null && target.lng != null ? `${target.lat},${target.lng}` : null;
   const open = (url: string) => Linking.openURL(url).catch(() => undefined);
@@ -198,6 +230,19 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
       </View>
 
       <PinMap pins={jobPins(job, L)} showsMe />
+
+      {near ? (
+        <Card style={{ borderColor: colors.brand, borderWidth: 2 }}>
+          <Row style={{ gap: space.sm, alignItems: 'center' }}>
+            <Icon name="pin" color={colors.brand} />
+            <Txt style={{ flex: 1 }}>
+              {job.status === 'assigned'
+                ? L('يبدو أنك وصلت إلى التاجر. اسحب بالأسفل ليعرف أنك هنا.', 'Looks like you’re at the seller. Swipe below so they know you’re here.')
+                : L('يبدو أنك وصلت إلى الزبون. اسحب بالأسفل ليعرف أنك هنا.', 'Looks like you’re at the recipient. Swipe below so they know you’re here.')}
+            </Txt>
+          </Row>
+        </Card>
+      ) : null}
 
       {job.status === 'assigned' ? (
         job.arrivedPickupAt ? (
