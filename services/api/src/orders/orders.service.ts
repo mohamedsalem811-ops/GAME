@@ -577,10 +577,9 @@ export class OrdersService {
   async usePlace(token: string, placeId: string, k: string, window?: WindowChoice) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
-    if (window) await this.windows.apply(row, window, 'customer', null);
     if (!this.places.keyOk(token, k) || !(await this.places.on(row.sellerId))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
     const place = await this.places.get(row.recipientPhone, placeId);
-    const out = await this.setRecipientLocation(token, { lat: place.lat, lng: place.lng, details: place.details ?? undefined }, { placeId: place.id });
+    const out = await this.setRecipientLocation(token, { lat: place.lat, lng: place.lng, details: place.details ?? undefined }, { placeId: place.id, window });
     await this.places.touch(place.id);
     return out;
   }
@@ -594,7 +593,6 @@ export class OrdersService {
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     // Once a driver has accepted, the price and the drop-off are fixed: only the office can move the pin.
     if (!['awaiting_location', 'pending'].includes(row.status)) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
-    if (opts.window) await this.windows.apply(row, opts.window, 'customer', null);
     const ctx = await this.pricing.context();
     const zone = this.pricing.zoneAt(ctx, point);
     if (!zone) throw new ApiError('outside_service_area', HttpStatus.UNPROCESSABLE_ENTITY);
@@ -604,8 +602,10 @@ export class OrdersService {
     if (!chosen?.available) throw new ApiError('no_price', HttpStatus.UNPROCESSABLE_ENTITY);
     // The customer ticked "save": only on Wasly's own link, while the feature is on for the shop.
     let placeId = opts.placeId ?? null;
+    if (opts.save && (!this.places.keyOk(token, opts.k) || !(await this.places.on(row.sellerId)))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
+    // Only once everything about the pin is known to be fine: a refused pin changes nothing.
+    if (opts.window) await this.windows.apply(row, opts.window, 'customer', null);
     if (opts.save) {
-      if (!this.places.keyOk(token, opts.k) || !(await this.places.on(row.sellerId))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
       const saved = await this.places.save(row.recipientPhone, opts.save.name, point, { zoneId: zone.id, area: row.dropArea ?? zone.nameAr, details: point.details ?? null });
       placeId = saved.id;
     }
@@ -640,10 +640,6 @@ export class OrdersService {
     return (await this.dispatchSettings()).deliveryCodeFrom;
   }
 
-  /**
-   * The customer can't or won't drop a pin, but the seller gave the area: they confirm they are
-   * ready, and the order goes to a driver who calls them when near.
-   */
   /** The windows a shop can set on a new order from one of its addresses. */
   async windowChoices(sellerId: string, addressId?: string) {
     if (!(await this.windows.on(sellerId))) return { options: [], slots: [] };
@@ -662,6 +658,10 @@ export class OrdersService {
     return { window: await this.windows.apply(row, window, 'customer', null) };
   }
 
+  /**
+   * The customer can't or won't drop a pin, but the seller gave the area: they confirm they are
+   * ready, and the order goes to a driver who calls them when near.
+   */
   async confirmRecipient(token: string, details?: string, window?: WindowChoice) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);

@@ -5,7 +5,7 @@ import { COMPANY, LegalPage, OfficeLine, legalDate, legalLang, privacyInfo, reco
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'سياسة الخصوصية | Privacy policy · وصّلي Wasly' };
 
-const UPDATED = '2026-12-13';
+const UPDATED = '2026-12-21';
 
 /** What Wasly collects, why, who sees it and for how long. The periods come live from the dashboard. */
 export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
@@ -55,6 +55,12 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
           <li>{L('اسمك ورقمك، يعطيهما لنا التاجر حين يطلب التوصيل.', 'Your name and number, which the seller gives us when they book the delivery.')}</li>
           <li>{L('موقع التسليم الذي تحدده على الرابط، أو العنوان الذي يكتبه التاجر.', 'The delivery point you drop on the link, or the address the seller writes.')}</li>
           <li>{L('محادثتك ورسائلك الصوتية مع السائق، وتقييمك وتعليقك على التوصيل.', 'Your chat and voice notes with the driver, and your rating and comment on the delivery.')}</li>
+          <li>
+            {L(
+              <>أماكنك المحفوظة (مثل «البيت»)، فقط إن علّمت «احفظ موقعي»، وملاحظات السائقين عن الباب. تراها وتعدّلها وتمسحها كلها من صفحة <Link href="/places">مواقعي</Link>. [يؤكدها المحامي]</>,
+              <>Your saved places (such as “Home”), only if you tick “save my place”, and drivers’ tips about the door. See, change or delete all of them on the <Link href="/places">My places</Link> page. [For the lawyer to confirm]</>,
+            )}
+          </li>
           <li>{L('رقم التحويل إن دفعت ثمن الطلب بتحويل مصرفي.', 'The transfer reference, if you pay for the order by bank transfer.')}</li>
         </ul>
         <h3>{L('الجميع', 'Everyone')}</h3>
@@ -80,6 +86,7 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
         <h2>{L('من يرى ماذا', 'Who sees what')}</h2>
         <ul>
           <li>{L('السائق يرى اسم المستلم ورقمه وموقعه، ومكان الاستلام، أثناء التوصيلة فقط.', 'The driver sees the recipient’s name, number and location, and the pickup place, during the delivery only.')}</li>
+          <li>{L('المكان المحفوظ: التاجر يرى اسم المنطقة فقط، والسائق الذي يوصّل طلبك يرى المكان وملاحظات الباب.', 'A saved place: the seller sees the area name only; the driver delivering your order sees the place and the door tips.')}</li>
           <li>{L('التاجر والمستلم يريان اسم السائق ومركبته وموقعه أثناء التوصيلة.', 'The seller and the recipient see the driver’s name, vehicle and location during the delivery.')}</li>
           <li>{L('موظفو المكتب يرون ما يحتاجه عملهم فقط، حسب دور كل منهم، وكل تغيير يقومون به مسجّل.', 'Office staff see only what their job needs, by role, and every change they make is logged.')}</li>
         </ul>
@@ -123,6 +130,10 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
             <tr>
               <td>{L('اسم المستلم ورقمه وعنوانه وتعليقه', 'The recipient’s name, number, address and comment')}</td>
               <td>{L(`${days(info.recipientDays)} بعد انتهاء الطلب`, `${days(info.recipientDays)} after the order ends`)}</td>
+            </tr>
+            <tr>
+              <td>{L('الأماكن المحفوظة', 'Saved places')}</td>
+              <td>{L('حتى تمسحها، أو بعد 12 شهرًا بلا استعمال', 'Until you delete them, or after 12 months without use')}</td>
             </tr>
             <tr>
               <td>{L('حساب التاجر أو السائق وأوراق السائق', 'A seller’s or driver’s account, and a driver’s papers')}</td>

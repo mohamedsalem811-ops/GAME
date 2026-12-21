@@ -176,6 +176,9 @@ describeDb('delivery windows: hold, release, change until assigned, late alert (
     const token = await tokenOf(o.id);
     const page = (await http().get(`/api/public/locate/${token}`).expect(200)).body;
     expect(page.windows.options.find((w: { kind: string }) => w.kind === 'maghrib')).toBeTruthy();
+    // A refused pin (outside the zones) leaves the window alone.
+    await http().post(`/api/public/locate/${token}`).send({ lat: 0, lng: 0, window: { kind: 'maghrib' } }).expect(422);
+    expect((await pool.query(`select window_kind from orders where id = $1`, [o.id])).rows[0].window_kind).toBeNull();
     // The pin with "after maghrib": held for later, not sent now.
     await http().post(`/api/public/locate/${token}`).send({ ...site('Ben Ashour'), window: { kind: 'maghrib' } }).expect(200);
     let row = (await pool.query(`select status, window_kind, window_by, ready_from, window_start from orders where id = $1`, [o.id])).rows[0];
@@ -189,6 +192,11 @@ describeDb('delivery windows: hold, release, change until assigned, late alert (
     row = (await pool.query(`select window_kind, ready_from from orders where id = $1`, [o.id])).rows[0];
     expect(row).toMatchObject({ window_kind: null, ready_from: null });
     expect(await dispatch.tick()).toBe(1);
+    // Moved to later while a driver has the offer open: the offer is taken back.
+    const open = await offerFor();
+    expect(open.orderId).toBe(o.id);
+    await http().post(`/api/public/track/${track}/window`).send({ kind: 'maghrib' }).expect(200);
+    await http().post(`/api/driver/offers/${open.id}/accept`).set('Authorization', driver.auth).expect(409);
     await clearBoard();
   });
 

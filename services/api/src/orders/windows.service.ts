@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from 'adhan';
 import {
   buildWindowChoices,
@@ -15,7 +15,7 @@ import {
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { orders, pickupAddresses } from '../db/schema';
+import { orderOffers, orders, pickupAddresses } from '../db/schema';
 import { FeaturesService } from '../features/features.service';
 import { PushService } from '../push/push.service';
 import { recordEvent } from './events';
@@ -118,13 +118,22 @@ export class WindowsService {
         readyFrom,
         updatedAt: now,
       })
-      .where(eq(orders.id, o.id))
+      // A driver may have accepted a moment ago: then the time is fixed.
+      .where(and(eq(orders.id, o.id), inArray(orders.status, ['awaiting_location', 'pending']), isNull(orders.driverId)))
       .returning();
+    if (!updated) throw new ApiError('window_locked', HttpStatus.CONFLICT);
+    // Moved to later while a driver is looking at the offer: take the offer back.
+    if (readyFrom) {
+      await this.db
+        .update(orderOffers)
+        .set({ status: 'withdrawn', respondedAt: now })
+        .where(and(eq(orderOffers.orderId, o.id), eq(orderOffers.status, 'open')));
+    }
     await recordEvent(this.db, o.id, 'window', actorId, w ? { kind: w.kind, start: w.start, end: w.end, by } : { kind: null, by }, now);
     if (w && by === 'customer') {
       const { numbers } = await this.features.settings();
-      this.push.windowChosen(o.sellerId, updated!, w, new Date(new Date(w.start).getTime() - numbers.windowLeadMinutes * MIN));
+      this.push.windowChosen(o.sellerId, updated, w, new Date(new Date(w.start).getTime() - numbers.windowLeadMinutes * MIN));
     }
-    return this.view(updated!);
+    return this.view(updated);
   }
 }
