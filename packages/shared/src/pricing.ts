@@ -275,6 +275,24 @@ export function quote(input: QuoteInput): Quote {
   };
 }
 
+/**
+ * The customer kept part of the order and paid `collected` in cash for it. The delivery is paid as
+ * before; only the goods change. Returns null when the amount cannot be right (less than the
+ * delivery price they pay, or more than the whole order).
+ */
+export function keptSomeQuote(q: Quote, collected: Dirhams, feePayer: FeePayer): Quote | null {
+  const deliveryPaid = feePayer === 'recipient' ? q.delivery : 0;
+  if (!Number.isInteger(collected) || collected < deliveryPaid || collected > q.driverCollects) return null;
+  const goodsPaid = collected - deliveryPaid;
+  return {
+    ...q,
+    recipientPays: collected,
+    driverCollects: collected,
+    driverHandsOver: collected - q.driverShare,
+    sellerReceives: goodsPaid - q.sellerFees,
+  };
+}
+
 /** Return fee when a delivery fails and the parcel goes back to the seller. */
 export function returnFee(delivery: Dirhams, settings: PricingSettings): Dirhams {
   return percentOf(delivery, settings.returnFeePercent);

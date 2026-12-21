@@ -33,14 +33,14 @@ export class VoiceService {
     this.linkKey = createHmac('sha256', config.JWT_ACCESS_SECRET).update('wasly voice links').digest();
   }
 
-  async store(data: Buffer): Promise<StoredVoice> {
+  async store(data: Buffer, maxSeconds = VOICE_MAX_SECONDS): Promise<StoredVoice> {
     const dir = await mkdtemp(join(tmpdir(), 'voice-'));
     try {
       // A file, not a pipe: phone recordings keep their index at the end, so the reader has to seek.
       const input = join(dir, 'in');
       const output = join(dir, 'out.m4a');
       await writeFile(input, data);
-      const log = await run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-i', input, '-t', String(VOICE_MAX_SECONDS), ...ENCODE, output]).catch((e) => {
+      const log = await run('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-i', input, '-t', String(maxSeconds), ...ENCODE, output]).catch((e) => {
         this.logger.warn(`ffmpeg: ${String(e).slice(-300)}`);
         throw new ApiError('invalid_voice', HttpStatus.UNPROCESSABLE_ENTITY);
       });
@@ -49,7 +49,7 @@ export class VoiceService {
       const now = new Date();
       const key = `voice/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.m4a`;
       await this.files.put(key, await readFile(output));
-      return { key, seconds: Math.min(VOICE_MAX_SECONDS, Math.round(seconds * 10) / 10) };
+      return { key, seconds: Math.min(maxSeconds, Math.round(seconds * 10) / 10) };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -1,4 +1,4 @@
-import type { FeatureFlags, HandlingOption, ShopHours } from "@wasly/shared";
+import type { FeatureFlags, HandlingOption, ShopHours, VoiceView } from "@wasly/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import type {
@@ -46,6 +46,7 @@ export interface SellerProfile {
   complete: boolean;
   /** Missing from a server older than the next build: read it with featuresOf(). */
   features?: Partial<FeatureFlags>;
+  tryFees?: { 5: number; 10: number };
 }
 
 export interface PickupAddress {
@@ -101,6 +102,17 @@ export interface SellerOrder {
   /** Held until the shop opens; missing on an older server. */
   readyFrom?: string | null;
   handling?: HandlingOption[];
+  /** The shop's voice note for the driver. */
+  noteVoice?: VoiceView | null;
+  /** Try at the door: the wait chosen and how it ended. */
+  tryAtDoor?: {
+    minutes: number;
+    fee: number;
+    startedAt: string | null;
+    outcome: 'kept_all' | 'kept_some' | 'kept_none' | null;
+    piecesBack: number | null;
+    answer: 'accepted' | 'disputed' | null;
+  } | null;
   paymentMethod: "cash" | "transfer" | "prepaid";
   feePayer: "recipient" | "seller";
   goodsAmount: number;
@@ -213,6 +225,16 @@ export function useSellerApi() {
       request<ChatView>(`/seller/orders/${id}/chat/voice`, {
         method: "POST",
         body: await voiceForm(uri),
+      }),
+    noteVoice: async (id: string, uri: string) =>
+      request<VoiceView>(`/seller/orders/${id}/note-voice`, {
+        method: "POST",
+        body: await voiceForm(uri),
+      }),
+    keptSome: (id: string, body: { accept: boolean; note?: string }) =>
+      request<{ ticket: TicketSummary | null }>(`/support/kept-some/${id}`, {
+        method: "POST",
+        body: JSON.stringify(body),
       }),
     returnCheck: (id: string, body: ReturnCheckInput) =>
       request<{ ticket: TicketSummary | null }>(`/support/returns/${id}`, {

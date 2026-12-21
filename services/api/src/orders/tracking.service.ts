@@ -98,6 +98,8 @@ export class TrackingService {
       chatUnread: (await this.chat.unread(o.id, 'recipient')).driver_recipient ?? 0,
       handling: o.handling,
       readyFrom: o.readyFrom?.toISOString() ?? null,
+      tryMinutes: o.tryMinutes,
+      tryStartedAt: active && o.tryStartedAt && !o.tryOutcome ? o.tryStartedAt.toISOString() : null,
     };
   }
 

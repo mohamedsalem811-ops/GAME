@@ -24,6 +24,8 @@ export const CHAT_POLL_MS = 3000;
 
 /** A voice note is at most this long; recording stops by itself here. */
 export const VOICE_MAX_SECONDS = 30;
+/** A voice note on the order for the driver ("the shop is behind the mosque"). */
+export const ORDER_VOICE_MAX_SECONDS = 20;
 /** Shorter than this is almost always a slip of the finger. */
 export const VOICE_MIN_SECONDS = 1;
 /** The upload limit: 30 seconds from any phone or browser fits well under it. */

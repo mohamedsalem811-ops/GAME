@@ -13,6 +13,7 @@ import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneNam
 import { PhotoStrip, PhotoViewer } from '../photos';
 import { MapPin, PinMap } from '../pin-map';
 import type { PhotoView, SellerLiveView } from '@wasly/shared';
+import { VoicePlayer } from '../voice';
 
 export function SellerOrderScreen({ id }: { id: string }) {
   const { L, lang } = useL();
@@ -82,6 +83,20 @@ export function SellerOrderScreen({ id }: { id: string }) {
     try {
       order.setData(await sellerApi.cancel(id));
       setConfirmCancel(false);
+    } catch (e) {
+      setError((e as { code?: string }).code ?? 'network');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function keptSome(accept: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await sellerApi.keptSome(id, accept ? { accept } : { accept, note: problem.trim() || undefined });
+      if (r.ticket) router.push(`/support/${r.ticket.id}` as never);
+      else order.reload(true);
     } catch (e) {
       setError((e as { code?: string }).code ?? 'network');
     } finally {
@@ -292,6 +307,7 @@ export function SellerOrderScreen({ id }: { id: string }) {
         </Row>
         <PhotoStrip photos={o.photos} onOpen={setViewing} />
         {o.notes ? <Txt variant="small" tone="muted">{o.notes}</Txt> : null}
+        {o.noteVoice ? <VoicePlayer voice={o.noteVoice} /> : null}
       </Card>
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
 
@@ -300,6 +316,9 @@ export function SellerOrderScreen({ id }: { id: string }) {
           <Line label={L('ثمن البضاعة', 'Goods')} amount={toLyd(o.goodsAmount)} />
           <Line label={L('التوصيل', 'Delivery')} amount={toLyd(q.delivery)} note={o.feePayer === 'recipient' ? L('يدفعه الزبون', 'customer pays') : L('تدفعه أنت', 'you pay')} />
           {q.codFee ? <Line label={L('رسوم التحصيل', 'Cash-collection fee')} amount={toLyd(q.codFee)} /> : null}
+          {o.tryAtDoor?.fee ? (
+            <Line label={L(`انتظار القياس (${o.tryAtDoor.minutes} د)`, `Try-on wait (${o.tryAtDoor.minutes} min)`)} amount={toLyd(o.tryAtDoor.fee)} note={L('يُخصم إن بدأ القياس', 'charged if trying on starts')} />
+          ) : null}
           <Line label={L('يجمع السائق', 'Driver collects')} amount={toLyd(q.driverCollects)} />
           <Divider />
           <Row style={{ justifyContent: 'space-between' }}>
@@ -326,6 +345,41 @@ export function SellerOrderScreen({ id }: { id: string }) {
               </Txt>
             </Row>
           ))}
+        </Card>
+      ) : null}
+
+      {o.tryAtDoor?.outcome === 'kept_some' && !o.tryAtDoor.answer && q ? (
+        <Card style={{ borderColor: colors.accent, borderWidth: 2 }}>
+          <Txt variant="bodyStrong">{L('الزبون أخذ جزءًا من الطلب', 'The customer kept part of the order')}</Txt>
+          <Txt>
+            {L(
+              `دفع ${toLyd(q.recipientPays)} د.ل، وترجع لك ${o.tryAtDoor.piecesBack ?? 1} قطعة. يصلك ${toLyd(q.sellerReceives)} د.ل.`,
+              `They paid LYD ${toLyd(q.recipientPays)} and ${o.tryAtDoor.piecesBack ?? 1} piece(s) come back to you. You get LYD ${toLyd(q.sellerReceives)}.`,
+            )}
+          </Txt>
+          <Txt variant="small" tone="muted">{L('صور القطع الراجعة في الأسفل. إن لم يكن المبلغ صحيحًا أخبرنا.', 'Photos of the returned pieces are below. Tell us if the amount is wrong.')}</Txt>
+          {reporting ? (
+            <>
+              <Field label={L('ما الخطأ؟', 'What is wrong?')} value={problem} onChangeText={setProblem} multiline maxLength={1000} />
+              <Row>
+                <View style={{ flex: 1 }}>
+                  <Button variant="danger" title={L('أرسل للدعم', 'Send to support')} onPress={() => keptSome(false)} busy={busy} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" title={L('رجوع', 'Back')} onPress={() => setReporting(false)} />
+                </View>
+              </Row>
+            </>
+          ) : (
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Button title={L('المبلغ صحيح', 'Amount is right')} icon="check" onPress={() => keptSome(true)} busy={busy} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button variant="secondary" title={L('فيه خطأ', 'Something is wrong')} onPress={() => setReporting(true)} />
+              </View>
+            </Row>
+          )}
         </Card>
       ) : null}
 

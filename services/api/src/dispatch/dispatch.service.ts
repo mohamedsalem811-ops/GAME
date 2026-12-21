@@ -26,6 +26,7 @@ import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
 import { TrackingService } from '../orders/tracking.service';
 import { FeaturesService } from '../features/features.service';
+import { VoiceService } from '../voice/voice.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { currentContractVersion, hasCurrentContract } from '../drivers/drivers.service';
 
@@ -54,6 +55,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     private readonly chat: ChatService,
     private readonly tracking: TrackingService,
     private readonly features: FeaturesService,
+    private readonly voice: VoiceService,
   ) {}
 
   onModuleInit() {
@@ -283,8 +285,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           : null,
       parcel: { size: order.parcelSize, pieces: order.pieces, weightKg: order.weightKg, description: order.description },
       notes: order.notes,
+      noteVoice: order.noteVoiceKey && order.noteVoiceSeconds ? this.voice.view(order.noteVoiceKey, order.noteVoiceSeconds) : null,
       photos: photos.map((p) => ({ id: p.id, kind: p.kind, url: p.url })),
       handling: order.handling,
+      tryAtDoor: order.tryMinutes ? { minutes: order.tryMinutes, startedAt: order.tryStartedAt?.toISOString() ?? null, outcome: order.tryOutcome } : null,
     };
   }
 

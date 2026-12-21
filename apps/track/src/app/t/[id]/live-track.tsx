@@ -73,6 +73,8 @@ export function LiveTrackPage({ token, initial }: { token: string; initial: Trac
         </section>
       )}
 
+      {t.tryStartedAt && t.tryMinutes ? <TryClock startedAt={t.tryStartedAt} minutes={t.tryMinutes} /> : null}
+
       {!!t.handling?.length && moving && (
         <section className="card">
           <span className="small muted">تعليمات المتجر</span>
@@ -388,6 +390,26 @@ function TrackMap({ driver, drop }: { driver: TrackView['driverAt']; drop: Track
           آخر موقع للسائق قبل {Math.round(seconds / 60)} دقيقة. ربما ضعفت الشبكة عنده.
         </p>
       )}
+    </section>
+  );
+}
+
+/** The paid trying-on wait, counting down while the driver waits at the door. */
+function TryClock({ startedAt, minutes }: { startedAt: string; minutes: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, new Date(startedAt).getTime() + minutes * 60_000 - now) / 1000;
+  const clock = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  return (
+    <section className="card" style={{ alignItems: 'center', textAlign: 'center', borderColor: left <= 60 ? 'var(--warning, #b7791f)' : 'var(--accent)', borderWidth: 2 }} aria-live="polite">
+      <span className="small muted">👗 وقت القياس</span>
+      <span className="money" dir="ltr">{clock}</span>
+      <p className="small muted" style={{ margin: 0 }}>
+        {left === 0 ? 'انتهى وقت القياس. أخبر السائق بما ستأخذه.' : left <= 60 ? 'باقي دقيقة واحدة.' : 'خذ وقتك في القياس، والسائق ينتظرك.'}
+      </p>
     </section>
   );
 }

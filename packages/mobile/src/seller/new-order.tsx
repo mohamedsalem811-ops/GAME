@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -24,6 +24,8 @@ import {
   HANDLING_OPTIONS,
   HandlingOption,
   handlingBlocked,
+  DRIVER_NOTE_CHIPS,
+  ORDER_VOICE_MAX_SECONDS,
 } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, ParcelIcon, Row, Screen, Section, StatusBadge, Toggle, TopBar, Txt, useTheme } from '../ds';
 import { space } from '../ds/tokens';
@@ -32,6 +34,7 @@ import { useDebounced, useLoad, useSellerApi } from './data';
 import { sizeLabel, vehicleIcon, vehicleLabel, zoneName } from './labels';
 import { PhotoPicker, usePhotoUploads } from '../photos';
 import { newRequestKey } from '../api';
+import { RecordingBar, useVoiceRecorder, VoicePlayer } from '../voice';
 import { TermsGate } from './terms';
 import { inAppMap, PinPicker } from '../pin-map';
 import { featuresOf } from '../features';
@@ -96,6 +99,13 @@ export function SellerNewOrderScreen() {
   const [closedUntil, setClosedUntil] = useState<string | null>(null);
   /** The parcel's handling rules; null until the pickup address's defaults are in. */
   const [handling, setHandling] = useState<HandlingOption[] | null>(null);
+  /** A voice note for the driver, recorded here and sent once the order exists. */
+  const [tryMinutes, setTryMinutes] = useState<5 | 10>(5);
+  const [voiceNote, setVoiceNote] = useState<{ uri: string; seconds: number } | null>(null);
+  const recorder = useVoiceRecorder(
+    useCallback((uri: string, seconds: number) => setVoiceNote({ uri, seconds }), []),
+    ORDER_VOICE_MAX_SECONDS,
+  );
 
   const photos = usePhotoUploads('parcel');
   const [quote, setQuote] = useState<QuoteResponse | null>(null);
@@ -334,8 +344,11 @@ export function SellerNewOrderScreen() {
         notes: notes.trim() || undefined,
         photoIds: photos.ids,
         handling: features.handling ? (handling ?? undefined) : undefined,
+        tryMinutes: features.handling && handling?.includes('try_on') ? tryMinutes : undefined,
         sendAtOpening: sendAtOpening || undefined,
       }, orderKey.current);
+      // The order is made; a voice note that fails to upload can be recorded again on the order.
+      if (voiceNote) await sellerApi.noteVoice(order.id, voiceNote.uri).catch(() => undefined);
       router.replace(`/orders/${order.id}` as never);
     } catch (e) {
       const code = (e as { code?: string }).code ?? 'network';
@@ -708,11 +721,35 @@ export function SellerNewOrderScreen() {
       {features.handling ? (
         <Section title={L('تعليمات الطرد', 'Handling')}>
           <Row style={{ flexWrap: 'wrap' }}>
-            {HANDLING_OPTIONS.map((h) => {
+            {HANDLING_OPTIONS.filter((h) => h !== 'try_on' || features.tryAtDoor).map((h) => {
               const chosen = (handling ?? []).includes(h);
               return <Chip key={h} label={`${HANDLING_LABELS[h].icon} ${HANDLING_LABELS[h][lang]}`} selected={chosen} onPress={() => toggleHandling(h)} />;
             })}
           </Row>
+          {handling?.includes('try_on') && features.tryAtDoor ? (
+            <View style={{ gap: space.xs }}>
+              <Txt variant="label">{L('كم ينتظر السائق وقت القياس؟', 'How long does the driver wait while they try it on?')}</Txt>
+              <Row accessibilityRole="radiogroup">
+                {([5, 10] as const).map((m) => (
+                  <Chip
+                    key={m}
+                    label={
+                      profile.data?.tryFees
+                        ? L(`${m} دقائق · ${toLyd(profile.data.tryFees[m])} د.ل`, `${m} min · LYD ${toLyd(profile.data.tryFees[m])}`)
+                        : L(`${m} دقائق`, `${m} min`)
+                    }
+                    selected={tryMinutes === m}
+                    onPress={() => setTryMinutes(m)}
+                  />
+                ))}
+              </Row>
+              <Txt variant="small" tone="muted">
+                {payment === 'cash'
+                  ? L('الرسوم تُخصم مما يصلك. إن أخذ الزبون جزءًا فقط، يدفع ثمنه والسائق يرجع لك الباقي.', 'The fee comes out of what you receive. If the customer keeps only part, they pay for it and the driver brings the rest back.')
+                  : L('القياس عند الباب للدفع نقدًا فقط.', 'Trying on at the door is for cash orders only.')}
+              </Txt>
+            </View>
+          ) : null}
           <Txt variant="small" tone="muted">
             {L('يراها السائق والزبون. الاختيارات تأتي من عنوان الاستلام، وتقدر تغيّرها لهذا الطلب.', 'The driver and the customer see these. They come from the pickup address; change them for this order if needed.')}
           </Txt>
@@ -720,6 +757,47 @@ export function SellerNewOrderScreen() {
       ) : null}
 
       <Field label={L('ملاحظة للسائق (اختياري)', 'Note for the driver (optional)')} value={notes} onChangeText={setNotes} multiline />
+      {features.driverNotes ? (
+        <>
+          <Row style={{ flexWrap: 'wrap' }}>
+            {DRIVER_NOTE_CHIPS.map((c) => {
+              const text = c[lang];
+              const has = notes.includes(text);
+              return (
+                <Chip
+                  key={c.en}
+                  label={text}
+                  selected={has}
+                  onPress={() =>
+                    setNotes((n) =>
+                      has
+                        ? n.replace(text, '').replace(/^[\s،,.]+|[\s،,.]+$/g, '').replace(/[،,]\s*[،,]/g, '،')
+                        : [n.trim(), text].filter(Boolean).join(lang === 'ar' ? '، ' : ', ').slice(0, 300),
+                    )
+                  }
+                />
+              );
+            })}
+          </Row>
+          {recorder.recording ? (
+            <RecordingBar seconds={recorder.seconds} max={ORDER_VOICE_MAX_SECONDS} onCancel={recorder.cancel} onSend={recorder.send} />
+          ) : voiceNote ? (
+            <Row gap={space.sm}>
+              <View style={{ flex: 1 }}>
+                <VoicePlayer voice={{ url: voiceNote.uri, seconds: voiceNote.seconds }} />
+              </View>
+              <Button variant="ghost" icon="close" title={L('احذفها', 'Remove')} onPress={() => setVoiceNote(null)} />
+            </Row>
+          ) : (
+            <Button variant="secondary" icon="mic" title={L('ملاحظة صوتية للسائق (20 ثانية)', 'Voice note for the driver (20 seconds)')} onPress={() => void recorder.start()} />
+          )}
+          {recorder.error ? (
+            <Txt tone="danger" variant="small">
+              {recorder.error === 'mic_denied' ? L('اسمح للتطبيق باستخدام الميكروفون من الإعدادات.', 'Allow the app to use the microphone in Settings.') : L('تعذّر التسجيل. جرّب مرة ثانية.', 'Could not record. Try again.')}
+            </Txt>
+          ) : null}
+        </>
+      ) : null}
     </Screen>
   );
 }

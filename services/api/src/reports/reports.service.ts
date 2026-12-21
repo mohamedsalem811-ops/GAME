@@ -110,7 +110,7 @@ export class ReportsService {
       const [r] = await this.rows<Record<string, unknown>>(sql`
         select coalesce(-sum(l.amount), 0) as revenue,
           coalesce(-sum(l.amount) filter (where l.kind = 'delivery'), 0) as deliveries,
-          coalesce(-sum(l.amount) filter (where l.kind in ('cancellation_fee', 'return_fee', 'waiting_fee')), 0) as fees
+          coalesce(-sum(l.amount) filter (where l.kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'try_fee')), 0) as fees
         from ledger_entries l where l.account = 'revenue' and ${inRange(sql`l.created_at`)}`);
       const [c] = await this.rows<{ n: number }>(sql`
         select coalesce(sum(t.claim_approved), 0) as n from support_tickets t where t.claim_status = 'approved' and ${inRange(sql`t.claim_decided_at`)}`);

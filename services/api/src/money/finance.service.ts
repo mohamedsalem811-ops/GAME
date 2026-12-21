@@ -26,7 +26,7 @@ import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverProfiles, ledgerEntries, LedgerRow, OrderRow, orders, sellerProfiles, users, withdrawals } from '../db/schema';
 import { PricingService } from '../pricing/pricing.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
-import { deliveryLines, feeLines, Line, post, returnFeeFor, Tx, waitingFeeFor } from './ledger';
+import { deliveryLines, feeLines, Line, post, returnFeeFor, tryFeeFor, Tx, waitingFeeFor } from './ledger';
 import { FINANCE_KEY, readFinanceSettings } from './finance-settings';
 import { incentiveView, INCENTIVES_KEY, postBonuses, readIncentives } from './incentives';
 
@@ -133,6 +133,7 @@ export class FinanceService {
   async onDelivered(tx: Tx, o: OrderRow, actorId: string, r: Awaited<ReturnType<FinanceService['rules']>>) {
     if (!o.quote || !o.driverId) return { launch: 0, target: 0 };
     await post(tx, { kind: 'delivery', orderId: o.id, actorId }, deliveryLines(o));
+    await post(tx, { kind: 'try_fee', orderId: o.id, actorId }, feeLines(o, tryFeeFor(o), r.pricing, o.driverId));
     if (r.finance.chargeWaiting) {
       await post(tx, { kind: 'waiting_fee', orderId: o.id, actorId }, feeLines(o, waitingFeeFor(o, o.deliveredAt, r.pricing), r.pricing, o.driverId));
     }
@@ -142,6 +143,7 @@ export class FinanceService {
   /** Back with the seller: the return fee, and any waiting. */
   async onReturned(tx: Tx, o: OrderRow, actorId: string, r: Awaited<ReturnType<FinanceService['rules']>>) {
     await post(tx, { kind: 'return_fee', orderId: o.id, actorId }, feeLines(o, returnFeeFor(o, r.pricing), r.pricing, o.driverId));
+    await post(tx, { kind: 'try_fee', orderId: o.id, actorId }, feeLines(o, tryFeeFor(o), r.pricing, o.driverId));
     if (r.finance.chargeWaiting) {
       await post(tx, { kind: 'waiting_fee', orderId: o.id, actorId }, feeLines(o, waitingFeeFor(o, o.failedAt, r.pricing), r.pricing, o.driverId));
     }
@@ -182,7 +184,7 @@ export class FinanceService {
       where driver_id = ${driverId} and status = 'delivered' and delivered_at >= ${from}`).then((r) => r.rows);
     const [f] = await this.db.execute<{ n: string | null }>(sql`
       select coalesce(sum(-amount), 0) as n from ledger_entries
-      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'launch_bonus', 'target_bonus') and created_at >= ${from}`).then((r) => r.rows);
+      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'try_fee', 'launch_bonus', 'target_bonus') and created_at >= ${from}`).then((r) => r.rows);
     return Number(d?.n ?? 0) + Number(f?.n ?? 0);
   }
 

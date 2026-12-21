@@ -11,7 +11,7 @@ type Text = (lang: Lang) => { title: string; body: string };
 const t = (ar: string, en: string) => (lang: Lang) => (lang === 'ar' ? ar : en);
 
 /** What the seller hears about their order. */
-export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'bad_packaging' | 'no_driver' | 'cancelled_by_office' | 'code_reset' | 'pin_expired';
+export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'bad_packaging' | 'kept_some' | 'no_driver' | 'cancelled_by_office' | 'code_reset' | 'pin_expired';
 /** What the office changed on a driver's order. */
 export type DriverNotice = 'return' | 'done' | 'code' | 'edited';
 
@@ -240,6 +240,10 @@ export class PushService {
       released: (l) => ({
         title: t('نبحث عن سائق آخر', 'Finding another driver')(l),
         body: t(`السائق لم يستطع إكمال ${code}، ونبحث عن غيره الآن.`, `The driver couldn’t do ${code}; we’re finding another now.`)(l),
+      }),
+      kept_some: (l) => ({
+        title: t(`الزبون أخذ جزءًا من ${code}`, `The customer kept part of ${code}`)(l),
+        body: t(`السائق أخذ ثمن ما بقي عنده ويرجع لك الباقي. راجع المبلغ في الطلب.`, `The driver took payment for what was kept and is bringing the rest back. Check the amount on the order.`)(l),
       }),
       bad_packaging: (l) => ({
         title: t(`التغليف غير كافٍ: ${code}`, `Packaging not good enough: ${code}`)(l),

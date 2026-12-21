@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  keptSomeAnswerSchema,
   chatQuerySchema,
   claimDecisionSchema,
   openTicketSchema,
@@ -45,6 +46,14 @@ export class SupportController {
   @Roles('seller')
   returnCheck(@CurrentUser() me: AccessPayload, @Param('orderId', ParseUUIDPipe) orderId: string, @Body(new ZodPipe(returnCheckSchema)) body: z.output<typeof returnCheckSchema>) {
     return this.support.returnCheck(me.sub, orderId, body);
+  }
+
+  /** Tried on, kept some: the shop accepts the amount or disputes it (a ticket). */
+  @Post('kept-some/:orderId')
+  @HttpCode(200)
+  @Roles('seller')
+  keptSome(@CurrentUser() me: AccessPayload, @Param('orderId', ParseUUIDPipe) orderId: string, @Body(new ZodPipe(keptSomeAnswerSchema)) body: z.output<typeof keptSomeAnswerSchema>) {
+    return this.support.keptSomeAnswer(me.sub, orderId, body);
   }
 
   @Get('tickets/:id/messages')

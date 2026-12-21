@@ -31,6 +31,7 @@ import { auditLog, OrderRow, orders, photos, sellerProfiles, supportMessages, su
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { VoiceService } from '../voice/voice.service';
+import { FeaturesService } from '../features/features.service';
 import { post } from '../money/ledger';
 import { recordEvent } from '../orders/events';
 
@@ -52,6 +53,7 @@ export class SupportService {
     private readonly photos: PhotosService,
     private readonly push: PushService,
     private readonly voice: VoiceService,
+    private readonly features: FeaturesService,
   ) {}
 
   /* ---- Sellers and drivers, in the app ---- */
@@ -143,6 +145,30 @@ export class SupportService {
     await recordEvent(this.db, o.id, input.ok ? 'return_confirmed' : 'return_disputed', sellerId, input.ok ? undefined : { text: input.text }, now);
     if (input.ok) return { ticket: null };
     const ticket = await this.open({ role: 'seller', userId: sellerId }, { orderId: o.id, category: 'order', text: `↩️ ${input.text!}`, photoId: input.photoId });
+    return { ticket };
+  }
+
+  /**
+   * The customer tried it on and kept part: the shop accepts the amount the driver took, or says it
+   * is wrong, which opens a ticket. Once only, and only within the set hours; after that it stands.
+   */
+  async keptSomeAnswer(sellerId: string, orderId: string, input: { accept: boolean; note?: string }): Promise<{ ticket: TicketSummary | null }> {
+    const [o] = await this.db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.sellerId, sellerId)));
+    if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (o.tryOutcome !== 'kept_some' || !o.deliveredAt) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    const hours = (await this.features.settings()).numbers.keptSomeAcceptHours;
+    const now = new Date();
+    if (now.getTime() > o.deliveredAt.getTime() + hours * 3600_000) throw new ApiError('already_done', HttpStatus.CONFLICT);
+    const done = await this.db
+      .update(orders)
+      .set({ keptSomeAnswer: input.accept ? 'accepted' : 'disputed', keptSomeAnsweredAt: now, updatedAt: now })
+      .where(and(eq(orders.id, o.id), isNull(orders.keptSomeAnswer)))
+      .returning({ id: orders.id });
+    if (!done.length) throw new ApiError('already_done', HttpStatus.CONFLICT);
+    await recordEvent(this.db, o.id, 'kept_some_answer', sellerId, { accept: input.accept, note: input.note ?? null }, now);
+    if (input.accept) return { ticket: null };
+    const text = `👗 ${input.note?.trim() || 'المبلغ الذي أخذه السائق عند القياس غير صحيح.'}`;
+    const ticket = await this.open({ role: 'seller', userId: sellerId }, { orderId: o.id, category: 'order', text: text.length >= 3 ? text : `${text}...` });
     return { ticket };
   }
 

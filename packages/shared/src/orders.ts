@@ -176,6 +176,8 @@ export const createOrderSchema = quoteRequestSchema.extend({
   handling: z.lazy(() => handlingSchema).optional(),
   /** The shop is closed now: hold the order and send it when it opens (else shop_closed). */
   sendAtOpening: z.boolean().optional(),
+  /** With try_on: how long the driver waits while the customer tries it on. */
+  tryMinutes: z.union([z.literal(5), z.literal(10)]).optional(),
 });
 export type CreateOrderInput = z.input<typeof createOrderSchema>;
 
@@ -346,3 +348,34 @@ export const HANDLING_CUSTOMER_TEXT: Record<HandlingOption, { ar: string; en: st
   documents: { ar: 'مستندات.', en: 'Documents.' },
   high_value: { ar: 'قيمة عالية: جهّز رمز الاستلام.', en: 'High value: have your delivery code ready.' },
 };
+
+/** One-tap notes for the driver; the seller can still type their own. */
+export const DRIVER_NOTE_CHIPS: { ar: string; en: string }[] = [
+  { ar: 'اتصل قبل ما توصل', en: 'Call before you arrive' },
+  { ar: 'الطرد عند الكاشير', en: 'The parcel is at the till' },
+  { ar: 'ادخل من الباب الخلفي', en: 'Use the back door' },
+  { ar: 'لا تطرق الباب، اتصل', en: 'Don’t knock, call' },
+  { ar: 'الزبون يفضّل الرسائل', en: 'The customer prefers messages' },
+  { ar: 'سلّم للزبون نفسه فقط', en: 'Hand it to the customer only' },
+];
+
+/** How trying on at the door ended. */
+export const TRY_OUTCOMES = ['kept_all', 'kept_some', 'kept_none'] as const;
+export type TryOutcome = (typeof TRY_OUTCOMES)[number];
+
+/** The driver, after the customer tried it on. */
+export const tryOutcomeSchema = z
+  .object({
+    outcome: z.enum(TRY_OUTCOMES),
+    /** kept_some: the cash the customer paid for what they kept, in dirhams. */
+    collected: z.number().int().min(0).optional(),
+    /** kept_some: how many pieces come back to the shop. */
+    piecesBack: z.number().int().min(1).max(50).optional(),
+    /** kept_some: camera photos of what comes back. */
+    photoIds: z.array(z.string().uuid()).max(3).default([]),
+    note: z.string().trim().max(300).optional(),
+  })
+  .refine((t) => t.outcome !== 'kept_some' || (t.collected !== undefined && t.photoIds.length > 0), { message: 'amount and photo needed', path: ['collected'] });
+
+/** The shop answers a "kept some" amount: accept it, or say it is wrong (a support ticket opens). */
+export const keptSomeAnswerSchema = z.object({ accept: z.boolean(), note: z.string().trim().max(500).optional() });

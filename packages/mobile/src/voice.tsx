@@ -53,6 +53,7 @@ export type VoiceDenied = "mic_denied" | "mic_failed";
  */
 export function useVoiceRecorder(
   onDone: (uri: string, seconds: number) => void,
+  max: number = VOICE_MAX_SECONDS,
 ) {
   const recorder = useAudioRecorder(VOICE_OPTIONS);
   const state = useAudioRecorderState(recorder, 250);
@@ -93,18 +94,18 @@ export function useVoiceRecorder(
         playsInSilentMode: true,
       }).catch(() => undefined);
       if (send && recorder.uri && length >= VOICE_MIN_SECONDS)
-        onDone(recorder.uri, Math.min(length, VOICE_MAX_SECONDS));
+        onDone(recorder.uri, Math.min(length, max));
     },
-    [recorder, seconds, onDone],
+    [recorder, seconds, onDone, max],
   );
 
   useEffect(() => {
-    if (state.isRecording && seconds >= VOICE_MAX_SECONDS) end(true);
-  }, [state.isRecording, seconds, end]);
+    if (state.isRecording && seconds >= max) end(true);
+  }, [state.isRecording, seconds, end, max]);
 
   return {
     recording: state.isRecording,
-    seconds: Math.min(seconds, VOICE_MAX_SECONDS),
+    seconds: Math.min(seconds, max),
     error,
     start,
     send: () => end(true),
@@ -117,10 +118,12 @@ export function RecordingBar({
   seconds,
   onCancel,
   onSend,
+  max = VOICE_MAX_SECONDS,
 }: {
   seconds: number;
   onCancel: () => void;
   onSend: () => void;
+  max?: number;
 }) {
   const { L } = useL();
   const { colors } = useTheme();
@@ -166,7 +169,7 @@ export function RecordingBar({
           }}
         />
         <Txt variant="bodyStrong" style={{ fontVariant: ["tabular-nums"] }}>
-          {clock(seconds)} / {clock(VOICE_MAX_SECONDS)}
+          {clock(seconds)} / {clock(max)}
         </Txt>
         <View
           style={{
@@ -179,7 +182,7 @@ export function RecordingBar({
         >
           <View
             style={{
-              width: `${(seconds / VOICE_MAX_SECONDS) * 100}%`,
+              width: `${(seconds / max) * 100}%`,
               height: 4,
               backgroundColor: colors.danger,
             }}

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  tryOutcomeSchema,
   callSchema,
   deliveredSchema,
   dispatchSettingsSchema,
@@ -154,6 +155,20 @@ export class DriverWorkController {
   @HttpCode(HttpStatus.OK)
   returned(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(returnedSchema)) body: z.output<typeof returnedSchema>) {
     return this.job.returned(me.sub, body);
+  }
+
+  /** Try at the door: the customer starts trying it on. */
+  @Post('job/try-start')
+  @HttpCode(HttpStatus.OK)
+  tryStart(@CurrentUser() me: AccessPayload) {
+    return this.job.tryStart(me.sub);
+  }
+
+  /** Try at the door: kept all, some or none. */
+  @Post('job/try-outcome')
+  @HttpCode(HttpStatus.OK)
+  tryOutcome(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(tryOutcomeSchema)) body: z.output<typeof tryOutcomeSchema>) {
+    return this.job.tryEnd(me.sub, body);
   }
 
   @Post('job/release')

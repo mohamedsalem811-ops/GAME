@@ -1,4 +1,5 @@
 import type { FailReason, OrderEventView, OrderStatus, ParcelSize, VehicleType } from '@wasly/shared';
+import { toLyd } from '@wasly/shared';
 import type { StatusTone } from '../ds';
 
 type L = (ar: string, en: string) => string;
@@ -51,6 +52,19 @@ export function eventText(e: OrderEventView, L: L): string {
       return L('أنشأت الطلب', 'You created the order');
     case 'held':
       return L('المحل مقفل: نرسله وقت الفتح', 'The shop is closed: it goes out when you open');
+    case 'try_started':
+      return L('بدأ الزبون القياس عند الباب', 'The customer started trying it on');
+    case 'try_outcome': {
+      const t = (e.data ?? {}) as { outcome?: string; collected?: number; piecesBack?: number };
+      if (t.outcome === 'kept_all') return L('أخذ الزبون كل شيء', 'The customer kept everything');
+      if (t.outcome === 'kept_none') return L('لم يأخذ الزبون شيئًا: الطرد راجع لك', 'The customer kept nothing: it is coming back to you');
+      return L(
+        `أخذ الزبون جزءًا ودفع ${toLyd(t.collected ?? 0)} د.ل · ${t.piecesBack ?? 1} قطع راجعة لك`,
+        `The customer kept part and paid LYD ${toLyd(t.collected ?? 0)} · ${t.piecesBack ?? 1} piece(s) coming back`,
+      );
+    }
+    case 'kept_some_answer':
+      return (e.data as { accept?: boolean } | null)?.accept ? L('وافقت على المبلغ', 'You accepted the amount') : L('قلت إن المبلغ غير صحيح: فتحنا تذكرة', 'You said the amount was wrong: a ticket is open');
     case 'released_hold':
       return L('حان وقت الفتح: نبحث عن سائق', 'Opening time: finding a driver');
     case 'located':

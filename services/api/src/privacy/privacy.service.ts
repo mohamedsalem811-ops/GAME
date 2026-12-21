@@ -79,6 +79,15 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
     // Chats first: they point at photos.
     const gone = await this.db.delete(messages).where(sql`${messages.orderId} in (${ended(s.chatDays)})`).returning({ voiceKey: messages.voiceKey, photoId: messages.photoId });
     for (const m of gone) if (m.voiceKey) await this.files.remove(m.voiceKey).catch(() => undefined);
+    // The shop's voice notes for the driver go with the chats.
+    const notes = await this.db
+      .select({ id: orders.id, key: orders.noteVoiceKey })
+      .from(orders)
+      .where(sql`${orders.id} in (${ended(s.chatDays)}) and ${orders.noteVoiceKey} is not null`);
+    if (notes.length) {
+      await this.db.update(orders).set({ noteVoiceKey: null, noteVoiceSeconds: null }).where(inArray(orders.id, notes.map((n) => n.id)));
+      for (const n of notes) if (n.key) await this.files.remove(n.key).catch(() => undefined);
+    }
     const chatPhotos = gone.map((m) => m.photoId).filter((id): id is string => !!id);
 
     // Order photos, and the chat photos just freed, unless a support message still shows them.

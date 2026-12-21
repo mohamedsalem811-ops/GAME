@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, eq, exists, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   distanceMeters,
@@ -15,6 +15,8 @@ import {
   refusedStepSchema,
   returnedSchema,
   StepMeta,
+  keptSomeQuote,
+  tryOutcomeSchema,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { wasSilentAt } from '../common/contact';
@@ -160,21 +162,88 @@ export class JobService {
     return this.view(driverId);
   }
 
-  /** The parcel is back with the seller after a failed delivery. */
+  /** The parcel is back with the seller after a failed delivery, or the pieces a customer did not keep. */
   async returned(driverId: string, input: z.output<typeof returnedSchema>) {
     const job = await this.job(driverId, ['failed']);
     const t = await this.when(driverId, job, input);
     const gps = await this.near(driverId, job, 'pickup', t);
     const rules = await this.finance.rules();
     const now = t.at;
-    await this.step(job, driverId, { status: 'returned', returnedAt: now }, 'returned', {
+    // Kept some: the order was paid as delivered at the door; only the pieces come back, with no return fee.
+    const keptSome = job.tryOutcome === 'kept_some';
+    const status: OrderStatus = keptSome ? 'delivered' : 'returned';
+    await this.step(job, driverId, { status, returnedAt: now }, 'returned', {
       photos: { kind: 'return', ids: input.photoIds },
-      data: { ...gps, ...t.mark },
+      data: { ...gps, ...t.mark, ...(keptSome ? { piecesBack: job.tryPiecesBack } : {}) },
       at: now,
-      after: (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
+      after: keptSome ? undefined : (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
     });
     this.push.seller('returned', job);
-    return { status: 'returned' as OrderStatus };
+    return { status };
+  }
+
+  /** At the door, with try-on allowed: the driver starts the paid wait. */
+  async tryStart(driverId: string): Promise<DriverJobView> {
+    const job = await this.job(driverId, ['picked_up']);
+    if (!job.tryMinutes || !job.arrivedDropAt || job.tryStartedAt) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    const now = new Date();
+    const [moved] = await this.db
+      .update(orders)
+      .set({ tryStartedAt: now, updatedAt: now })
+      .where(and(eq(orders.id, job.id), eq(orders.driverId, driverId), isNull(orders.tryStartedAt)))
+      .returning({ id: orders.id });
+    if (!moved) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    await recordEvent(this.db, job.id, 'try_started', driverId, { minutes: job.tryMinutes }, now);
+    return this.view(driverId);
+  }
+
+  /**
+   * How trying on ended. Kept all: the driver then delivers as usual. Kept nothing: today's failed
+   * delivery and return, with the try fee charged. Kept some: paid as delivered now, with the
+   * cash taken; the job carries on as a return of the pieces.
+   */
+  async tryEnd(driverId: string, input: z.output<typeof tryOutcomeSchema>): Promise<DriverJobView> {
+    const job = await this.job(driverId, ['picked_up']);
+    if (!job.tryStartedAt || job.tryOutcome) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    const now = new Date();
+    const data = { outcome: input.outcome, note: input.note ?? null };
+    if (input.outcome === 'kept_all') {
+      await this.db.update(orders).set({ tryOutcome: 'kept_all', updatedAt: now }).where(and(eq(orders.id, job.id), isNull(orders.tryOutcome)));
+      await recordEvent(this.db, job.id, 'try_outcome', driverId, data, now);
+      return this.view(driverId);
+    }
+    if (input.outcome === 'kept_none') {
+      await this.step(job, driverId, { status: 'failed', failedAt: now, failReason: 'refused', tryOutcome: 'kept_none' }, 'try_outcome', { data, at: now });
+      this.push.seller('failed', job, { reason: 'refused' });
+      return this.view(driverId);
+    }
+    const q = job.quote ? keptSomeQuote(job.quote, input.collected!, job.feePayer) : null;
+    if (!q) throw new ApiError('invalid_input', HttpStatus.UNPROCESSABLE_ENTITY);
+    const rules = await this.finance.rules();
+    await this.step(
+      job,
+      driverId,
+      {
+        status: 'failed',
+        failedAt: now,
+        deliveredAt: now,
+        quote: q,
+        cashCollected: input.collected!,
+        tryOutcome: 'kept_some',
+        tryPiecesBack: input.piecesBack ?? 1,
+      },
+      'try_outcome',
+      {
+        photos: { kind: 'return', ids: input.photoIds },
+        data: { ...data, collected: input.collected, piecesBack: input.piecesBack ?? 1 },
+        at: now,
+        after: async (tx, o) => {
+          await this.finance.onDelivered(tx, o, driverId, rules);
+        },
+      },
+    );
+    this.push.seller('kept_some', job);
+    return this.view(driverId);
   }
 
   /**

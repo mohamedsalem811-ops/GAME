@@ -111,6 +111,8 @@ export interface TrackView {
   readyFrom?: string | null;
   /** Try at the door: how long the driver waits. */
   tryMinutes?: number | null;
+  /** While the customer is trying it on: when the wait started. */
+  tryStartedAt?: string | null;
 }
 
 export const ratingSchema = z.object({

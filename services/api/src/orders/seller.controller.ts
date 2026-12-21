@@ -194,6 +194,14 @@ export class SellerController {
     return this.chat.sendSellerVoice(me.sub, id, audioOf(file));
   }
 
+  /** A voice note for the driver: up to 20 seconds, until pickup. */
+  @Post('orders/:id/note-voice')
+  @HttpCode(200)
+  @VoiceUpload()
+  noteVoice(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: UploadedAudio) {
+    return this.orders.setNoteVoice(me.sub, id, audioOf(file));
+  }
+
   @Post('orders/:id/cancel')
   @HttpCode(200)
   cancel(

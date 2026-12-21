@@ -222,6 +222,10 @@ export const ORDER_EVENTS = [
   'held',
   /** A held order went to drivers. */
   'released_hold',
+  /** Trying on at the door: started, then how it ended, then the shop's answer to "kept some". */
+  'try_started',
+  'try_outcome',
+  'kept_some_answer',
 ] as const;
 export type OrderEventType = (typeof ORDER_EVENTS)[number];
 
@@ -277,8 +281,12 @@ export interface DriverJobView {
   transfer: { amount: Dirhams; confirmed: boolean; mustConfirm: boolean } | null;
   parcel: { size: ParcelSize; pieces: number; weightKg: number; description: string | null };
   notes: string | null;
+  /** The shop's voice note for this order. */
+  noteVoice?: import('./chat').VoiceView | null;
   photos: { id: string; kind: string; url: string }[];
   handling?: import('./orders').HandlingOption[];
+  /** Try at the door: the wait the shop paid for, and how far along it is. */
+  tryAtDoor?: { minutes: number; startedAt: string | null; outcome: import('./orders').TryOutcome | null } | null;
 }
 
 /** The driver assigned to an order, as the seller and staff see them. */

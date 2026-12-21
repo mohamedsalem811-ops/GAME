@@ -78,6 +78,7 @@ export const LEDGER_KINDS = [
   'claim',
   'launch_bonus',
   'target_bonus',
+  'try_fee',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
@@ -91,6 +92,7 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   cancellation_fee: ['رسوم إلغاء', 'Cancellation fee'],
   return_fee: ['رسوم إرجاع', 'Return fee'],
   waiting_fee: ['رسوم انتظار', 'Waiting fee'],
+  try_fee: ['رسوم القياس عند الباب', 'Try-at-the-door fee'],
   settlement: ['تسوية في المكتب', 'Settled at the office'],
   payout: ['سحب من المكتب', 'Collected at the office'],
   deposit: ['إيداع في البنك', 'Bank deposit'],

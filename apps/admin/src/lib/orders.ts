@@ -125,6 +125,14 @@ function eventText(L: L, e: OrderEventView): string {
       const at = until ? new Date(until).toLocaleString('en-GB', { timeZone: 'Africa/Tripoli', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
       return L(`المحل مقفل: مجدول حتى ${at}`, `Shop closed: scheduled until ${at}`);
     }
+    case 'try_started': return L('بدأ الزبون القياس عند الباب', 'The customer started trying it on');
+    case 'try_outcome': {
+      const t = (e.data ?? {}) as { outcome?: string; collected?: number; piecesBack?: number };
+      if (t.outcome === 'kept_all') return L('القياس: أخذ كل شيء', 'Try-on: kept everything');
+      if (t.outcome === 'kept_none') return L('القياس: لم يأخذ شيئًا', 'Try-on: kept nothing');
+      return L(`القياس: أخذ جزءًا ودفع ${(t.collected ?? 0) / 1000} د.ل، ${t.piecesBack ?? 1} قطع راجعة`, `Try-on: kept part, paid LYD ${(t.collected ?? 0) / 1000}, ${t.piecesBack ?? 1} piece(s) back`);
+    }
+    case 'kept_some_answer': return (e.data as { accept?: boolean } | null)?.accept ? L('وافق التاجر على المبلغ', 'The seller accepted the amount') : L('اعترض التاجر على المبلغ (تذكرة)', 'The seller disputed the amount (ticket)');
     case 'released_hold': return L('حان وقته: أُرسل للسائقين', 'Its time came: sent to drivers');
     case 'step_refused': {
       const r = (e.data ?? {}) as { step?: string; code?: string };

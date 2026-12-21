@@ -20,6 +20,7 @@ import {
   FEE_PAYERS,
   GeoPolygon,
   HandlingOption,
+  TryOutcome,
   ShopHours,
   OFFER_STATUSES,
   ORDER_EVENTS,
@@ -326,6 +327,18 @@ export const orders = pgTable(
     readyFrom: timestamp('ready_from', { withTimezone: true }),
     /** How to handle the parcel: fragile, no opening, try on and so on. */
     handling: text('handling').array().$type<HandlingOption[]>().notNull().default(sql`'{}'::text[]`),
+    /** The shop's voice note for the driver, up to 20 seconds. */
+    noteVoiceKey: text('note_voice_key'),
+    noteVoiceSeconds: doublePrecision('note_voice_seconds'),
+    /** Try at the door: the minutes and the fee chosen when ordering, when it started and how it ended. */
+    tryMinutes: integer('try_minutes'),
+    tryFee: integer('try_fee'),
+    tryStartedAt: timestamp('try_started_at', { withTimezone: true }),
+    tryOutcome: text('try_outcome').$type<TryOutcome>(),
+    /** Kept some: pieces coming back, and the shop's answer to the amount (else accepted after the set hours). */
+    tryPiecesBack: integer('try_pieces_back'),
+    keptSomeAnswer: text('kept_some_answer').$type<'accepted' | 'disputed'>(),
+    keptSomeAnsweredAt: timestamp('kept_some_answered_at', { withTimezone: true }),
 
     recipientName: text('recipient_name').notNull(),
     recipientPhone: text('recipient_phone').notNull(),

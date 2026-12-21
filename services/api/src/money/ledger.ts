@@ -107,7 +107,14 @@ const minutes = (from: Date | null, to: Date | null) => (from && to ? Math.max(0
 
 /** Waiting past the free minutes at the seller and at the recipient, each counted on its own. */
 export function waitingFeeFor(o: OrderRow, end: Date | null, pricing: PricingSettings): number {
-  return waitingFee(Math.floor(minutes(o.arrivedPickupAt, o.pickedUpAt)), pricing) + waitingFee(Math.floor(minutes(o.arrivedDropAt, end)), pricing);
+  // The minutes the shop paid for as a try-on wait are not waiting too.
+  const tried = o.tryStartedAt && o.tryMinutes ? o.tryMinutes : 0;
+  return waitingFee(Math.floor(minutes(o.arrivedPickupAt, o.pickedUpAt)), pricing) + waitingFee(Math.floor(Math.max(0, minutes(o.arrivedDropAt, end) - tried)), pricing);
+}
+
+/** The try-at-the-door wait, charged once the customer has tried it on, whatever they kept. */
+export function tryFeeFor(o: OrderRow): number {
+  return o.tryStartedAt && o.tryFee ? o.tryFee : 0;
 }
 
 export function returnFeeFor(o: OrderRow, pricing: PricingSettings): number {

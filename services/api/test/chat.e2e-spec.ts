@@ -296,4 +296,22 @@ describeDb('chat: seller with driver, driver with recipient (e2e)', () => {
     const sent = (await http().post(`/api/public/track/${token}/chat/voice`).attach('audio', short, 'v.webm').expect(200)).body;
     expect(sent.messages.at(-1)).toMatchObject({ from: 'recipient', kind: 'voice', mine: true });
   });
+
+  it('keeps one shop voice note for the driver, cut at 20 seconds, until pickup', async () => {
+    await pool.query(`update orders set status = 'cancelled' where status in ('pending', 'assigned', 'picked_up')`);
+    const order = await assigned('A');
+    const first = (await http().post(`/api/seller/orders/${order.id}/note-voice`).set('Authorization', seller).attach('audio', tone(25, 'm4a'), 'v.m4a').expect(200)).body;
+    expect(first.seconds).toBeLessThanOrEqual(20);
+    expect(first.seconds).toBeGreaterThan(19);
+    const second = (await http().post(`/api/seller/orders/${order.id}/note-voice`).set('Authorization', seller).attach('audio', tone(3, 'webm'), 'v.webm').expect(200)).body;
+    expect(second.seconds).toBeLessThan(4);
+    const job = (await http().get('/api/driver/work').set('Authorization', d.A.auth).expect(200)).body.job;
+    expect(job.noteVoice.seconds).toBe(second.seconds);
+    await http().get(new URL(job.noteVoice.url).pathname + new URL(job.noteVoice.url).search).expect(200);
+    // Only the shop that owns the order, and only before pickup.
+    await http().post(`/api/seller/orders/${order.id}/note-voice`).set('Authorization', d.A.auth).attach('audio', tone(3, 'webm'), 'v.webm').expect(403);
+    await pool.query(`update orders set status = 'picked_up' where id = $1`, [order.id]);
+    await http().post(`/api/seller/orders/${order.id}/note-voice`).set('Authorization', seller).attach('audio', tone(3, 'webm'), 'v.webm').expect(409);
+    await pool.query(`update orders set status = 'cancelled' where id = $1`, [order.id]);
+  });
 });

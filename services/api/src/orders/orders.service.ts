@@ -1,3 +1,4 @@
+import { VoiceService } from '../voice/voice.service';
 import { AddressesService } from './addresses.service';
 import { FeaturesService } from '../features/features.service';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -29,7 +30,11 @@ import {
   handlingClash,
   shopNextOpening,
   shopOpenAt,
+  ORDER_VOICE_MAX_SECONDS,
 } from '@wasly/shared';
+
+/** Before pickup: the driver still needs the directions. */
+const NOTE_VOICE_STATUSES: OrderStatus[] = ['awaiting_location', 'pending', 'assigned'];
 import { requireTerms } from '../privacy/legal';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
@@ -102,6 +107,16 @@ export function toOrderView(o: OrderRow, zoneNames?: Map<string, ZoneRow>, photo
     /** Held until then (the shop opens); no driver is looked for before it. */
     readyFrom: o.readyFrom,
     handling: o.handling,
+    tryAtDoor: o.tryMinutes
+      ? {
+          minutes: o.tryMinutes,
+          fee: o.tryFee ?? 0,
+          startedAt: o.tryStartedAt,
+          outcome: o.tryOutcome,
+          piecesBack: o.tryPiecesBack,
+          answer: o.keptSomeAnswer,
+        }
+      : null,
   };
 }
 
@@ -123,6 +138,7 @@ export class OrdersService {
     private readonly geocode: GeocodeService,
     private readonly features: FeaturesService,
     private readonly addresses: AddressesService,
+    private readonly voice: VoiceService,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -141,6 +157,8 @@ export class OrdersService {
       complete: !!(user.name && profile?.shopName),
       /** The next build's switches for this shop; an app shows only what is on. */
       features: await this.features.flags(sellerId),
+      /** What each try-on wait costs the shop, from Settings. */
+      tryFees: await this.features.settings().then((f) => ({ 5: f.numbers.tryFee5, 10: f.numbers.tryFee10 })),
     };
   }
 
@@ -309,6 +327,16 @@ export class OrdersService {
       handling = req.handling ?? pickup.handling;
       if (handlingClash(handling)) throw new ApiError('handling_clash', HttpStatus.UNPROCESSABLE_ENTITY);
     }
+    // Trying on at the door: a paid wait, for cash orders only, so a part kept is paid at the door.
+    let tryMinutes: number | null = null;
+    let tryFee: number | null = null;
+    if (handling.includes('try_on')) {
+      if (!(await this.features.on('tryAtDoor', sellerId))) throw new ApiError('feature_off', HttpStatus.FORBIDDEN);
+      if (!req.tryMinutes || req.paymentMethod !== 'cash') throw new ApiError('invalid_input', HttpStatus.UNPROCESSABLE_ENTITY);
+      const n = (await this.features.settings()).numbers;
+      tryMinutes = req.tryMinutes;
+      tryFee = tryMinutes === 5 ? n.tryFee5 : n.tryFee10;
+    }
     const codeFrom = await this.deliveryCodeFrom();
     const deliveryCode = req.goodsAmount >= codeFrom ? String(randomInt(0, 10_000)).padStart(4, '0') : null;
 
@@ -348,6 +376,8 @@ export class OrdersService {
           deliveryCode,
           readyFrom,
           handling,
+          tryMinutes,
+          tryFee,
         })
         .returning();
       await this.photos.attach(tx, inserted[0].id, sellerId, 'parcel', req.photoIds);
@@ -413,6 +443,28 @@ export class OrdersService {
   }
 
   /** Free until a driver accepts; after that the cancellation fee applies; after pickup it is too late. */
+  /**
+   * The shop's voice note for the driver, up to 20 seconds. Until pickup it can be recorded
+   * again; the new one replaces the old.
+   */
+  async setNoteVoice(sellerId: string, id: string, audio: Buffer) {
+    const [o] = await this.db.select().from(orders).where(and(eq(orders.id, id), eq(orders.sellerId, sellerId)));
+    if (!o) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (!NOTE_VOICE_STATUSES.includes(o.status)) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    const stored = await this.voice.store(audio, ORDER_VOICE_MAX_SECONDS);
+    const [moved] = await this.db
+      .update(orders)
+      .set({ noteVoiceKey: stored.key, noteVoiceSeconds: stored.seconds, updatedAt: new Date() })
+      .where(and(eq(orders.id, id), inArray(orders.status, NOTE_VOICE_STATUSES)))
+      .returning({ id: orders.id });
+    if (!moved) {
+      await this.voice.remove(stored.key).catch(() => undefined);
+      throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    }
+    if (o.noteVoiceKey) await this.voice.remove(o.noteVoiceKey).catch(() => undefined);
+    return this.voice.view(stored.key, stored.seconds);
+  }
+
   async cancel(sellerId: string, id: string, reason?: string) {
     const settings = await this.pricing.settings();
     const row = await this.db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.sellerId, sellerId)) });
@@ -541,7 +593,10 @@ export class OrdersService {
     const zones = new Map(ctx.zones.map((z) => [z.id, z]));
     const photos = await this.photos.forOrders(rows.map((o) => o.id));
     const drivers = await this.drivers(rows.map((o) => o.driverId).filter((id): id is string => !!id));
-    return rows.map((o) => toOrderView(o, zones, photos.get(o.id), o.driverId ? (drivers.get(o.driverId) ?? null) : null));
+    return rows.map((o) => ({
+      ...toOrderView(o, zones, photos.get(o.id), o.driverId ? (drivers.get(o.driverId) ?? null) : null),
+      noteVoice: o.noteVoiceKey && o.noteVoiceSeconds ? this.voice.view(o.noteVoiceKey, o.noteVoiceSeconds) : null,
+    }));
   }
 
   private async drivers(ids: string[]): Promise<Map<string, AssignedDriver>> {

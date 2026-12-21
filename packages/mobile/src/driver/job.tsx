@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Image } from 'expo-image';
+import { VoicePlayer } from '../voice';
 import { router } from 'expo-router';
 import { distanceMeters, DriverJobView, errorMessage, FAIL_REASONS, HANDLING_LABELS, HandlingOption, PhotoKind, FAIL_REASONS_NEEDING_WAIT, FailReason, RELEASE_REASONS, ReleaseReason, toLyd } from '@wasly/shared';
 import { Button, Card, Chip, Field, Icon, Money, Row, StatusBadge, SwipeToConfirm, Toggle, Txt, useTheme } from '../ds';
@@ -240,13 +241,14 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.handling?.length ? <HandlingBanner handling={job.handling} /> : null}
 
-      {toSeller && (job.pickup.note || job.pickup.storefrontUrl || (job.status === 'assigned' && job.notes)) ? (
+      {toSeller && (job.pickup.note || job.pickup.storefrontUrl || job.noteVoice || (job.status === 'assigned' && job.notes)) ? (
         <Card>
           <Txt variant="label" tone="muted">{L('عند الاستلام', 'At pickup')}</Txt>
           <Row style={{ alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: space.xs }}>
               {job.pickup.note ? <Txt variant="bodyStrong">📝 {job.pickup.note}</Txt> : null}
               {job.status === 'assigned' && job.notes ? <Txt>{job.notes}</Txt> : null}
+              {job.status === 'assigned' && job.noteVoice ? <VoicePlayer voice={job.noteVoice} /> : null}
             </View>
             {job.pickup.storefrontUrl ? (
               <Image source={{ uri: job.pickup.storefrontUrl }} style={{ width: 96, height: 96, borderRadius: radii.md }} accessibilityLabel={L('واجهة المحل', 'Storefront')} />
@@ -277,7 +279,15 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
       ) : null}
 
       {job.status === 'picked_up' ? (
-        job.arrivedDropAt ? (
+        job.arrivedDropAt && job.tryAtDoor && !job.tryAtDoor.outcome ? (
+          <TryStep
+            key="try"
+            job={job}
+            busy={busy}
+            onStart={() => send<DriverJobView>('try-start').then((r) => r && r !== NETWORK && onChange(r))}
+            onOutcome={(body) => send<DriverJobView>('try-outcome', body).then((r) => r && r !== NETWORK && onChange(r))}
+          />
+        ) : job.arrivedDropAt ? (
           <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number; bonus?: number }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
             if (r && r !== 'queued') {
               onChange(null);
@@ -571,6 +581,87 @@ function ReturnStep({ busy, onSubmit }: { busy: boolean; onSubmit: (p: StepPhoto
         <SwipeToConfirm label={busy ? L('لحظة…', 'One moment…') : L('اسحب: أرجعت الطرد', 'Swipe: parcel returned')} onConfirm={() => !busy && onSubmit(stepPhotos(uploads))} />
       ) : null}
       <WaitingPhotos uploads={uploads} />
+    </Card>
+  );
+}
+
+/* ---- Try at the door: the paid wait, then how it ended ---- */
+
+function TryStep({
+  job,
+  busy,
+  onStart,
+  onOutcome,
+}: {
+  job: DriverJobView;
+  busy: boolean;
+  onStart: () => void;
+  onOutcome: (body: { outcome: 'kept_all' | 'kept_some' | 'kept_none'; collected?: number; piecesBack?: number; photoIds?: string[] }) => void;
+}) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const t = job.tryAtDoor!;
+  const [now, setNow] = useState(Date.now());
+  const [some, setSome] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [pieces, setPieces] = useState('1');
+  const uploads = usePhotoUploads('return', 3);
+  useEffect(() => {
+    if (!t.startedAt) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [t.startedAt]);
+
+  if (!t.startedAt) {
+    return (
+      <Card>
+        <Txt variant="bodyStrong">{L(`الزبون يقدر يقيس: تنتظره ${t.minutes} دقائق`, `The customer may try it on: you wait ${t.minutes} minutes`)}</Txt>
+        <Txt variant="small" tone="muted">{L('هذا الانتظار مدفوع من المتجر، وتأخذ نصيبك منه.', 'The shop pays for this wait, and you get your share.')}</Txt>
+        <Button icon="play" busy={busy} title={L('بدأ القياس', 'Trying on started')} onPress={onStart} />
+      </Card>
+    );
+  }
+
+  const left = Math.max(0, new Date(t.startedAt).getTime() + t.minutes * 60_000 - now) / 1000;
+  const clock = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  const warn = left <= 60;
+  const collected = Math.round(Number(amount.replace(',', '.')) * 1000);
+  const someReady = amount.trim() !== '' && Number.isFinite(collected) && collected >= 0 && uploads.ids.length > 0 && !uploads.uploading;
+
+  return (
+    <Card>
+      <View style={{ backgroundColor: warn ? colors.warningSoft : colors.brandSoft, borderRadius: radii.md, padding: space.md, alignItems: 'center' }} accessibilityLiveRegion="polite">
+        <Txt variant="title">{clock}</Txt>
+        <Txt variant="small">
+          {left === 0 ? L('انتهى وقت القياس', 'Trying-on time is up') : warn ? L('باقي دقيقة واحدة', 'One minute left') : L('وقت القياس', 'Trying-on time')}
+        </Txt>
+      </View>
+      {!some ? (
+        <>
+          <Button icon="check" busy={busy} title={L('أخذ كل شيء', 'Kept everything')} onPress={() => onOutcome({ outcome: 'kept_all' })} />
+          <Button variant="secondary" icon="parcel" title={L('أخذ جزءًا', 'Kept some')} onPress={() => setSome(true)} />
+          <Button variant="ghost" icon="undo" busy={busy} title={L('لم يأخذ شيئًا', 'Kept nothing')} onPress={() => onOutcome({ outcome: 'kept_none' })} />
+        </>
+      ) : (
+        <>
+          <Field
+            label={L(`المبلغ الذي دفعه الزبون (من ${toLyd(job.cashToCollect)} د.ل)`, `Cash the customer paid (out of LYD ${toLyd(job.cashToCollect)})`)}
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="decimal-pad"
+          />
+          <Field label={L('كم قطعة ترجع للمتجر؟', 'How many pieces go back to the shop?')} value={pieces} onChangeText={setPieces} keyboardType="number-pad" />
+          <PhotoPicker uploads={uploads} cameraOnly hint={L('صوّر ما يرجع للمتجر، من الكاميرا فقط.', 'Photograph what goes back to the shop, camera only.')} />
+          <Button
+            busy={busy}
+            disabled={!someReady}
+            title={L('تأكيد: أخذ جزءًا', 'Confirm: kept some')}
+            onPress={() => onOutcome({ outcome: 'kept_some', collected, piecesBack: Math.max(1, Math.round(Number(pieces) || 1)), photoIds: uploads.ids })}
+          />
+          <Button variant="ghost" title={L('رجوع', 'Back')} onPress={() => setSome(false)} />
+        </>
+      )}
+      <Txt variant="small" tone="muted">{lang === 'ar' ? 'بعد «أخذ جزءًا» أو «لم يأخذ شيئًا» ترجع القطع للمتجر بخطوة الإرجاع العادية.' : 'After “kept some” or “kept nothing”, bring the pieces back to the shop with the usual return step.'}</Txt>
     </Card>
   );
 }
