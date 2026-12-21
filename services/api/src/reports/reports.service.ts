@@ -71,6 +71,18 @@ export class ReportsService {
       select extract(hour from o.created_at at time zone ${TZ})::int as h, count(*) as n from orders o where ${o} group by 1`);
     const hours = Array.from({ length: 24 }, (_, h) => num(hourRows.find((r) => num(r.h) === h)?.n));
 
+    const weekRows = await this.rows<{ d: number; h: number; n: number }>(sql`
+      select ((extract(dow from o.created_at at time zone ${TZ})::int + 1) % 7) as d, extract(hour from o.created_at at time zone ${TZ})::int as h, count(*) as n
+      from orders o where ${o} group by 1, 2`);
+    const week = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
+    for (const r of weekRows) week[num(r.d)][num(r.h)] = num(r.n);
+
+    const noDriver = await this.rows<{ id: string | null; name_ar: string | null; name_en: string | null; orders: number }>(sql`
+      select z.id, z.name_ar, z.name_en, count(*) as orders
+      from orders o left join zones z on z.id = o.pickup_zone_id
+      where ${o} and o.status = 'cancelled' and o.no_driver_at is not null and o.driver_id is null
+      group by z.id, z.name_ar, z.name_en order by orders desc`);
+
     const zones = await this.rows<{ id: string | null; name_ar: string | null; name_en: string | null; orders: number; delivered: number }>(sql`
       select z.id, z.name_ar, z.name_en, count(*) as orders, count(*) filter (where o.status = 'delivered') as delivered
       from orders o left join zones z on z.id = o.drop_zone_id where ${o}
@@ -161,6 +173,8 @@ export class ReportsService {
         revenue: withMoney ? num(d.revenue) : null,
       })),
       hours,
+      week,
+      noDriver: noDriver.map((z) => ({ id: z.id, nameAr: z.name_ar, nameEn: z.name_en, orders: num(z.orders) })),
       zones: zones.map((z) => ({ id: z.id, nameAr: z.name_ar, nameEn: z.name_en, orders: num(z.orders), delivered: num(z.delivered) })),
       sellers: sellers.map((s) => ({ id: s.id, name: s.name, orders: num(s.orders), delivered: num(s.delivered), deliveryValue: withMoney ? num(s.delivery_value) : 0 })),
       drivers: drivers.map((d) => ({

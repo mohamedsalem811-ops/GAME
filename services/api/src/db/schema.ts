@@ -51,8 +51,7 @@ import {
   CLAIM_REASONS,
   CLAIM_STATUSES,
   CLAIM_PAYERS,
-  COLLECTION_STATUSES,
-} from '@wasly/shared';
+  COLLECTION_STATUSES, type CardKind, type ShopMonth } from '@wasly/shared';
 
 export const roleEnum = pgEnum('role', ROLES);
 export const userStatusEnum = pgEnum('user_status', ['active', 'pending', 'suspended']);
@@ -157,6 +156,8 @@ export const driverProfiles = pgTable(
     cashOwed: integer('cash_owed').notNull().default(0),
     /** Since when the driver has owed cash: the settlement deadline counts from here. */
     cashOwedSince: timestamp('cash_owed_since', { withTimezone: true }),
+    /** The driver lets their milestone cards show the full name; otherwise the first name only. */
+    cardFullName: boolean('card_full_name').notNull().default(false),
     ...timestamps,
   },
   // Dispatch looks for online drivers near a pickup.
@@ -937,4 +938,23 @@ export const phoneShops = pgTable(
     firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.phone, t.sellerId] })],
+);
+
+/** Cards worth sharing: a shop's month, and milestones. Each is earned once; the link is its only key. */
+export const shareCards = pgTable(
+  'share_cards',
+  {
+    token: text('token').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<CardKind>().notNull(),
+    /** YYYY-MM, the week's Saturday, or the count. */
+    period: text('period').notNull(),
+    /** A month's numbers as they stood when the card was made. */
+    month: jsonb('month').$type<ShopMonth>(),
+    earnedAt: timestamp('earned_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('share_cards_once_idx').on(t.userId, t.kind, t.period), index('share_cards_earned_idx').on(t.earnedAt)],
 );

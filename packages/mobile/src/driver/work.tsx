@@ -16,6 +16,7 @@ import { JobCard } from './job';
 import { onPush } from '../push-token';
 import { router } from 'expo-router';
 import { CashStrip } from './money';
+import { DemandCard } from './demand';
 import { CollectionCard } from './collection';
 import { MapPin, PinMap } from '../pin-map';
 
@@ -55,7 +56,7 @@ const km = (m: number) => (m < 1000 ? `${Math.round(m / 50) * 50}` : (m / 1000).
  * Online and offline, offers and the order in hand. While online the app asks the
  * server every few seconds for an offer (push notifications replace this later).
  */
-export function WorkPanel() {
+export function WorkPanel({ demand = false }: { demand?: boolean }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   const { request } = useAuth();
@@ -274,6 +275,8 @@ export function WorkPanel() {
           {notice.text}
         </Txt>
       ) : null}
+      {/* Between orders only: where to wait for the next one. */}
+      {demand && online && !work.job ? <DemandCard /> : null}
       {work.offer ? <OfferModal offer={work.offer} onAccept={accept} onReject={reject} onTimeout={() => setWork((w) => (w ? { ...w, offer: null } : w))} /> : null}
     </>
   );

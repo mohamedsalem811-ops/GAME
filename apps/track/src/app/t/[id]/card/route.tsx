@@ -1,6 +1,6 @@
 import type { TrackView } from '@wasly/shared';
 import { getTrack, TOKEN_RE } from '@/lib/api';
-import { cardSize, CardSize, Check, durationParts, Footer, INK, LINE, lyd, MUTED, Pieces, render, Road, Rtl, Shop, SOFT, Stars, VOLT, whenParts } from '@/lib/card-kit';
+import { cardSize, CardSize, Check, durationParts, Footer, INK, LINE, lyd, MUTED, Pieces, render, Road, Rtl, Shop, ShopChip, SOFT, Stars, VOLT, Watermark, whenParts } from '@/lib/card-kit';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params;
   const t = TOKEN_RE.test(id) ? await getTrack(id) : null;
   if (!t) return new Response('Not found', { status: 404 });
-  const size = cardSize(req);
+  // The order cards come in two sizes only.
+  const size = cardSize(req) === 'story' ? 'story' : 'link';
   if (t.status === 'delivered') return render(size === 'story' ? <DeliveredStory t={t} /> : <DeliveredLink t={t} />, size);
   if (['finding_driver', 'to_pickup', 'on_the_way', 'arrived'].includes(t.stage)) return render(<OnTheWay t={t} size={size} />, size, 300);
   return new Response('Not found', { status: 404 });
@@ -28,38 +29,6 @@ function took(t: TrackView): number | null {
   if (!done || !times.length) return null;
   const minutes = (Date.parse(done) - Math.min(...times)) / 60_000;
   return minutes > 0 && minutes <= BRAG_MINUTES ? minutes : null;
-}
-
-/** The mark's wheel, oversized and soft in the corner: the card's texture. */
-function Watermark({ size, bottom, color = VOLT }: { size: number; bottom: number; color?: string }) {
-  return (
-    <div style={{ display: 'flex', position: 'absolute', bottom, left: -size * 0.35, opacity: 0.06 }}>
-      <svg width={size} height={size} viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="38" fill="none" stroke={color} strokeWidth="16" />
-        <circle cx="50" cy="50" r="11" fill={color} />
-      </svg>
-    </div>
-  );
-}
-
-function ShopChip({ shop, dark = false, size = 30 }: { shop: string; dark?: boolean; size?: number }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'row-reverse',
-        alignItems: 'center',
-        gap: size * 0.45,
-        padding: `${size * 0.35}px ${size * 0.8}px`,
-        borderRadius: size * 2,
-        background: dark ? 'rgba(15,20,10,0.08)' : 'rgba(255,255,255,0.06)',
-        border: `2px solid ${dark ? 'rgba(15,20,10,0.18)' : LINE}`,
-      }}
-    >
-      <Shop size={size * 1.15} color={dark ? INK : VOLT} />
-      <Rtl text={shop} size={size} color={dark ? INK : '#FFFFFF'} />
-    </div>
-  );
 }
 
 /* ---- Delivered ---- */

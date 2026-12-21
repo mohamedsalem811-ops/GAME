@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Platform, View } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
-import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polygon, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useTheme } from './ds';
 import { radii } from './ds/tokens';
 
@@ -69,6 +69,44 @@ export function PinMap({ pins, showsMe = false, height = 180 }: { pins: MapPin[]
       >
         {shown.map((p) => (
           <Marker key={p.kind} coordinate={{ latitude: p.lat, longitude: p.lng }} title={p.label} pinColor={color[p.kind]} tracksViewChanges={false} />
+        ))}
+      </MapView>
+    </View>
+  );
+}
+
+/** A zone's outline ([lng, lat] pairs, as drawn in the dashboard) with its fill. */
+export interface ZoneShade {
+  id: string;
+  ring: number[][];
+  fill: string;
+  stroke: string;
+}
+
+/** The service zones, shaded, framed to fit the ones given in `focus` (all when empty). */
+export function ZoneMap({ zones, focus = [], height = 260, label }: { zones: ZoneShade[]; focus?: string[]; height?: number; label: string }) {
+  const { colors } = useTheme();
+  if (!inAppMap || !zones.length) return null;
+  const framed = zones.filter((z) => focus.includes(z.id));
+  const pts = (framed.length ? framed : zones).flatMap((z) => z.ring);
+  const lngs = pts.map((p) => p[0]);
+  const lats = pts.map((p) => p[1]);
+  const [w, e, s, n] = [Math.min(...lngs), Math.max(...lngs), Math.min(...lats), Math.max(...lats)];
+  return (
+    <View style={{ height, borderRadius: radii.lg, overflow: 'hidden', borderWidth: 1, borderColor: colors.border }}>
+      <MapView
+        provider={PROVIDER_GOOGLE}
+        style={{ flex: 1 }}
+        initialRegion={{ latitude: (s + n) / 2, longitude: (w + e) / 2, latitudeDelta: Math.max(0.05, (n - s) * 1.3), longitudeDelta: Math.max(0.05, (e - w) * 1.3) }}
+        showsUserLocation
+        showsMyLocationButton={false}
+        toolbarEnabled={false}
+        rotateEnabled={false}
+        pitchEnabled={false}
+        accessibilityLabel={label}
+      >
+        {zones.map((z) => (
+          <Polygon key={z.id} coordinates={z.ring.map(([longitude, latitude]) => ({ latitude, longitude }))} fillColor={z.fill} strokeColor={z.stroke} strokeWidth={1} />
         ))}
       </MapView>
     </View>

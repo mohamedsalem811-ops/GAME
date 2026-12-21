@@ -54,3 +54,10 @@ export async function getTrack(token: string): Promise<import('@wasly/shared').T
   if (!res?.ok) return null;
   return res.json();
 }
+
+export async function getCard(token: string): Promise<import('@wasly/shared').CardView | null> {
+  if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null;
+  const res = await apiFetch(`public/cards/${token}`).catch(() => null);
+  if (!res?.ok) return null;
+  return res.json();
+}

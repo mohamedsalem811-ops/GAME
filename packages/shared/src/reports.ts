@@ -73,6 +73,10 @@ export interface ReportView {
   days: ReportDay[];
   /** Orders by hour of day in Tripoli, 0–23. */
   hours: number[];
+  /** Orders by weekday (0 = Saturday) and hour, for planning shifts. */
+  week: number[][];
+  /** Pickup zones where orders were cancelled after no driver was found, the most first. */
+  noDriver: { id: string | null; nameAr: string | null; nameEn: string | null; orders: number }[];
   zones: { id: string | null; nameAr: string | null; nameEn: string | null; orders: number; delivered: number }[];
   sellers: { id: string; name: string | null; orders: number; delivered: number; deliveryValue: Dirhams }[];
   drivers: { id: string; name: string | null; phone: string; delivered: number; failed: number; rating: number | null; earnings: Dirhams; onTheRoad: number | null; sentLater: number }[];

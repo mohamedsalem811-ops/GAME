@@ -1,3 +1,4 @@
+import { CardsService } from '../reports/cards.service';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, eq, exists, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -55,6 +56,7 @@ export class JobService {
     private readonly tracking: TrackingService,
     private readonly finance: FinanceService,
     private readonly places: PlacesService,
+    private readonly cards: CardsService,
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
@@ -135,6 +137,7 @@ export class JobService {
       },
     );
     this.push.seller('delivered', job);
+    this.cards.afterDelivery(job.sellerId, driverId);
     if (bonus.target) this.push.targetReached(driverId, rules.incentives.daily.deliveries, bonus.target);
     // A saved door: the driver may leave a tip for the next driver.
     return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, bonus: bonus.launch + bonus.target, cashCollected: cash, canTip: !!job.dropPlaceId };
@@ -194,6 +197,7 @@ export class JobService {
       after: keptSome ? undefined : (tx, o) => this.finance.onReturned(tx, o, driverId, rules),
     });
     this.push.seller('returned', job);
+    if (keptSome) this.cards.afterDelivery(job.sellerId, driverId);
     return { status };
   }
 

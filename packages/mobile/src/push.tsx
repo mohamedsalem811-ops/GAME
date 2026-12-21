@@ -100,6 +100,7 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
       else if (data.type === 'chat' && data.orderId && data.thread) {
         router.push((app === 'seller' ? `/orders/${data.orderId}/chat` : `/chat/${data.orderId}/${data.thread}`) as never);
       } else if (data.type === 'money') router.push('/money' as never);
+      else if (data.type === 'card') router.push('/cards' as never);
       else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
       else if (app === 'driver') router.push('/home' as never);
     };

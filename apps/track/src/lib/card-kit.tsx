@@ -22,9 +22,12 @@ export const MUTED = '#9AA38C';
 export const SOFT = '#D9DECF';
 export const LINE = '#2A3322';
 
-export const SIZES = { link: { width: 1200, height: 630 }, story: { width: 1080, height: 1920 } } as const;
+export const SIZES = { link: { width: 1200, height: 630 }, post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 } } as const;
 export type CardSize = keyof typeof SIZES;
-export const cardSize = (req: Request): CardSize => (new URL(req.url).searchParams.get('size') === 'story' ? 'story' : 'link');
+export const cardSize = (req: Request): CardSize => {
+  const size = new URL(req.url).searchParams.get('size');
+  return size === 'story' || size === 'post' ? size : 'link';
+};
 
 export async function render(el: ReactElement, size: CardSize, maxAge = 3600) {
   const [bold, regular] = await fonts;
@@ -81,6 +84,38 @@ export function Mark({ size, color = VOLT, hub = '#FFFFFF' }: { size: number; co
       <circle {...M.hub} fill={hub} />
       <path d={M.speed} stroke={color} strokeWidth={M.speedWidth} strokeLinecap="round" />
     </svg>
+  );
+}
+
+/** The mark's wheel, oversized and soft in the corner: the card's texture. */
+export function Watermark({ size, bottom, color = VOLT }: { size: number; bottom: number; color?: string }) {
+  return (
+    <div style={{ display: 'flex', position: 'absolute', bottom, left: -size * 0.35, opacity: 0.06 }}>
+      <svg width={size} height={size} viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="38" fill="none" stroke={color} strokeWidth="16" />
+        <circle cx="50" cy="50" r="11" fill={color} />
+      </svg>
+    </div>
+  );
+}
+
+export function ShopChip({ shop, dark = false, size = 30 }: { shop: string; dark?: boolean; size?: number }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'row-reverse',
+        alignItems: 'center',
+        gap: size * 0.45,
+        padding: `${size * 0.35}px ${size * 0.8}px`,
+        borderRadius: size * 2,
+        background: dark ? 'rgba(15,20,10,0.08)' : 'rgba(255,255,255,0.06)',
+        border: `2px solid ${dark ? 'rgba(15,20,10,0.18)' : LINE}`,
+      }}
+    >
+      <Shop size={size * 1.15} color={dark ? INK : VOLT} />
+      <Rtl text={shop} size={size} color={dark ? INK : '#FFFFFF'} />
+    </div>
   );
 }
 

@@ -7,6 +7,7 @@ import { useAuth } from '../auth';
 import { useI18n, useL } from '../i18n';
 import { SellerOrder, useLoad, useSellerApi } from './data';
 import { statusText, zoneName } from './labels';
+import { featuresOf } from '../features';
 import { useSupportUnread } from '../support';
 
 const go = (href: string) => router.push(href as never);
@@ -150,6 +151,10 @@ export function SellerHomeScreen() {
             <OrderCard key={o.id} o={o} />
           ))}
         </Section>
+      ) : null}
+
+      {featuresOf(profile.data).shopCards ? (
+        <Button variant="secondary" icon="image" title={L('بطاقاتي للمشاركة', 'My cards to share')} onPress={() => go('/cards')} />
       ) : null}
 
       <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }}>

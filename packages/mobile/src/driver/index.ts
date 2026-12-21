@@ -4,3 +4,4 @@ export { DriverHomeScreen } from './home';
 export { LOCATION_TASK } from './location';
 export { DriverChatScreen } from './chat';
 export { DriverMoneyScreen } from './money';
+export { DriverCardsScreen } from './cards';

@@ -316,6 +316,13 @@
       "when": 1797885049167,
       "tag": "0044_delivery_windows",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797890720024,
+      "tag": "0045_share_cards",
+      "breakpoints": true
     }
   ]
 }

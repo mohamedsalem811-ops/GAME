@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
+import { cardTitle, type CardKind, ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
 import { DB, Db } from '../db/database';
 import { OrderRow, pushTokens } from '../db/schema';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
@@ -158,6 +158,22 @@ export class PushService {
           body: t(`${deliveries} توصيلة اليوم: أضفنا ${toLyd(amount)} د.ل مكافأة إلى أرباحك.`, `${deliveries} deliveries today: we added a ${toLyd(amount)} LYD bonus to your earnings.`)(lang),
         }),
         { type: 'money' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** A new card to share: the shop's month, or a milestone. */
+  cardReady(userId: string, card: { kind: CardKind; period: string; count: number | null }) {
+    const month = card.kind === 'shop_month';
+    this.later(() =>
+      this.toUser(
+        userId,
+        (lang) => ({
+          title: month ? t('بطاقة شهرك جاهزة', 'Your month’s card is ready')(lang) : t(`مبروك! ${cardTitle(card, 'ar')}`, `Well done! ${cardTitle(card, 'en')}`)(lang),
+          body: t('افتحها وشاركها مع زبائنك وأصحابك.', 'Open it and share it.')(lang),
+        }),
+        { type: 'card' },
         ORDER_CHANNEL,
       ),
     );

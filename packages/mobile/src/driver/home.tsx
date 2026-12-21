@@ -13,6 +13,7 @@ import { useLoad } from '../seller/data';
 import { vehicleIcon, vehicleLabel } from '../seller/labels';
 import { stopTracking } from './location';
 import { WorkPanel } from './work';
+import { featuresOf } from '../features';
 import { useSupportUnread } from '../support';
 import { AccountPrivacy } from '../account-privacy';
 
@@ -89,8 +90,9 @@ export function DriverHomeScreen() {
         </>
       ) : (
         <>
-          <WorkPanel />
+          <WorkPanel demand={featuresOf(d).demandMap} />
           <Button variant="secondary" icon="cash" title={L('المال والأرباح', 'Money and earnings')} onPress={() => router.push('/money' as never)} />
+          {featuresOf(d).driverMilestones ? <Button variant="secondary" icon="image" title={L('بطاقات إنجازاتي', 'My milestone cards')} onPress={() => router.push('/cards' as never)} /> : null}
           <Card>
             <Row>
               <Icon name={vehicleIcon(d.vehicleType ?? 'motorbike')} color={colors.brand} size={28} />

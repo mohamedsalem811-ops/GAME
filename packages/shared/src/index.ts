@@ -34,3 +34,4 @@ export * from './statements';
 export * from './places';
 export * from './windows';
 export * from './sms-texts';
+export * from './cards';

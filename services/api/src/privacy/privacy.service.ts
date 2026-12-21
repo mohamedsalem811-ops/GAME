@@ -4,7 +4,7 @@ import { DEFAULT_PRIVACY_SETTINGS, PrivacySettings, privacySettingsSchema } from
 import { APP_CONFIG, AppConfig } from '../config';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, deviceKeys, passkeys, sellerProfiles, supportMessages, users } from '../db/schema';
+import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, shareCards, deviceKeys, passkeys, sellerProfiles, supportMessages, users } from '../db/schema';
 import { FILE_STORE, FileStore } from '../photos/file-store';
 import { SupportService } from '../support/support.service';
 
@@ -175,6 +175,7 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
         .update(driverProfiles)
         .set({ plate: null, vehicleModel: null, nationalId: null, licenceNumber: null, notes: null, online: false, onlineSince: null, lastLat: null, lastLng: null, lastAccuracy: null, lastLocationAt: null, updatedAt: now })
         .where(eq(driverProfiles.userId, userId));
+      await tx.delete(shareCards).where(eq(shareCards.userId, userId));
       await tx.delete(pickupAddresses).where(eq(pickupAddresses.sellerId, userId));
       await tx.delete(pushTokens).where(eq(pushTokens.userId, userId));
       await tx.delete(refreshTokens).where(eq(refreshTokens.userId, userId));

@@ -5,6 +5,7 @@ import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { makeL } from '@/lib/text';
 import { minutesText, Preset, PRESET_LABEL, PRESETS, presetRange, REPORT_ROLES } from '@/lib/reports';
+import { WeekHeat } from '@/components/reports/week-heat';
 import { BarChart } from '@/components/reports/bar-chart';
 import '../studio.css';
 
@@ -42,6 +43,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             )}
           </p>
         </div>
+        <Link className="link-btn btn-secondary" href="/reports/cards">{L('بطاقات الشهر', 'Month cards')}</Link>
         <a className="link-btn btn-secondary" href={`/api/backend/admin/reports/orders.csv?${qs}`} download={`wasly-orders-${from}-to-${to}.csv`}>
           {L('نزّل الطلبات (CSV)', 'Download orders (CSV)')}
         </a>
@@ -166,6 +168,31 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               </table>
             </section>
           </div>
+
+          <section className="card">
+            <h2>{L('الطلب حسب اليوم والساعة', 'Demand by day and hour')}</h2>
+            <p className="muted small" style={{ marginTop: 0 }}>{L('مجموع الطلبات في الفترة: لتوزيع الورديات والتوظيف. الأوضح مع 30 يومًا أو أكثر.', 'All orders in the period: for planning shifts and hiring. Clearest with 30 days or more.')}</p>
+            <WeekHeat
+              week={r.week}
+              days={lang === 'ar' ? ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'] : ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']}
+              caption={L('الطلبات حسب اليوم والساعة', 'Orders by day and hour')}
+            />
+            <h3>{L('أُلغيت لأن سائقًا لم يأتِ', 'Cancelled because no driver came')}</h3>
+            {r.noDriver.length === 0 ? (
+              <p className="muted">{L('لا طلبات أُلغيت لهذا السبب.', 'No orders were cancelled for this.')}</p>
+            ) : (
+              <table className="sim-table">
+                <thead>
+                  <tr><th>{L('منطقة الاستلام', 'Pickup zone')}</th><th className="num">{L('الطلبات', 'Orders')}</th></tr>
+                </thead>
+                <tbody>
+                  {r.noDriver.map((z) => (
+                    <tr key={z.id ?? 'none'}><td>{z.id ? (lang === 'ar' ? z.nameAr : z.nameEn) : '—'}</td><td className="num">{z.orders}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
 
           {r.money && (
             <section className="card">

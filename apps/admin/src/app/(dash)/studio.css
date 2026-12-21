@@ -256,3 +256,12 @@ a.button { display: inline-block; padding: 10px 16px; background: var(--accent);
 .drag-pin { font-size: 28px; line-height: 32px; text-align: center; background: none; border: none; }
 .payout-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-block-end: 12px; }
 .statement-preview tr.selected td { background: var(--brand-soft); font-weight: 600; }
+.week-heat { border-collapse: separate; border-spacing: 2px; font-size: 12px; min-width: 760px; width: 100%; font-variant-numeric: tabular-nums; }
+.week-heat th { font-weight: 500; color: var(--muted); padding: 2px 4px; text-align: center; }
+.week-heat th[scope='row'] { text-align: start; white-space: nowrap; }
+.week-heat td { text-align: center; padding: 6px 0; border-radius: 4px; border: 0; background: color-mix(in srgb, var(--muted) 6%, transparent); min-width: 24px; height: 28px; }
+.week-heat thead td { background: none; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.card-grid figure { margin: 0; display: grid; gap: 6px; }
+.card-grid img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; display: block; background: var(--night); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
