@@ -9,6 +9,8 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { CONTRACT_EDITION, DEFAULT_CONTRACT_AR, DRIVER_DOCUMENTS } from '@wasly/shared';
 import { DriversService } from '../src/drivers/drivers.service';
+import { DocumentExpiryService } from '../src/drivers/document-expiry.service';
+import { tripoliToday } from '../src/common/tripoli-day';
 import { AppModule } from '../src/app.module';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
@@ -231,6 +233,39 @@ describeDb('drivers: joining and office registration (e2e)', () => {
     } finally {
       await pool.end();
     }
+  });
+
+  it('reminds drivers before documents end, and keeps them offline once the licence has ended', async () => {
+    const noon = new Date(`${tripoliToday()}T10:00:00Z`); // 12:00 in Tripoli
+    const today = tripoliToday(noon);
+    const inDays = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ licenceExpiresOn: 'tomorrow' }).expect(400);
+    const set = await http()
+      .patch(`/api/admin/drivers/${driverId}`)
+      .set('Authorization', admin)
+      .send({ licenceExpiresOn: inDays(7), idExpiresOn: inDays(200), vehiclePapersExpiresOn: inDays(20) })
+      .expect(200);
+    expect(set.body.expiring).toEqual([
+      { doc: 'licence', expiresOn: inDays(7), daysLeft: 7 },
+      { doc: 'vehicle_papers', expiresOn: inDays(20), daysLeft: 20 },
+    ]);
+    const listed = (await http().get('/api/admin/drivers').set('Authorization', admin).expect(200)).body as { id: string; expiring: unknown[] }[];
+    expect(listed.find((d) => d.id === driverId)?.expiring).toHaveLength(2);
+
+    const reminders = app.get(DocumentExpiryService);
+    expect(await reminders.run(noon)).toEqual({ reminded: 1, offline: 0 }); // the licence, 7 days before
+    expect(await reminders.run(noon)).toEqual({ reminded: 0, offline: 0 }); // once a day
+    expect(await reminders.run(new Date(`${today}T04:00:00Z`))).toEqual({ reminded: 0, offline: 0 }); // not at 6 in the morning
+
+    // Ended yesterday: taken offline, and can't come back online until the office enters the new date.
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ licenceExpiresOn: inDays(-1) }).expect(200);
+    expect(await reminders.run(noon)).toEqual({ reminded: 1, offline: 1 });
+    const work = (await http().get('/api/driver/work').set('Authorization', driver).expect(200)).body;
+    expect(work.online).toBe(false);
+    const refused = await http().put('/api/driver/online').set('Authorization', driver).send({ online: true }).expect(403);
+    expect(refused.body).toMatchObject({ error: 'document_expired', documents: ['licence'] });
+    await http().patch(`/api/admin/drivers/${driverId}`).set('Authorization', admin).send({ licenceExpiresOn: inDays(365 * 5), vehiclePapersExpiresOn: '' }).expect(200);
+    await http().put('/api/driver/online').set('Authorization', driver).send({ online: true }).expect(200);
   });
 
   it("keeps the super admin's setup list: automatic checks and items marked by hand", async () => {

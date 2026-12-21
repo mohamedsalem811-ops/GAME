@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { formatLibyanPhone } from '@wasly/shared';
+import { DocumentExpiry, formatLibyanPhone } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch } from '@/lib/session';
-import { makeL, VEHICLE_LABEL } from '@/lib/text';
+import { EXPIRING_DOC_LABEL, expiryText, makeL, VEHICLE_LABEL } from '@/lib/text';
 import '../studio.css';
 
 type Row = {
@@ -18,6 +18,7 @@ type Row = {
   lastLocationAt: string | null;
   createdAt: string;
   contractSigned: boolean;
+  expiring: DocumentExpiry[];
 };
 
 const TABS = ['pending', 'active', 'suspended'] as const;
@@ -86,6 +87,14 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                     <td>
                       <Link href={`/drivers/${d.id}`}><b>{d.name ?? L('بدون اسم', 'No name')}</b></Link>
                       {status !== 'pending' && !d.contractSigned && <div><span className="status waiting">{L('يحتاج العقد الجديد', 'Needs new contract')}</span></div>}
+                      {status !== 'pending' &&
+                        d.expiring.map((e) => (
+                          <div key={e.doc}>
+                            <span className={`status ${e.daysLeft < 0 ? 'problem' : 'waiting'}`}>
+                              {L(...EXPIRING_DOC_LABEL[e.doc])}: {expiryText(L, e.daysLeft)}
+                            </span>
+                          </div>
+                        ))}
                     </td>
                     <td><bdi dir="ltr">{formatLibyanPhone(d.phone)}</bdi></td>
                     <td>{v ? L(v[0], v[1]) : '—'}</td>

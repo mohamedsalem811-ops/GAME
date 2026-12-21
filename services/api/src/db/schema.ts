@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -119,6 +120,10 @@ export const driverProfiles = pgTable(
     vehicleModel: text('vehicle_model'),
     nationalId: text('national_id'),
     licenceNumber: text('licence_number'),
+    /** When the ID card, driving licence and vehicle papers end (YYYY-MM-DD). */
+    idExpiresOn: date('id_expires_on'),
+    licenceExpiresOn: date('licence_expires_on'),
+    vehiclePapersExpiresOn: date('vehicle_papers_expires_on'),
     notes: text('notes'),
     /** When the driver asked to join from the app. */
     joinRequestedAt: timestamp('join_requested_at', { withTimezone: true }),

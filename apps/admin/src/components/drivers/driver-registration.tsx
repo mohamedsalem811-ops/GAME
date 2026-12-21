@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { DRIVER_DOCUMENTS, DriverDocument, DriverView, errorMessage, formatLibyanPhone, Language, MAX_PHOTO_BYTES, VEHICLE_TYPES } from '@wasly/shared';
-import { api, makeL, VEHICLE_LABEL } from '@/lib/text';
+import { DRIVER_DOCUMENTS, DriverDocument, DriverView, EXPIRING_DOCUMENTS, ExpiringDocument, errorMessage, formatLibyanPhone, Language, MAX_PHOTO_BYTES, VEHICLE_TYPES } from '@wasly/shared';
+import { api, expiryText, makeL, VEHICLE_LABEL } from '@/lib/text';
 import { ContractSign } from './contract-sign';
 
 type Detail = 'name' | 'plate' | 'vehicleModel' | 'nationalId' | 'licenceNumber';
@@ -15,6 +15,9 @@ const DETAILS: { key: Detail; ar: string; en: string; ltr?: boolean }[] = [
   { key: 'plate', ar: 'رقم اللوحة', en: 'Plate number', ltr: true },
   { key: 'vehicleModel', ar: 'نوع المركبة ولونها', en: 'Vehicle make and colour' },
 ];
+
+type ExpiryField = (typeof EXPIRING_DOCUMENTS)[ExpiringDocument];
+const EXPIRY_FIELDS = Object.entries(EXPIRING_DOCUMENTS) as [ExpiringDocument, ExpiryField][];
 
 const DOCS: Record<DriverDocument, [string, string, string, string]> = {
   driver_face: ['صورة السائق', "The driver's face", 'وجه واضح، بدون نظارة شمسية.', 'A clear face, no sunglasses.'],
@@ -53,6 +56,11 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
     vehicleType: d.vehicleType ?? '',
     notes: d.notes ?? '',
   }));
+  const [dates, setDates] = useState<Record<ExpiryField, string>>(() => ({
+    idExpiresOn: d.idExpiresOn ?? '',
+    licenceExpiresOn: d.licenceExpiresOn ?? '',
+    vehiclePapersExpiresOn: d.vehiclePapersExpiresOn ?? '',
+  }));
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [uploading, setUploading] = useState<DriverDocument | null>(null);
   const [suspending, setSuspending] = useState(false);
@@ -67,7 +75,8 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
 
   async function saveDetails(e: React.FormEvent) {
     e.preventDefault();
-    const body = Object.fromEntries(Object.entries(form).filter(([, v]) => v.trim() !== ''));
+    // Dates are always sent: an empty one clears it.
+    const body = { ...Object.fromEntries(Object.entries(form).filter(([, v]) => v.trim() !== '')), ...dates };
     const res = await api<DriverView>(`/admin/drivers/${d.id}`, { method: 'PATCH', body: JSON.stringify(body) });
     if (res.ok) changed(res.data, L('حُفظت البيانات.', 'Details saved.'));
     else fail(res.error);
@@ -123,6 +132,25 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
         </div>
       </header>
 
+      {d.expiring.length > 0 && (
+        <section className="card">
+          <h2>{L('وثائق تنتهي قريبًا', 'Documents ending soon')}</h2>
+          <ul>
+            {d.expiring.map((e) => (
+              <li key={e.doc} className={e.daysLeft < 0 ? 'error' : undefined}>
+                {L(DOCS[e.doc][0], DOCS[e.doc][1])}: <bdi dir="ltr">{e.expiresOn}</bdi> · {expiryText(L, e.daysLeft)}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            {L(
+              'يصل السائق تذكير على هاتفه. إذا انتهت رخصة القيادة أو أوراق المركبة يتوقف عن استقبال الطلبات حتى تُدخل التاريخ الجديد هنا.',
+              'The driver gets a reminder on their phone. Once the licence or vehicle papers end, they stop getting orders until you enter the new date here.',
+            )}
+          </p>
+        </section>
+      )}
+
       <section className="card">
         <h2>{L('1. البيانات', '1. Details')}</h2>
         <form onSubmit={saveDetails} className="zone-form">
@@ -131,6 +159,12 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
               <label key={f.key}>
                 {L(f.ar, f.en)}
                 <input value={form[f.key]} dir={f.ltr ? 'ltr' : undefined} disabled={!canEdit} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
+              </label>
+            ))}
+            {EXPIRY_FIELDS.map(([doc, field]) => (
+              <label key={field}>
+                {L(`تاريخ انتهاء ${DOCS[doc][0]}`, `${DOCS[doc][1]}: ends on`)}
+                <input type="date" value={dates[field]} disabled={!canEdit} onChange={(e) => setDates({ ...dates, [field]: e.target.value })} />
               </label>
             ))}
             <label>

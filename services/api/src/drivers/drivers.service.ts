@@ -13,6 +13,7 @@ import {
   driverDetailsSchema,
   driverJoinSchema,
   DriverView,
+  documentExpiry,
   missingForActivation,
   OfficeSettings,
   officeSettingsSchema,
@@ -23,6 +24,7 @@ import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverContracts, driverProfiles, orderOffers, orders, photos, users } from '../db/schema';
 import { recordEvent, releaseCounts } from '../orders/events';
 import { PhotosService } from '../photos/photos.service';
+import { tripoliToday } from '../common/tripoli-day';
 
 export const OFFICE_KEY = 'office';
 export const CONTRACT_KEY = 'driver_contract';
@@ -236,6 +238,9 @@ export class DriversService {
         status: users.status,
         vehicleType: driverProfiles.vehicleType,
         plate: driverProfiles.plate,
+        idExpiresOn: driverProfiles.idExpiresOn,
+        licenceExpiresOn: driverProfiles.licenceExpiresOn,
+        vehiclePapersExpiresOn: driverProfiles.vehiclePapersExpiresOn,
         joinRequestedAt: driverProfiles.joinRequestedAt,
         registeredAt: driverProfiles.registeredAt,
         online: driverProfiles.online,
@@ -247,7 +252,8 @@ export class DriversService {
       .innerJoin(driverProfiles, eq(driverProfiles.userId, users.id))
       .where(and(...where))
       .orderBy(asc(users.status), asc(driverProfiles.joinRequestedAt), asc(users.name), desc(users.createdAt));
-    return rows;
+    const today = tripoliToday();
+    return rows.map((r) => ({ ...r, expiring: documentExpiry(r, today) }));
   }
 
   async get(id: string): Promise<DriverView> {
@@ -270,6 +276,10 @@ export class DriversService {
       vehicleModel: d.vehicleModel,
       nationalId: d.nationalId,
       licenceNumber: d.licenceNumber,
+      idExpiresOn: d.idExpiresOn,
+      licenceExpiresOn: d.licenceExpiresOn,
+      vehiclePapersExpiresOn: d.vehiclePapersExpiresOn,
+      expiring: documentExpiry(d, tripoliToday()),
       notes: d.notes,
       joinRequestedAt: d.joinRequestedAt?.toISOString() ?? null,
       registeredAt: d.registeredAt?.toISOString() ?? null,

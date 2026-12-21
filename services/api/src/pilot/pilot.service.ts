@@ -14,6 +14,7 @@ import {
   pilotWeekStart,
 } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
+import { tripoliToday } from '../common/tripoli-day';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, pilotReports, users } from '../db/schema';
 import { FinanceService } from '../money/finance.service';
@@ -25,10 +26,7 @@ const num = (v: unknown) => Number(v ?? 0);
 const round1 = (v: unknown) => (v === null || v === undefined ? null : Math.round(Number(v) * 10) / 10);
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : null);
 
-/** Today's date in Tripoli, YYYY-MM-DD. */
-export function tripoliToday(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-}
+export { tripoliToday };
 
 /**
  * The pilot scorecard: the plan's nine targets, week by week (Saturday to Friday).

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
-import { DriverCollectionView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
+import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverJobView, errorMessage, OfferView, toLyd } from '@wasly/shared';
 import { Button, Card, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
@@ -25,6 +25,8 @@ interface Work {
   contractNeeded?: boolean;
   /** Paused by the give-back rule until then. */
   pausedUntil?: string | null;
+  /** Documents ending within 30 days, or ended. */
+  documents?: DocumentExpiry[];
   offer: OfferView | null;
   job: DriverJobView | null;
   money: { owed: number; limit: number; dueBy: string | null; blocked: 'limit' | 'late' | null };
@@ -204,6 +206,7 @@ export function WorkPanel() {
           </Txt>
         </View>
       ) : null}
+      {work.documents?.length ? <DocumentsStrip documents={work.documents} /> : null}
       {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
       {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
       {work.job ? (
@@ -424,4 +427,34 @@ function Stop({ icon, title, detail, accent }: { icon: 'store' | 'pin'; title: s
 /** "Thursday 14:30", in Tripoli time. */
 function pauseEnd(iso: string, lang: string) {
   return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-LY' : 'en-GB', { timeZone: 'Africa/Tripoli', weekday: 'long', hour: '2-digit', minute: '2-digit' });
+}
+
+const DOC_NAME: Record<DocumentExpiry['doc'], [string, string]> = {
+  id_card: ['البطاقة الشخصية', 'Your ID card'],
+  licence: ['رخصة القيادة', 'Your driving licence'],
+  vehicle_papers: ['أوراق المركبة', 'Your vehicle papers'],
+};
+
+/** Licence, ID or vehicle papers ending soon: renew and bring them to the office. */
+function DocumentsStrip({ documents }: { documents: DocumentExpiry[] }) {
+  const { L, lang } = useL();
+  const { colors } = useTheme();
+  const ended = documents.some((d) => d.daysLeft < 0 && DOCS_NEEDED_TO_DRIVE.includes(d.doc));
+  const when = (n: number) =>
+    n > 1 ? L(`تنتهي بعد ${n} يومًا`, `ends in ${n} days`) : n === 1 ? L('تنتهي غدًا', 'ends tomorrow') : n === 0 ? L('تنتهي اليوم', 'ends today') : L('انتهت', 'has expired');
+  return (
+    <View style={{ backgroundColor: ended ? colors.dangerSoft : colors.warningSoft, borderRadius: radii.xl, padding: space.lg, gap: space.sm }}>
+      <StatusBadge tone={ended ? 'problem' : 'waiting'} label={L('وثائقك', 'Your documents')} />
+      {documents.map((d) => (
+        <Txt key={d.doc} variant="body" accessibilityLiveRegion="polite">
+          {L(DOC_NAME[d.doc][0], DOC_NAME[d.doc][1])} {when(d.daysLeft)}
+        </Txt>
+      ))}
+      <Txt tone="muted">
+        {ended
+          ? errorMessage(lang, 'document_expired')
+          : L('جدّدها وأحضرها إلى مكتب وصّلي قبل أن تنتهي حتى لا تتوقف طلباتك.', 'Renew them and bring them to the Wasly office before they end, so your orders don’t stop.')}
+      </Txt>
+    </View>
+  );
 }

@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
+import { ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd } from '@wasly/shared';
 import { DB, Db } from '../db/database';
 import { OrderRow, pushTokens } from '../db/schema';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
@@ -126,6 +126,29 @@ export class PushService {
           body: t(`خُصم ${toLyd(amount)} د.ل من حسابك عن الطلب ${code}: ${note}`, `${toLyd(amount)} LYD was charged to you for ${code}: ${note}`)(lang),
         }),
         { type: 'money' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** A document ends soon, or has ended. */
+  documentExpiry(driverId: string, doc: ExpiringDocument, daysLeft: number, offline: boolean) {
+    const names: Record<ExpiringDocument, [string, string]> = {
+      id_card: ['البطاقة الشخصية', 'Your ID card'],
+      licence: ['رخصة القيادة', 'Your driving licence'],
+      vehicle_papers: ['أوراق المركبة', 'Your vehicle papers'],
+    };
+    const [ar, en] = names[doc];
+    const when: [string, string] =
+      daysLeft > 1 ? [`تنتهي بعد ${daysLeft} أيام`, `ends in ${daysLeft} days`] : daysLeft === 1 ? ['تنتهي غداً', 'ends tomorrow'] : daysLeft === 0 ? ['تنتهي اليوم', 'ends today'] : ['انتهت', 'has expired'];
+    const next: [string, string] = offline
+      ? ['لن تستقبل طلبات حتى تجدّدها وتحضرها إلى المكتب.', 'You won’t get orders until you renew it and bring it to the office.']
+      : ['جدّدها وأحضرها إلى مكتب وصّلي.', 'Renew it and bring it to the Wasly office.'];
+    this.later(() =>
+      this.toUser(
+        driverId,
+        (lang) => ({ title: t(`${ar} ${when[0]}`, `${en} ${when[1]}`)(lang), body: t(next[0], next[1])(lang) }),
+        { type: 'document' },
         ORDER_CHANNEL,
       ),
     );

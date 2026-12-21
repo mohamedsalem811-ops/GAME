@@ -19,3 +19,18 @@ export async function api<T>(path: string, init?: RequestInit): Promise<{ ok: tr
   const body = res.status === 204 ? null : await res.json().catch(() => null);
   return res.ok ? { ok: true, data: body as T } : { ok: false, error: body?.error ?? 'network' };
 }
+
+/** "ends in 5 days", "ended 3 days ago": a driver document's end date. */
+export function expiryText(L: (ar: string, en: string) => string, daysLeft: number) {
+  if (daysLeft > 1) return L(`تنتهي بعد ${daysLeft} يومًا`, `ends in ${daysLeft} days`);
+  if (daysLeft === 1) return L('تنتهي غدًا', 'ends tomorrow');
+  if (daysLeft === 0) return L('تنتهي اليوم', 'ends today');
+  return L(`انتهت منذ ${-daysLeft} يومًا`, `ended ${-daysLeft} days ago`);
+}
+
+/** Driver documents with an end date. */
+export const EXPIRING_DOC_LABEL: Record<string, [string, string]> = {
+  id_card: ['البطاقة الشخصية', 'ID card'],
+  licence: ['رخصة القيادة', 'Driving licence'],
+  vehicle_papers: ['أوراق المركبة', 'Vehicle papers'],
+};

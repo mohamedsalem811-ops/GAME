@@ -118,6 +118,7 @@ export const API_ERRORS = [
   'already_registered',
   'driver_not_active',
   'contract_needed',
+  'document_expired',
   'driver_paused',
   'terms_needed',
   'offer_gone',
