@@ -24,6 +24,7 @@ import type {
   TermsStatus,
   SavedCustomer,
   SellerRatingTag,
+  RecipientCheck,
 } from "@wasly/shared";
 import { useAuth } from "../auth";
 import { voiceForm } from "../voice";
@@ -151,6 +152,7 @@ export function useSellerApi() {
       }),
     mapLink: (url: string) =>
       request<{ point: { lat: number; lng: number } | null }>("/seller/map-link", { method: "POST", body: JSON.stringify({ url }) }),
+    recipientCheck: (phone: string) => request<RecipientCheck>(`/seller/recipient-check?phone=${encodeURIComponent(phone)}`),
     customers: (q = "") => request<SavedCustomer[]>(`/seller/customers${q ? `?q=${encodeURIComponent(q)}` : ""}`),
     addresses: () => request<PickupAddress[]>("/seller/addresses"),
     addAddress: (body: AddressInput) =>

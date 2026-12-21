@@ -130,6 +130,19 @@ export const mapLinkSchema = z.object({ url: z.string().trim().url().max(500) })
 
 export const customersQuerySchema = z.object({ q: z.string().trim().max(40).optional() });
 
+/** Before sending: has this number refused deliveries on Wasly before? Counts only, never who sent them. */
+export const recipientCheckQuerySchema = z.object({ phone: phoneSchema });
+export interface RecipientCheck {
+  /** Refused at the door, in the last 180 days, from any seller. */
+  refused: number;
+  /** Could not be delivered for another reason (no answer, wrong address). */
+  failed: number;
+  delivered: number;
+  /** Worth a warning: refused once, or failed twice with nothing delivered. */
+  warn: boolean;
+}
+export const RECIPIENT_CHECK_DAYS = 180;
+
 export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200).optional() });
 
 export const recipientLocationSchema = latLngSchema.extend({ details: z.string().trim().max(200).optional() });

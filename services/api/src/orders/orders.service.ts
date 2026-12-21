@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, isNull, lt, SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { randomBytes, randomInt } from 'node:crypto';
 import {
+  RECIPIENT_CHECK_DAYS,
+  RecipientCheck,
   SELLER_RATING_DAYS,
   sellerRatingSchema,
   AddressInput,
@@ -145,6 +147,26 @@ export class OrdersService {
    * The seller's past recipients, newest first: the latest name and place for each phone, and the
    * last exact pin any of their orders had. Search by name or number.
    */
+  /**
+   * Has this number refused deliveries before, from any seller? Only counts come back,
+   * never which sellers or orders, and only for the last RECIPIENT_CHECK_DAYS.
+   */
+  async recipientCheck(phone: string): Promise<RecipientCheck> {
+    const since = new Date(Date.now() - RECIPIENT_CHECK_DAYS * 24 * 3600_000);
+    const [r] = await this.db
+      .select({
+        refused: sql<number>`count(*) filter (where ${orders.failReason} = 'refused')::int`,
+        failed: sql<number>`count(*) filter (where ${orders.failedAt} is not null and ${orders.failReason} is distinct from 'refused')::int`,
+        delivered: sql<number>`count(*) filter (where ${orders.status} = 'delivered')::int`,
+      })
+      .from(orders)
+      .where(and(eq(orders.recipientPhone, phone), sql`${orders.createdAt} >= ${since}`));
+    const refused = r?.refused ?? 0;
+    const failed = r?.failed ?? 0;
+    const delivered = r?.delivered ?? 0;
+    return { refused, failed, delivered, warn: refused > 0 || (failed >= 2 && delivered === 0) };
+  }
+
   async customers(sellerId: string, q?: string): Promise<SavedCustomer[]> {
     const like = q ? `%${q.replace(/[%_\\]/g, '')}%` : null;
     const digits = q?.replace(/\D/g, '').replace(/^0/, '') ?? '';

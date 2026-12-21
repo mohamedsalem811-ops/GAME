@@ -274,6 +274,12 @@ describeDb('delivery steps: pickup, delivery, failure, return and release (e2e)'
     await step('A', 'picked-up', { photoIds: [await photo('A', 'pickup')] }).expect(200);
     await step('A', 'failed', { reason: 'refused', photoIds: [await photo('A', 'attempt')] }).expect(200);
     await step('A', 'returned', { photoIds: [await photo('A', 'return')] }).expect(200);
+
+    // Next time anyone sends to this number, the seller is warned; only counts, never who.
+    const check = (await http().get('/api/seller/recipient-check?phone=0925551234').set('Authorization', seller).expect(200)).body;
+    expect(check).toMatchObject({ refused: 1, warn: true });
+    const clean = (await http().get('/api/seller/recipient-check?phone=0925559999').set('Authorization', seller).expect(200)).body;
+    expect(clean).toEqual({ refused: 0, failed: 0, delivered: 0, warn: false });
   });
 
   it('lets a driver give an order back before pickup: it goes to another driver, and it is counted', async () => {

@@ -3,6 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import {
+  RecipientCheck,
   errorMessage,
   lyd,
   normalizeLibyanPhone,
@@ -183,6 +184,22 @@ export function SellerNewOrderScreen() {
   const q = picked?.quote ?? null;
 
   const phoneOk = !!normalizeLibyanPhone(phone);
+  // Has this number refused deliveries before? Asked once the number is complete.
+  const [risk, setRisk] = useState<RecipientCheck | null>(null);
+  const e164 = normalizeLibyanPhone(phone);
+  useEffect(() => {
+    setRisk(null);
+    if (!e164) return;
+    let live = true;
+    const t = setTimeout(() => {
+      sellerApi.recipientCheck(e164).then((r) => live && setRisk(r), () => undefined);
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e164]);
   const placeOk = usePin || askRecipient || !!zoneId;
   const noAddress = addresses.data && addresses.data.length === 0;
 
@@ -392,6 +409,20 @@ export function SellerNewOrderScreen() {
           ltr
           hint={tried && !phoneOk ? L('اكتب رقمًا ليبيًا صحيحًا، مثل 0912345678', 'Enter a valid Libyan number, like 0912345678') : undefined}
         />
+        {risk?.warn ? (
+          <Card>
+            <StatusBadge tone="problem" label={L('انتبه لهذا الرقم', 'Careful with this number')} />
+            <Txt>
+              {risk.refused
+                ? L(
+                    `رفض هذا الرقم استلام ${risk.refused === 1 ? 'طلب' : `${risk.refused} طلبات`} على وصّلي في آخر 6 أشهر.`,
+                    `This number refused ${risk.refused === 1 ? 'a delivery' : `${risk.refused} deliveries`} on Wasly in the last 6 months.`,
+                  )
+                : L(`تعذّر التسليم لهذا الرقم ${risk.failed} مرات في آخر 6 أشهر.`, `Deliveries to this number failed ${risk.failed} times in the last 6 months.`)}
+            </Txt>
+            <Txt tone="muted">{L('اتصل به قبل الإرسال، أو اطلب الدفع مقدّمًا بالتحويل.', 'Call them before sending, or ask them to pay first by bank transfer.')}</Txt>
+          </Card>
+        ) : null}
         {matches.map((c) => (
           <Button
             key={c.phone}

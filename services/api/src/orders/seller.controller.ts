@@ -13,6 +13,7 @@ import {
   withdrawSchema,
   sendMessageSchema,
   sellerRatingSchema,
+  recipientCheckQuerySchema,
 } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { AuthGuard, CurrentUser, Roles } from '../auth/guards';
@@ -91,6 +92,11 @@ export class SellerController {
   }
 
   /** Past recipients for the new-order form. */
+  @Get('recipient-check')
+  recipientCheck(@Query(new ZodPipe(recipientCheckQuerySchema)) q: z.output<typeof recipientCheckQuerySchema>) {
+    return this.orders.recipientCheck(q.phone);
+  }
+
   @Get('customers')
   customers(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(customersQuerySchema)) q: z.output<typeof customersQuerySchema>) {
     return this.orders.customers(me.sub, q.q || undefined);
