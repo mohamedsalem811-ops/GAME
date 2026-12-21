@@ -1,0 +1,15 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { apiFetch, TOKEN_RE } from '@/lib/api';
+
+/** One tap on a saved place goes through this server to the API. */
+export async function POST(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  if (!TOKEN_RE.test(token)) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  const res = await apiFetch(`public/locate/${token}/place`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: await req.text(),
+  }).catch(() => null);
+  if (!res) return NextResponse.json({ error: 'network' }, { status: 502 });
+  return new NextResponse(await res.text(), { status: res.status, headers: { 'content-type': 'application/json' } });
+}

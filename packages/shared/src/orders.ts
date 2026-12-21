@@ -208,6 +208,8 @@ export interface RecipientCheck {
   delivered: number;
   /** Worth a warning: refused once, or failed twice with nothing delivered. */
   warn: boolean;
+  /** The customer's saved door, while saved places are on: the area only. */
+  place?: import('./places').PlaceHint | null;
 }
 export const RECIPIENT_CHECK_DAYS = 180;
 

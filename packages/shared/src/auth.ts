@@ -181,6 +181,7 @@ export const API_ERRORS = [
   'self_approval',
   'second_approval_needed',
   'places_limit',
+  'place_name_taken',
   'window_locked',
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];

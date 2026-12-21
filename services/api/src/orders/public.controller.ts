@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFile } from '@nestjs/common';
 import { z } from 'zod';
-import { chatQuerySchema, ratingSchema, recipientConfirmSchema, recipientLocationSchema, recipientMessageSchema } from '@wasly/shared';
+import { chatQuerySchema, ratingSchema, recipientConfirmSchema, recipientMessageSchema, recipientPinSchema, usePlaceSchema } from '@wasly/shared';
 import { ZodPipe } from '../common/zod-pipe';
 import { OrdersService } from './orders.service';
 import { TrackingService } from './tracking.service';
@@ -19,17 +19,25 @@ export class PublicController {
   ) {}
 
   @Get('locate/:token')
-  locate(@Param('token', tokenPipe) token: string) {
-    return this.orders.byLocationToken(token);
+  locate(@Param('token', tokenPipe) token: string, @Query('k') k?: string) {
+    return this.orders.byLocationToken(token, typeof k === 'string' ? k.slice(0, 40) : undefined);
+  }
+
+  /** One tap on a saved place, on Wasly's own link. */
+  @Post('locate/:token/place')
+  @HttpCode(200)
+  usePlace(@Param('token', tokenPipe) token: string, @Body(new ZodPipe(usePlaceSchema)) body: z.output<typeof usePlaceSchema>) {
+    return this.orders.usePlace(token, body.placeId, body.k);
   }
 
   @Post('locate/:token')
   @HttpCode(200)
   setLocation(
     @Param('token', tokenPipe) token: string,
-    @Body(new ZodPipe(recipientLocationSchema)) body: z.output<typeof recipientLocationSchema>,
+    @Body(new ZodPipe(recipientPinSchema)) body: z.output<typeof recipientPinSchema>,
   ) {
-    return this.orders.setRecipientLocation(token, body);
+    const { k, save, ...point } = body;
+    return this.orders.setRecipientLocation(token, point, { k, save });
   }
 
   /** No pin: the customer confirms they are ready, in the area the seller gave. */

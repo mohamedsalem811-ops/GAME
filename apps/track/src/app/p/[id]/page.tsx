@@ -19,11 +19,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title, description, openGraph: { title, description, siteName: 'وصّلي', locale: 'ar_LY', type: 'website', images: [{ url: image, width: 1200, height: 630 }] }, robots: { index: false } };
 }
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ k?: string }> }) {
   const { id } = await params;
+  // Wasly's own text carries a key: only with it can saved places be used or kept.
+  const k = typeof (await searchParams).k === 'string' ? (await searchParams).k : undefined;
   // Sample ids (WS-1042) open the step 2 prototype, only where prototypes are switched on.
   if (SHOW_PROTOTYPES && PROTO_ID.test(id)) return <PinPage id={id} />;
-  const info = TOKEN_RE.test(id) ? await getLocate(id) : null;
+  const info = TOKEN_RE.test(id) ? await getLocate(id, k) : null;
   if (!info) {
     return (
       <main>
@@ -36,5 +38,5 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       </main>
     );
   }
-  return <LivePinPage token={id} info={info} />;
+  return <LivePinPage token={id} info={info} k={info.canSave || info.places?.length ? k : undefined} />;
 }

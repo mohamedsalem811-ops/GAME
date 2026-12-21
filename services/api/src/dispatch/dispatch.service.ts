@@ -26,6 +26,7 @@ import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
 import { TrackingService } from '../orders/tracking.service';
 import { FeaturesService } from '../features/features.service';
+import { PlacesService } from '../orders/places.service';
 import { VoiceService } from '../voice/voice.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { currentContractVersion, hasCurrentContract } from '../drivers/drivers.service';
@@ -56,6 +57,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     private readonly tracking: TrackingService,
     private readonly features: FeaturesService,
     private readonly voice: VoiceService,
+    private readonly places: PlacesService,
   ) {}
 
   onModuleInit() {
@@ -275,6 +277,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         landmark: order.dropLandmark,
         area: order.dropArea,
         zone: order.dropZoneId ? (names.get(order.dropZoneId) ?? null) : null,
+        door: await this.door(order.dropPlaceId),
       },
       recipient: { name: order.recipientName, phone: order.recipientPhone },
       earnings: order.quote?.driverShare ?? 0,
@@ -290,6 +293,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       handling: order.handling,
       tryAtDoor: order.tryMinutes ? { minutes: order.tryMinutes, startedAt: order.tryStartedAt?.toISOString() ?? null, outcome: order.tryOutcome } : null,
     };
+  }
+
+  /** The saved door and the last drivers' tips; only the driver on the job sees them, never the shop. */
+  private async door(placeId: string | null) {
+    if (!placeId) return null;
+    const [p] = await this.places.byIds([placeId]);
+    if (!p) return null;
+    return { placeId: p.id, name: p.name, verified: !!p.verifiedAt, tips: await this.places.tips(p.id) };
   }
 
   /** The building and storefront photo of the saved address an order left from, as they are now. */

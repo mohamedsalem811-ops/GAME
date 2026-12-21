@@ -23,13 +23,14 @@ export class OtpService {
     @Optional() private readonly loginSms?: LoginSmsService,
   ) {}
 
-  async request(phone: string): Promise<{ resendAfterSeconds: number }> {
-    const cooldownKey = `otp:cooldown:${phone}`;
+  /** ns keeps codes for other uses (the customer's places page) apart from app login codes. */
+  async request(phone: string, ns = 'otp'): Promise<{ resendAfterSeconds: number }> {
+    const cooldownKey = `${ns}:cooldown:${phone}`;
     const cooldown = await this.kv.ttl(cooldownKey);
     if (cooldown > 0) {
       throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS, { retryAfterSeconds: cooldown });
     }
-    const hourly = await this.kv.incr(`otp:hourly:${phone}`, 60 * 60);
+    const hourly = await this.kv.incr(`${ns}:hourly:${phone}`, 60 * 60);
     if (hourly > OTP_MAX_PER_HOUR) {
       throw new ApiError('too_many_requests', HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -38,8 +39,8 @@ export class OtpService {
     const review = this.loginSms ? await this.loginSms.reviewCode(phone) : null;
     const viaSms = review ? false : this.loginSms ? await this.loginSms.shouldSend(phone) : true;
     const code = review ?? (viaSms ? await this.sms.sendLoginCode(phone, OTP_LENGTH) : await this.keepForDashboard(phone));
-    await this.kv.set(`otp:code:${phone}`, hash(code, phone), OTP_TTL_SECONDS);
-    await this.kv.del(`otp:attempts:${phone}`);
+    await this.kv.set(`${ns}:code:${phone}`, hash(code, phone), OTP_TTL_SECONDS);
+    await this.kv.del(`${ns}:attempts:${phone}`);
     await this.kv.set(cooldownKey, '1', OTP_RESEND_COOLDOWN_SECONDS);
     return { resendAfterSeconds: OTP_RESEND_COOLDOWN_SECONDS };
   }
@@ -53,13 +54,13 @@ export class OtpService {
   }
 
   /** Throws unless the code matches; a code works once. */
-  async verify(phone: string, code: string): Promise<void> {
-    const stored = await this.kv.get(`otp:code:${phone}`);
+  async verify(phone: string, code: string, ns = 'otp'): Promise<void> {
+    const stored = await this.kv.get(`${ns}:code:${phone}`);
     if (!stored) throw new ApiError('code_expired', HttpStatus.UNAUTHORIZED);
 
-    const attempts = await this.kv.incr(`otp:attempts:${phone}`, OTP_TTL_SECONDS);
+    const attempts = await this.kv.incr(`${ns}:attempts:${phone}`, OTP_TTL_SECONDS);
     if (attempts > OTP_MAX_ATTEMPTS) {
-      await this.kv.del(`otp:code:${phone}`);
+      await this.kv.del(`${ns}:code:${phone}`);
       throw new ApiError('too_many_attempts', HttpStatus.TOO_MANY_REQUESTS);
     }
 
@@ -68,7 +69,7 @@ export class OtpService {
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
       throw new ApiError('invalid_code', HttpStatus.UNAUTHORIZED);
     }
-    await this.kv.del(`otp:code:${phone}`);
-    await this.kv.del(`otp:attempts:${phone}`);
+    await this.kv.del(`${ns}:code:${phone}`);
+    await this.kv.del(`${ns}:attempts:${phone}`);
   }
 }

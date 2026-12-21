@@ -110,8 +110,8 @@ export class SellerController {
 
   /** Past recipients for the new-order form. */
   @Get('recipient-check')
-  recipientCheck(@Query(new ZodPipe(recipientCheckQuerySchema)) q: z.output<typeof recipientCheckQuerySchema>) {
-    return this.orders.recipientCheck(q.phone);
+  recipientCheck(@CurrentUser() me: AccessPayload, @Query(new ZodPipe(recipientCheckQuerySchema)) q: z.output<typeof recipientCheckQuerySchema>) {
+    return this.orders.recipientCheck(q.phone, me.sub);
   }
 
   @Get('customers')

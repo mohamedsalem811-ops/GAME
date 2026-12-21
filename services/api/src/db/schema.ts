@@ -330,6 +330,8 @@ export const orders = pgTable(
     /** Where the driver really was at pickup, to suggest moving a pin that is off. */
     pickedUpLat: doublePrecision('picked_up_lat'),
     pickedUpLng: doublePrecision('picked_up_lng'),
+    /** The customer's saved place the drop came from; the shop then sees only the area. */
+    dropPlaceId: uuid('drop_place_id').references(() => savedPlaces.id, { onDelete: 'set null' }),
     /** Held until this time (the shop opens, later a delivery window); drivers get it a little before. */
     readyFrom: timestamp('ready_from', { withTimezone: true }),
     /** How to handle the parcel: fragile, no opening, try on and so on. */
@@ -876,4 +878,57 @@ export const bankStatementLines = pgTable(
     why: text('why'),
   },
   (t) => [uniqueIndex('bank_statement_lines_hash_idx').on(t.hash), index('bank_statement_lines_open_idx').on(t.statementId).where(sql`match is null`)],
+);
+
+/**
+ * A customer's saved door, by phone number, for orders from any shop. Saved only when the customer
+ * ticks the box on the pin page. Shops never get the point: only the area name and "verified".
+ */
+export const savedPlaces = pgTable(
+  'saved_places',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    phone: text('phone').notNull(),
+    name: text('name').notNull(),
+    lat: doublePrecision('lat').notNull(),
+    lng: doublePrecision('lng').notNull(),
+    zoneId: uuid('zone_id'),
+    area: text('area'),
+    details: text('details'),
+    consentAt: timestamp('consent_at', { withTimezone: true }).notNull().defaultNow(),
+    /** A delivery ended close to it. */
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('saved_places_phone_idx').on(t.phone), uniqueIndex('saved_places_phone_name_idx').on(t.phone, t.name)],
+);
+
+/** A driver's tip for the next driver to a saved place ("blue gate, call first"). Shops never see them. */
+export const doorTips = pgTable(
+  'door_tips',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    placeId: uuid('place_id')
+      .notNull()
+      .references(() => savedPlaces.id, { onDelete: 'cascade' }),
+    driverId: uuid('driver_id').references(() => users.id, { onDelete: 'set null' }),
+    orderId: uuid('order_id'),
+    text: text('text').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('door_tips_place_idx').on(t.placeId, t.createdAt)],
+);
+
+/** The shops that have delivered to a phone: only these may send straight to its one saved place. */
+export const phoneShops = pgTable(
+  'phone_shops',
+  {
+    phone: text('phone').notNull(),
+    sellerId: uuid('seller_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    firstAt: timestamp('first_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.phone, t.sellerId] })],
 );

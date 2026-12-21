@@ -6,7 +6,7 @@ import { AppState, Image, Modal, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 import { DocumentExpiry, DOCS_NEEDED_TO_DRIVE, DriverCollectionView, DriverIncentiveView, DriverJobView, errorMessage, HANDLING_LABELS, OfferView, toLyd } from '@wasly/shared';
-import { Button, Card, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
+import { Button, Card, Field, Icon, Money, ParcelIcon, Row, Screen, StatusBadge, SwipeToConfirm, Txt, useTheme } from '../ds';
 import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
 import { useL } from '../i18n';
@@ -63,6 +63,8 @@ export function WorkPanel() {
   const [busy, setBusy] = useState(false);
   const [tracking, setTracking] = useState<TrackingResult | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  /** Just delivered to a saved place: offer a door tip for the next driver. */
+  const [tipFor, setTipFor] = useState<string | null>(null);
   /** Shown from the phone's copy, with no signal: when that copy was saved. */
   const [savedCopy, setSavedCopy] = useState<string | null>(null);
   const lastOffer = useRef<string | null>(null);
@@ -219,7 +221,10 @@ export function WorkPanel() {
             setNotice(null);
             setWork((w) => (w ? { ...w, job } : w));
           }}
-          onDone={(d) => setNotice({ ok: true, text: d.text })}
+          onDone={(d) => {
+            setNotice({ ok: true, text: d.text });
+            setTipFor(d.tipFor ?? null);
+          }}
         />
       ) : work.contractNeeded && !online ? (
         <View style={{ backgroundColor: colors.dangerSoft, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
@@ -263,6 +268,7 @@ export function WorkPanel() {
           label={L(`${queued} خطوة محفوظة على الهاتف: تُرسل وحدها عند عودة الإشارة`, `${queued} step${queued === 1 ? '' : 's'} saved on the phone: sent by itself when the signal is back`)}
         />
       ) : null}
+      {tipFor ? <DoorTipCard orderId={tipFor} onClose={() => setTipFor(null)} /> : null}
       {notice ? (
         <Txt tone={notice.ok ? 'brand' : 'danger'} accessibilityLiveRegion="polite">
           {notice.text}
@@ -495,5 +501,38 @@ function BonusStrip({ b }: { b: DriverIncentiveView }) {
       ) : null}
       {b.endsOn ? <Txt tone="muted">{L(`حتى ${b.endsOn}`, `Until ${b.endsOn}`)}</Txt> : null}
     </View>
+  );
+}
+
+/** After delivering to a saved place: one short tip about the door, for the next driver. */
+function DoorTipCard({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+  const { L, lang } = useL();
+  const { request } = useAuth();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      await request(`/driver/orders/${orderId}/door-tip`, { method: 'POST', body: JSON.stringify({ text: text.trim() }) });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(lang, (e as { code?: string }).code ?? 'network'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card>
+      <Txt variant="bodyStrong">{L('نصيحة للسائق الجاي؟', 'A tip for the next driver?')}</Txt>
+      <Txt tone="muted">{L('مثلاً: الباب الأزرق جنب الصيدلية، الدور الثاني.', 'For example: blue door next to the pharmacy, second floor.')}</Txt>
+      <Field label={L('النصيحة', 'Tip')} value={text} onChangeText={setText} maxLength={160} />
+      {error ? <Txt tone="danger">{error}</Txt> : null}
+      <Row>
+        <Button title={L('أرسل', 'Send')} disabled={busy || text.trim().length < 3} onPress={send} />
+        <Button variant="secondary" title={L('لا، شكرًا', 'No thanks')} onPress={onClose} />
+      </Row>
+    </Card>
   );
 }

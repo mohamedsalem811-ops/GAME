@@ -23,6 +23,7 @@ import { appSettings, auditLog, driverProfiles, OrderRow, orders, sellerProfiles
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { ChatService } from './chat.service';
 import { FinanceService } from '../money/finance.service';
+import { PlacesService } from './places.service';
 import { recordEvent } from './events';
 
 /** The driver's number and position are shared only while the parcel is on its way. */
@@ -50,6 +51,7 @@ export class TrackingService {
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
     private readonly chat: ChatService,
     private readonly finance: FinanceService,
+    private readonly places: PlacesService,
   ) {}
 
   link(token: string) {
@@ -168,12 +170,12 @@ export class TrackingService {
       try {
         const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, o.sellerId) });
         const shop = profile?.shopName ?? 'المتجر';
-        const base = this.config.PUBLIC_TRACK_URL.replace(/\/$/, '');
+        const link = this.places.pinLink(o.locationToken!);
         // An area order only needs a "ready" (or a pin); the others need the pin.
         const text =
           o.dropZoneId && o.quote
-            ? `${shop} سيرسل طلبك مع وصّلي. أكّد أنك جاهز أو حدّد موقعك بضغطة: ${base}/p/${o.locationToken}`
-            : `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${base}/p/${o.locationToken}`;
+            ? `${shop} سيرسل طلبك مع وصّلي. أكّد أنك جاهز أو حدّد موقعك بضغطة: ${link}`
+            : `${shop} يحتاج موقعك لتوصيل طلبك مع وصّلي. حدّده هنا بضغطة: ${link}`;
         await this.sms.send(o.recipientPhone, text);
         await recordEvent(this.db, o.id, 'pin_reminder', null, {}, now);
       } catch (e) {

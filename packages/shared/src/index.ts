@@ -31,3 +31,4 @@ export * from './website';
 export * from './features';
 export * from './iban';
 export * from './statements';
+export * from './places';

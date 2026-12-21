@@ -48,6 +48,8 @@ const NETWORK = Symbol('network');
 /** Done is the end of the job: delivered, or the parcel is back with the seller. */
 export interface JobDone {
   text: string;
+  /** Delivered to a saved place: the order the driver can leave a door tip on. */
+  tipFor?: string;
 }
 
 /** Within this many metres of the stop, the app offers the "I've arrived" swipe first. */
@@ -206,6 +208,23 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
         <Txt tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'}>
           {[zoneName(target.zone, lang), toSeller ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
         </Txt>
+        {!toSeller && job.drop.door ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radii.lg, padding: space.md, gap: space.xs }}>
+            <Txt variant="bodyStrong">
+              {`📍 «${job.drop.door.name}»`}
+              {job.drop.door.verified ? L(' · ✓ موقع مؤكد', ' · ✓ Confirmed place') : ''}
+            </Txt>
+            {job.drop.door.tips.length ? (
+              job.drop.door.tips.map((t) => (
+                <Txt key={t.id} tone="muted">
+                  {`💡 ${t.text}`}
+                </Txt>
+              ))
+            ) : (
+              <Txt tone="muted">{L('ما فيش نصائح عن الباب بعد.', 'No door tips yet.')}</Txt>
+            )}
+          </View>
+        ) : null}
         <Row style={{ flexWrap: 'wrap' }}>
           {nav ? (
             <>
@@ -288,11 +307,11 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
             onOutcome={(body) => send<DriverJobView>('try-outcome', body).then((r) => r && r !== NETWORK && onChange(r))}
           />
         ) : job.arrivedDropAt ? (
-          <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number; bonus?: number }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
+          <DropStep key="drop" job={job} busy={busy} onDeliver={({ photos, ...body }) => act<{ cashCollected: number; earnings: number; bonus?: number; canTip?: boolean }>('delivered', body, { kind: 'delivery', p: photos }).then((r) => {
             if (r && r !== 'queued') {
               onChange(null);
               const extra = r.bonus ? L(` ومكافأة ${toLyd(r.bonus)} د.ل.`, ` plus a ${toLyd(r.bonus)} LYD bonus.`) : '.';
-              onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل`, `Delivered. You earned ${toLyd(r.earnings)} LYD`) + extra });
+              onDone({ text: L(`سلّمت الطلب. ربحت ${toLyd(r.earnings)} د.ل`, `Delivered. You earned ${toLyd(r.earnings)} LYD`) + extra, tipFor: r.canTip ? job.orderId : undefined });
             }
           })} onFail={({ photos, ...body }) => step('failed', body, { kind: 'attempt', p: photos })} />
         ) : (

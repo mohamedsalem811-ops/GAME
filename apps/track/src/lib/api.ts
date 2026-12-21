@@ -31,10 +31,17 @@ export interface LocateInfo {
   trackToken: string | null;
   /** For bank-transfer orders: where to send the money, and whether it arrived. */
   transfer: import('@wasly/shared').TransferInfo | null;
+  /** The customer's saved places as one-tap buttons (Wasly's own link only). */
+  places?: import('@wasly/shared').PlaceChoice[];
+  /** The "save my place" tick is offered. */
+  canSave?: boolean;
+  /** Sent to a saved place: its name. */
+  placeName?: string | null;
 }
 
-export async function getLocate(token: string): Promise<LocateInfo | null> {
-  const res = await apiFetch(`public/locate/${token}`, { cache: 'no-store' }).catch(() => null);
+export async function getLocate(token: string, k?: string): Promise<LocateInfo | null> {
+  const key = k && /^[A-Za-z0-9_-]{8,40}$/.test(k) ? `?k=${k}` : '';
+  const res = await apiFetch(`public/locate/${token}${key}`, { cache: 'no-store' }).catch(() => null);
   if (!res?.ok) return null;
   return res.json();
 }

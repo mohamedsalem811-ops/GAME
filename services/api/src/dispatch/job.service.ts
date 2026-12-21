@@ -22,7 +22,7 @@ import { ApiError } from '../common/api-error';
 import { wasSilentAt } from '../common/contact';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
-import { auditLog, driverProfiles, orderEvents, orderOffers, orders, OrderRow } from '../db/schema';
+import { auditLog, doorTips, driverProfiles, orderEvents, orderOffers, orders, OrderRow } from '../db/schema';
 import { recordEvent } from '../orders/events';
 import { codeTriesKey } from '../orders/office.service';
 import { PhotosService, STEP_PHOTO_MAX_AGE_MINUTES } from '../photos/photos.service';
@@ -31,6 +31,7 @@ import { PushService } from '../push/push.service';
 import { TrackingService } from '../orders/tracking.service';
 import { readFinanceSettings } from '../money/finance-settings';
 import { FinanceService } from '../money/finance.service';
+import { PlacesService } from '../orders/places.service';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 /** Wrong codes allowed per order before the driver must call the office. */
@@ -53,6 +54,7 @@ export class JobService {
     private readonly push: PushService,
     private readonly tracking: TrackingService,
     private readonly finance: FinanceService,
+    private readonly places: PlacesService,
   ) {}
 
   /** Arrived at the seller (before pickup) or at the recipient (after). */
@@ -127,12 +129,25 @@ export class JobService {
         at: now,
         after: async (tx, o) => {
           bonus = await this.finance.onDelivered(tx, o, driverId, rules);
+          // The shop now knows this phone; a drop close to a saved place verifies it.
+          await this.places.onDelivered(tx, o, typeof gps.gpsMeters === 'number' ? gps.gpsMeters : undefined);
         },
       },
     );
     this.push.seller('delivered', job);
     if (bonus.target) this.push.targetReached(driverId, rules.incentives.daily.deliveries, bonus.target);
-    return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, bonus: bonus.launch + bonus.target, cashCollected: cash };
+    // A saved door: the driver may leave a tip for the next driver.
+    return { status: 'delivered' as OrderStatus, earnings: job.quote?.driverShare ?? 0, bonus: bonus.launch + bonus.target, cashCollected: cash, canTip: !!job.dropPlaceId };
+  }
+
+  /** After delivering to a saved door, one short tip for the next driver. Shops never see it. */
+  async doorTip(driverId: string, orderId: string, text: string) {
+    const o = await this.db.query.orders.findFirst({ where: and(eq(orders.id, orderId), eq(orders.driverId, driverId)) });
+    if (!o || !o.dropPlaceId) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (o.status !== 'delivered' || !o.deliveredAt || Date.now() - o.deliveredAt.getTime() > 24 * 3600_000) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    const [already] = await this.db.select({ id: doorTips.id }).from(doorTips).where(eq(doorTips.orderId, orderId));
+    if (already) throw new ApiError('wrong_step', HttpStatus.CONFLICT);
+    return this.places.addTip(o.dropPlaceId, driverId, orderId, text);
   }
 
   /**
@@ -336,7 +351,8 @@ export class JobService {
    */
   private async near(driverId: string, job: OrderRow, stop: 'pickup' | 'drop', t: StepTime): Promise<Record<string, unknown>> {
     const { stopMaxMeters } = await this.dispatch.settings();
-    if (!stopMaxMeters) return {};
+    // With no distance rule, the distance is still worked out at the door (it verifies a saved place).
+    if (!stopMaxMeters && (stop === 'pickup' || !job.dropPlaceId)) return {};
     const to = stop === 'pickup' ? { lat: job.pickupLat, lng: job.pickupLng } : job.dropLat != null && job.dropLng != null ? { lat: job.dropLat, lng: job.dropLng } : null;
     if (!to) return {};
     // A step saved with no signal, at a time the server could not hear the phone: where the phone was then.
@@ -349,7 +365,7 @@ export class JobService {
     if (!p || p.lat == null || p.lng == null || !p.at || Date.now() - p.at.getTime() > GPS_FRESH_MS) return { gps: 'unknown' };
     const meters = Math.round(distanceMeters({ lat: p.lat, lng: p.lng }, to));
     const slack = Math.min(p.accuracy ?? 0, 200);
-    if (meters - slack > stopMaxMeters) throw new ApiError('too_far_from_stop', HttpStatus.CONFLICT, { meters, max: stopMaxMeters });
+    if (stopMaxMeters && meters - slack > stopMaxMeters) throw new ApiError('too_far_from_stop', HttpStatus.CONFLICT, { meters, max: stopMaxMeters });
     return { gpsMeters: meters };
   }
 

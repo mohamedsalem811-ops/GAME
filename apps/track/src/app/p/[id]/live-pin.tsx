@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { errorMessage, formatLyd, VOICE_MAX_SECONDS, type TransferInfo, addMapTiles } from '@wasly/shared';
+import { errorMessage, formatLyd, PLACE_NAMES, VOICE_MAX_SECONDS, type TransferInfo, addMapTiles } from '@wasly/shared';
 import { VoiceRecorder } from '@/components/voice-recorder';
 import { TransferCard } from '@/components/transfer-card';
 import { GrowthFooter, ShopHeader } from '@/components/brand';
@@ -13,7 +13,7 @@ type Point = { lat: number; lng: number };
 const TRIPOLI: [number, number] = [32.875, 13.19];
 
 /** The link the recipient gets: drop a pin on a real map, then the order goes to a driver. */
-export function LivePinPage({ token, info }: { token: string; info: LocateInfo }) {
+export function LivePinPage({ token, info, k }: { token: string; info: LocateInfo; k?: string }) {
   const [pin, setPin] = useState<Point | null>(null);
   const [locating, setLocating] = useState(false);
   const [details, setDetails] = useState(info.landmark ?? '');
@@ -23,6 +23,12 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
   const [done, setDone] = useState<{ toPay: number; transfer: TransferInfo | null } | null>(info.shared && info.toPay !== null ? { toPay: info.toPay, transfer: info.transfer } : null);
   const [moveAgain, setMoveAgain] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  // Keeping the place for next time: off until the customer ticks it.
+  const [keep, setKeep] = useState(false);
+  const [placeName, setPlaceName] = useState(PLACE_NAMES[0][0]);
+  const [ownName, setOwnName] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(info.placeName ?? null);
+  const places = info.places ?? [];
   const shop = info.shopName ?? 'المتجر';
 
   function locate() {
@@ -74,11 +80,40 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
       const res = await fetch(`/api/locate/${token}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...pin, details: details.trim() || undefined }),
+        body: JSON.stringify({
+          ...pin,
+          details: details.trim() || undefined,
+          ...(k ? { k } : {}),
+          ...(k && keep && info.canSave ? { save: { name: (placeName === '' ? ownName : placeName).trim() || PLACE_NAMES[0][0] } } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? 'unknown');
       setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
+      setSentTo(data.saved ? (placeName === '' ? ownName : placeName).trim() || PLACE_NAMES[0][0] : null);
+      setMoveAgain(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** One tap on a saved place. */
+  async function pickPlace(placeId: string, name: string) {
+    if (!k) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/locate/${token}/place`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ placeId, k }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? 'unknown');
+      setDone({ toPay: data.toPay, transfer: data.transfer ?? null });
+      setSentTo(name);
       setMoveAgain(false);
     } catch (e) {
       setError((e as Error).message);
@@ -106,7 +141,13 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
           <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 12.5l4.5 4.5L19 7" />
           </svg>
-          <h1>{confirmed ? `شكرًا ${info.recipientName}! أكّدت أنك جاهز` : `شكرًا ${info.recipientName}! وصلنا موقعك`}</h1>
+          <h1>
+            {confirmed
+              ? `شكرًا ${info.recipientName}! أكّدت أنك جاهز`
+              : sentTo
+                ? `نوصل طلبك لـ«${sentTo}»`
+                : `شكرًا ${info.recipientName}! وصلنا موقعك`}
+          </h1>
           <p className="muted">
             {canMove ? `نبحث الآن عن سائق يوصل طلبك (${info.code}) من ${shop}.` : `طلبك (${info.code}) من ${shop} مع السائق الآن.`}
           </p>
@@ -139,8 +180,13 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
         {confirmed ? <p className="small muted">سيتصل بك السائق عندما يقترب من {info.area ?? 'منطقتك'}. أبقِ هاتفك قريبًا.</p> : null}
         {canMove ? (
           <button className="btn btn-ghost" onClick={() => setMoveAgain(true)}>
-            {confirmed ? 'ضع دبوسًا ليصل السائق أسرع' : 'غيّر مكان الدبوس'}
+            {confirmed ? 'ضع دبوسًا ليصل السائق أسرع' : sentTo ? 'مش هناك؟ غيّر المكان' : 'غيّر مكان الدبوس'}
           </button>
+        ) : null}
+        {k ? (
+          <a className="btn btn-ghost" href={`/places?t=${token}&k=${encodeURIComponent(k)}`}>
+            مواقعي المحفوظة
+          </a>
         ) : null}
         <GrowthFooter />
       </main>
@@ -154,6 +200,22 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
         <h1>أين نوصّل طلبك يا {info.recipientName}؟</h1>
         <p className="muted">ضع الدبوس على باب بيتك أو أقرب مكان يعرفه السائق.</p>
       </div>
+
+      {k && places.length > 0 && canMove ? (
+        <section className="card">
+          <span className="small muted">أماكنك المحفوظة: اضغط مرة وطلبك يمشي</span>
+          <div className="place-chips">
+            {places.map((p) => (
+              <button key={p.id} className="btn btn-secondary" disabled={busy} onClick={() => pickPlace(p.id, p.name)}>
+                {p.name}
+                {p.area ? <span className="small muted"> · {p.area}</span> : null}
+                {p.verified ? <span className="small" aria-label="موقع مؤكد"> ✓</span> : null}
+              </button>
+            ))}
+          </div>
+          <span className="small muted">أو ضع دبوسًا لمكان جديد تحت.</span>
+        </section>
+      ) : null}
 
       <button className="btn btn-primary" onClick={locate} disabled={locating}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -172,6 +234,32 @@ export function LivePinPage({ token, info }: { token: string; info: LocateInfo }
         <input id="details" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="مثلًا: العمارة الثانية بعد الجامع، الدور الثالث" maxLength={200} />
       </div>
       <VoiceNote token={token} sent={voiceSent} onSent={setVoiceSent} />
+
+      {k && info.canSave ? (
+        <div className="card" style={{ gap: 8 }}>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ width: 22, height: 22, marginTop: 2 }} />
+            <span>
+              <b>احفظ موقعي لطلباتي القادمة من أي محل</b>
+              <br />
+              <span className="small muted">المحلات تشوف اسم المنطقة فقط، والسائق وحده يشوف المكان. تقدر تمسحه متى ما تبي.</span>
+            </span>
+          </label>
+          {keep ? (
+            <div className="place-chips">
+              {PLACE_NAMES.map(([ar]) => (
+                <button key={ar} type="button" className={`btn ${placeName === ar ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setPlaceName(ar)}>
+                  {ar}
+                </button>
+              ))}
+              <button type="button" className={`btn ${placeName === '' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setPlaceName('')}>
+                اسم آخر
+              </button>
+              {placeName === '' ? <input value={ownName} onChange={(e) => setOwnName(e.target.value)} maxLength={30} placeholder="مثلًا: بيت جدّي" aria-label="اسم المكان" /> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {errorText ? (
         <p role="alert" style={{ color: 'var(--danger)' }}>
@@ -221,13 +309,15 @@ function VoiceNote({ token, sent, onSent }: { token: string; sent: number | null
   );
 }
 
-function PinMap({ pin, onPin }: { pin: Point | null; onPin: (p: Point) => void }) {
+export function PinMap({ pin, onPin }: { pin: Point | null; onPin: (p: Point) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
   const marker = useRef<Leaflet.Marker | null>(null);
   const lf = useRef<typeof Leaflet | null>(null);
   const onPinRef = useRef(onPin);
   onPinRef.current = onPin;
+  // The map loads after the first paint: a pin given from the start is placed once it is ready.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,6 +329,7 @@ function PinMap({ pin, onPin }: { pin: Point | null; onPin: (p: Point) => void }
       addMapTiles(L, m);
       m.on('click', (e: Leaflet.LeafletMouseEvent) => onPinRef.current({ lat: e.latlng.lat, lng: e.latlng.lng }));
       map.current = m;
+      setReady(true);
     });
     return () => {
       cancelled = true;
@@ -268,7 +359,7 @@ function PinMap({ pin, onPin }: { pin: Point | null; onPin: (p: Point) => void }
       marker.current.setLatLng([pin.lat, pin.lng]);
     }
     m.setView([pin.lat, pin.lng], Math.max(m.getZoom(), 16));
-  }, [pin]);
+  }, [pin, ready]);
 
   return <div ref={el} className="map live-map" role="application" aria-label="خريطة: اضغط لوضع الدبوس" />;
 }

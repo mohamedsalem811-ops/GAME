@@ -531,6 +531,19 @@ export function SellerNewOrderScreen() {
             <Txt tone="muted">{L('اتصل به قبل الإرسال، أو اطلب الدفع مقدّمًا بالتحويل.', 'Call them before sending, or ask them to pay first by bank transfer.')}</Txt>
           </Card>
         ) : null}
+        {risk?.place ? (
+          <Card>
+            <Txt variant="bodyStrong">
+              {L(`📍 موقع محفوظ — ${risk.place.area ?? 'طرابلس'}`, `📍 Saved place — ${risk.place.area ?? 'Tripoli'}`)}
+              {risk.place.verified ? L(' · ✓ مؤكد', ' · ✓ confirmed') : ''}
+            </Txt>
+            <Txt tone="muted">
+              {risk.place.count > 1
+                ? L('عنده أكثر من مكان محفوظ: نرسل له رسالة يختار بلمسة.', 'They have more than one saved place: we text them to pick with one tap.')
+                : L('لو طلب منك قبل، يمشي الطلب لمكانه المحفوظ مباشرة. لو لا، نرسل له رسالة يأكد بلمسة.', 'If they have ordered from you before, it goes straight to their saved place. If not, we text them to confirm with one tap.')}
+            </Txt>
+          </Card>
+        ) : null}
         {matches.map((c) => (
           <Button
             key={c.phone}

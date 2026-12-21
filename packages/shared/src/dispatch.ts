@@ -273,7 +273,16 @@ export interface DriverJobView {
     storefrontUrl?: string | null;
   };
   seller: { name: string | null; shopName: string | null; phone: string };
-  drop: { lat: number | null; lng: number | null; details: string | null; landmark: string | null; area: string | null; zone: { nameAr: string; nameEn: string } | null };
+  drop: {
+    lat: number | null;
+    lng: number | null;
+    details: string | null;
+    landmark: string | null;
+    area: string | null;
+    zone: { nameAr: string; nameEn: string } | null;
+    /** The customer's saved door: verified by an earlier delivery, and what earlier drivers said about it. */
+    door?: { placeId: string; name: string; verified: boolean; tips: import('./places').DoorTipView[] } | null;
+  };
   recipient: { name: string; phone: string };
   earnings: Dirhams;
   cashToCollect: Dirhams;

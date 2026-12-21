@@ -38,13 +38,15 @@ const NOTE_VOICE_STATUSES: OrderStatus[] = ['awaiting_location', 'pending', 'ass
 import { requireTerms } from '../privacy/legal';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, driverProfiles, OrderRow, pickupAddresses, orders, sellerProfiles, users, ZoneRow } from '../db/schema';
+import { appSettings, auditLog, driverProfiles, OrderRow, pickupAddresses, orders, savedPlaces, sellerProfiles, users, ZoneRow } from '../db/schema';
 import { eventsFor, recordEvent } from './events';
 import { PriceContext, PricingService, zoneSummary } from '../pricing/pricing.service';
 import { PhotosService } from '../photos/photos.service';
 import { PushService } from '../push/push.service';
 import { GeocodeService } from '../geo/geocode.service';
 import { FinanceService } from '../money/finance.service';
+import { PlacesService } from './places.service';
+import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 
 type QuoteRequest = z.output<typeof quoteRequestSchema>;
 type CreateOrder = z.output<typeof createOrderSchema>;
@@ -139,6 +141,8 @@ export class OrdersService {
     private readonly features: FeaturesService,
     private readonly addresses: AddressesService,
     private readonly voice: VoiceService,
+    private readonly places: PlacesService,
+    @Inject(SMS_SENDER) private readonly sms: SmsSender,
   ) {}
 
   /* ---- Seller profile and pickup addresses ---- */
@@ -182,7 +186,7 @@ export class OrdersService {
    * Has this number refused deliveries before, from any seller? Only counts come back,
    * never which sellers or orders, and only for the last RECIPIENT_CHECK_DAYS.
    */
-  async recipientCheck(phone: string): Promise<RecipientCheck> {
+  async recipientCheck(phone: string, sellerId?: string): Promise<RecipientCheck> {
     const since = new Date(Date.now() - RECIPIENT_CHECK_DAYS * 24 * 3600_000);
     const [r] = await this.db
       .select({
@@ -195,7 +199,8 @@ export class OrdersService {
     const refused = r?.refused ?? 0;
     const failed = r?.failed ?? 0;
     const delivered = r?.delivered ?? 0;
-    return { refused, failed, delivered, warn: refused > 0 || (failed >= 2 && delivered === 0) };
+    const place = sellerId ? await this.places.hint(sellerId, phone) : null;
+    return { refused, failed, delivered, warn: refused > 0 || (failed >= 2 && delivered === 0), ...(place ? { place } : {}) };
   }
 
   async customers(sellerId: string, q?: string): Promise<SavedCustomer[]> {
@@ -213,7 +218,7 @@ export class OrdersService {
         from mine order by recipient_phone, created_at desc
       ), pinned as (
         select distinct on (recipient_phone) recipient_phone, drop_lat, drop_lng
-        from mine where drop_lat is not null order by recipient_phone, created_at desc
+        from mine where drop_lat is not null and drop_place_id is null order by recipient_phone, created_at desc
       ), counts as (
         select recipient_phone, count(*)::int as n from mine group by recipient_phone
       )
@@ -286,6 +291,12 @@ export class OrdersService {
     if (me?.status === 'suspended') throw new ApiError('account_suspended', HttpStatus.FORBIDDEN);
     await requireTerms(this.db, sellerId);
     const ctx = await this.pricing.context();
+    // The customer's one saved door, for a shop that has delivered to them: no pin wait.
+    const place = !req.drop.point ? await this.places.straightTo(sellerId, req.recipient.phone) : null;
+    if (place && this.pricing.zoneAt(ctx, place)) {
+      req = { ...req, drop: { ...req.drop, point: { lat: place.lat, lng: place.lng }, zoneId: undefined, askRecipient: false, area: req.drop.area ?? place.area ?? undefined } };
+    }
+    const placeUsed = place && req.drop.point ? place : null;
     const { pickup, pickupZone, dropZone, deal } = await this.resolve(sellerId, req, ctx);
 
     let quote = null;
@@ -361,7 +372,11 @@ export class OrdersService {
           dropZoneId: dropZone?.id ?? null,
           dropLandmark: req.drop.landmark ?? null,
           dropArea: req.drop.area ?? null,
-          locationToken: needsPin || req.drop.askRecipient ? randomBytes(12).toString('base64url') : null,
+          dropDetails: placeUsed?.details ?? null,
+          dropPlaceId: placeUsed?.id ?? null,
+          locationSharedAt: placeUsed ? new Date() : null,
+          // A saved place: the customer still gets a link to change it.
+          locationToken: needsPin || req.drop.askRecipient || placeUsed ? randomBytes(12).toString('base64url') : null,
           trackToken: randomBytes(12).toString('base64url'),
           parcelSize: req.parcel.size,
           pieces: req.parcel.pieces,
@@ -387,6 +402,14 @@ export class OrdersService {
       return inserted;
     });
     if (!row.dropArea) this.geocode.fillDropArea(row.id, row.dropLat, row.dropLng);
+    if (placeUsed && row.locationToken) {
+      await this.places.touch(placeUsed.id);
+      await recordEvent(this.db, row.id, 'located', null, { savedPlace: true });
+      const shop = (await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, sellerId) }))?.shopName ?? 'المتجر';
+      await this.sms
+        .send(row.recipientPhone, `طلبك من ${shop} مع وصّلي نوصلوه لـ«${placeUsed.name}». مش هناك؟ غيّر: ${this.places.pinLink(row.locationToken)}`)
+        .catch(() => undefined);
+    }
     return this.view(row, ctx);
   }
 
@@ -496,7 +519,7 @@ export class OrdersService {
 
   /* ---- Recipient's pin link (no login) ---- */
 
-  async byLocationToken(token: string) {
+  async byLocationToken(token: string, k?: string) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     const profile = await this.db.query.sellerProfiles.findFirst({ where: eq(sellerProfiles.userId, row.sellerId) });
@@ -518,14 +541,31 @@ export class OrdersService {
       /** Once the pin is in, the same recipient follows the order here. */
       trackToken: row.trackToken,
       transfer: await this.finance.transferInfo(row),
+      /** The customer's saved places as one-tap buttons: only on Wasly's own link, while the pin can still change. */
+      places: ['awaiting_location', 'pending'].includes(row.status) ? await this.places.choices(row.sellerId, row.recipientPhone, token, k) : [],
+      /** Saving the place is offered only on Wasly's own link. */
+      canSave: this.places.keyOk(token, k) && (await this.places.on(row.sellerId)),
+      /** Sent to a saved place: its name, so the page says where it is going. */
+      placeName: row.dropPlaceId ? ((await this.db.query.savedPlaces.findFirst({ where: eq(savedPlaces.id, row.dropPlaceId) }))?.name ?? null) : null,
     };
+  }
+
+  /** One tap on a saved place: the same as dropping its pin. */
+  async usePlace(token: string, placeId: string, k: string) {
+    const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
+    if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (!this.places.keyOk(token, k) || !(await this.places.on(row.sellerId))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
+    const place = await this.places.get(row.recipientPhone, placeId);
+    const out = await this.setRecipientLocation(token, { lat: place.lat, lng: place.lng, details: place.details ?? undefined }, { placeId: place.id });
+    await this.places.touch(place.id);
+    return out;
   }
 
   /**
    * The recipient drops their pin. The drop-off zone and price are set (or
    * updated) from it, and an order waiting for the pin moves on to dispatch.
    */
-  async setRecipientLocation(token: string, point: LatLng & { details?: string }) {
+  async setRecipientLocation(token: string, point: LatLng & { details?: string }, opts: { placeId?: string; k?: string; save?: { name: string } } = {}) {
     const row = await this.db.query.orders.findFirst({ where: eq(orders.locationToken, token) });
     if (!row || row.status === 'cancelled') throw new ApiError('not_found', HttpStatus.NOT_FOUND);
     // Once a driver has accepted, the price and the drop-off are fixed: only the office can move the pin.
@@ -537,6 +577,13 @@ export class OrdersService {
     const { vehicles } = this.pricing.quoteAll(ctx, { ...chosenParams(row, row.pickupZoneId, zone.id), deal: profile?.deal ?? null });
     const chosen = vehicles.find((v) => v.vehicle === row.vehicle);
     if (!chosen?.available) throw new ApiError('no_price', HttpStatus.UNPROCESSABLE_ENTITY);
+    // The customer ticked "save": only on Wasly's own link, while the feature is on for the shop.
+    let placeId = opts.placeId ?? null;
+    if (opts.save) {
+      if (!this.places.keyOk(token, opts.k) || !(await this.places.on(row.sellerId))) throw new ApiError('forbidden', HttpStatus.FORBIDDEN);
+      const saved = await this.places.save(row.recipientPhone, opts.save.name, point, { zoneId: zone.id, area: row.dropArea ?? zone.nameAr, details: point.details ?? null });
+      placeId = saved.id;
+    }
     const [updated] = await this.db
       .update(orders)
       .set({
@@ -544,6 +591,7 @@ export class OrdersService {
         dropLng: point.lng,
         dropZoneId: zone.id,
         dropDetails: point.details ?? row.dropDetails,
+        dropPlaceId: placeId,
         locationSharedAt: new Date(),
         quote: chosen.quote,
         status: row.status === 'awaiting_location' ? 'pending' : row.status,
@@ -554,7 +602,7 @@ export class OrdersService {
     if (!updated) throw new ApiError('pin_locked', HttpStatus.CONFLICT);
     await recordEvent(this.db, row.id, 'located', null, { moved: !!row.locationSharedAt });
     if (!updated.dropArea) this.geocode.fillDropArea(updated.id, point.lat, point.lng);
-    return { code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
+    return { saved: !!opts.save, code: orderCode(updated.number), zone: zoneSummary(zone), toPay: updated.quote!.recipientPays, transfer: await this.finance.transferInfo(updated) };
   }
 
   private async dispatchSettings() {
@@ -594,7 +642,8 @@ export class OrdersService {
     const photos = await this.photos.forOrders(rows.map((o) => o.id));
     const drivers = await this.drivers(rows.map((o) => o.driverId).filter((id): id is string => !!id));
     return rows.map((o) => ({
-      ...toOrderView(o, zones, photos.get(o.id), o.driverId ? (drivers.get(o.driverId) ?? null) : null),
+      // A saved place: the shop sees the area, never the point or the door details.
+      ...toOrderView(o.dropPlaceId ? { ...o, dropLat: null, dropLng: null, dropDetails: null } : o, zones, photos.get(o.id), o.driverId ? (drivers.get(o.driverId) ?? null) : null),
       noteVoice: o.noteVoiceKey && o.noteVoiceSeconds ? this.voice.view(o.noteVoiceKey, o.noteVoiceSeconds) : null,
     }));
   }

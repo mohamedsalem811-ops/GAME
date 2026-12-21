@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Query, UploadedFile, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  doorTipSchema,
   tryOutcomeSchema,
   callSchema,
   deliveredSchema,
@@ -143,6 +144,13 @@ export class DriverWorkController {
   @HttpCode(HttpStatus.OK)
   delivered(@CurrentUser() me: AccessPayload, @Body(new ZodPipe(deliveredSchema)) body: z.output<typeof deliveredSchema>) {
     return this.job.delivered(me.sub, body);
+  }
+
+  /** A tip for the next driver to this saved door, after delivering. */
+  @Post('orders/:id/door-tip')
+  @HttpCode(HttpStatus.OK)
+  doorTip(@CurrentUser() me: AccessPayload, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(doorTipSchema)) body: z.output<typeof doorTipSchema>) {
+    return this.job.doorTip(me.sub, id, body.text);
   }
 
   @Post('job/failed')
