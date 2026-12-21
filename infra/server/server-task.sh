@@ -24,7 +24,7 @@ check() {
   echo "WASLY_ENV=$(env_get WASLY_ENV)  API_DOMAIN=$(env_get API_DOMAIN)  ADMIN_DOMAIN=$(env_get ADMIN_DOMAIN)  TRACK_DOMAIN=$(env_get TRACK_DOMAIN)"
   sap=$(env_get SUPER_ADMIN_PHONE)
   case "$sap" in 0910000000|+218910000000|'') echo "SUPER_ADMIN_PHONE: placeholder or empty" ;; *) echo "SUPER_ADMIN_PHONE: real number ending ${sap: -3}" ;; esac
-  for k in RESALA_API_KEY RESALA_SENDER GOOGLE_MAPS_API_KEY MAP_TILE_URL RCLONE_CONFIG_OFFSITE_TYPE; do echo "$k: $(filled $k)"; done
+  for k in RESALA_API_KEY RESALA_SENDER GOOGLE_MAPS_API_KEY GOOGLE_MAPS_WEB_KEY MAP_TILE_URL RCLONE_CONFIG_OFFSITE_TYPE; do echo "$k: $(filled $k)"; done
   echo "RESALA_TEST_MODE: $(env_get RESALA_TEST_MODE)"
   echo ".env permissions: $(stat -c %a .env)"
   echo

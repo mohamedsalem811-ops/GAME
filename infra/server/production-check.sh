@@ -28,7 +28,9 @@ perms=$(stat -c %a .env)
 case "$perms" in 600|640) pass ".env is private ($perms)" ;; *) fail ".env can be read by others ($perms); run: chmod 600 /opt/wasly/.env" ;; esac
 [ -n "$(env_get RCLONE_CONFIG_OFFSITE_TYPE)" ] && pass "Off-site backups are configured" || fail "Off-site backups are not configured (RCLONE_CONFIG_OFFSITE_*)"
 [ -n "$(env_get GOOGLE_MAPS_API_KEY)" ] && pass "Google Maps key is set" || warn "GOOGLE_MAPS_API_KEY is empty: maps in the apps may not load"
-[ -n "$(env_get MAP_TILE_URL)" ] && pass "Map tile provider is set" || warn "MAP_TILE_URL is empty: the web maps use the free test tiles"
+if [ -n "$(env_get GOOGLE_MAPS_WEB_KEY)" ]; then pass "Google map key for the websites is set"
+elif [ -n "$(env_get MAP_TILE_URL)" ]; then pass "Map tile provider is set"
+else warn "No web map key: the dashboard and recipient pages use the free test tiles"; fi
 
 # --- Domains point here
 ips=" $(hostname -I 2>/dev/null) "
