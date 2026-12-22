@@ -62,6 +62,8 @@ object OrderCard {
       )
       .setProgressPoints(listOf(Notification.ProgressStyle.Point(SHOP_AT).setColor(BRAND)))
     builder.setStyle(style)
+    // A coloured background would stop Android from pinning it.
+    builder.setColorized(false)
     builder.extras.putBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING, true)
     clock(live)?.let { builder.setShortCriticalText(it) }
   }

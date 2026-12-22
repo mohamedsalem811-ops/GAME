@@ -14,6 +14,10 @@ android {
   }
   testOptions {
     unitTests.includeAndroidResources = true
+    // Robolectric needs Java 21 to stand in for Android 16.
+    unitTests.all {
+      javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    }
   }
 }
 

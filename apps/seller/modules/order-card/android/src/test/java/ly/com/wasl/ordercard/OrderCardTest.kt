@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,15 @@ class OrderCardTest {
     assertTrue(n.extras.getBoolean("android.requestPromotedOngoing"))
     assertEquals("14:35", n.shortCriticalText)
     assertEquals("يصل الزبون حوالي 14:35", n.extras.getString(Notification.EXTRA_TITLE))
-    assertTrue("the system can pin it", n.hasPromotableCharacteristics())
+    // The rest of Android's published conditions for a Live Update. hasPromotableCharacteristics() is not used:
+    // Robolectric has the first Android 16, whose check still asked for the coloured background that is now refused.
+    assertFalse(n.extras.getBoolean(Notification.EXTRA_COLORIZED))
+    assertNull(n.contentView)
+    assertNull(n.bigContentView)
+    assertNull(n.headsUpContentView)
+    assertEquals(0, n.flags and Notification.FLAG_GROUP_SUMMARY)
+    val asked = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+    assertTrue("android.permission.POST_PROMOTED_NOTIFICATIONS" in asked)
   }
 
   @Test
