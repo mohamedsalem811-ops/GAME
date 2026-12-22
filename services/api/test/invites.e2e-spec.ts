@@ -7,7 +7,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_FEATURE_SETTINGS, DEFAULT_INVITE_SETTINGS, FeatureKey, lyd } from '@wasly/shared';
+import { eq } from 'drizzle-orm';
 import { AppModule } from '../src/app.module';
+import { DB, Db } from '../src/db/database';
+import { orders } from '../src/db/schema';
 import { loadConfig } from '../src/config';
 import { MemoryKvStore } from '../src/common/kv-store';
 import { DEV_SMS_LOG_KEY } from '../src/sms/sms-sender';
@@ -264,7 +267,10 @@ describeDb('invites, practice and the order card (e2e)', () => {
     expect((await mine(one.auth)).credit).toBe(lyd(2));
     await http().post(`/api/admin/invites/${held.id}/cancel`).set('Authorization', admin).send({ reason: 'Too late' }).expect(409);
 
-    // Two rewards this month already (the shop, the driver, the released one): the limit is reached.
+    // The limit is for each type: the driver's reward this month doesn't use up a shop's.
+    expect(await row('Held Shop')).toMatchObject({ status: 'done', paidInviter: lyd(2), paidInvitee: lyd(2) });
+
+    // Two rewards for shops this month already (the first one and the released one): the limit is reached.
     const two = await newShop('0921111122', 'Limit Shop');
     await enter(two.auth, code).expect(200);
     await deliver(two.auth, '0925555002');
@@ -365,6 +371,22 @@ describeDb('invites, practice and the order card (e2e)', () => {
     expect(mineOnly.find((m) => m.to.includes('oldphone')).tag).toBeUndefined();
     expect(await cards.run()).toBe(0);
     await push.idle();
+
+    // An update worked out before the delivery must not cover it.
+    await kv.del(DEV_PUSH_LOG_KEY);
+    const [row] = await app.get<Db>(DB).select().from(orders).where(eq(orders.id, o.id));
+    push.orderCard({ ...row, status: 'picked_up' }, { stage: 'on_the_way', progress: 0.9, arrivesAt: new Date() });
+    expect(await pushes()).toHaveLength(0);
+  });
+
+  it('ends the card when the shop itself cancels', async () => {
+    const o = await carried(shopA.auth, '0925557002');
+    await pool.query(`update orders set status = 'assigned', picked_up_at = null where id = $1`, [o.id]);
+    await kv.del(DEV_PUSH_LOG_KEY);
+    await http().post(`/api/seller/orders/${o.id}/cancel`).set('Authorization', shopA.auth).send({}).expect((r) => expect(r.status).toBeLessThan(300));
+    const mineOnly = (await pushes()).filter((m) => m.to === 'ExponentPushToken[cardphone]');
+    expect(mineOnly).toHaveLength(1);
+    expect(mineOnly[0]).toMatchObject({ title: 'Order cancelled', tag: `order-${o.id}`, sound: null });
   });
 
   it('deletes an account that only has delivery credit left', async () => {
@@ -375,5 +397,15 @@ describeDb('invites, practice and the order card (e2e)', () => {
     await http().post(`/api/admin/people/${s}/delete`).set('Authorization', admin).send({}).expect((r) => expect(r.status).toBeLessThan(300));
     expect(await sum(`party_id = $1`, [s])).toBe(0);
     expect(await sum(`true`)).toBe(0);
+
+    // The same phone number joins again: a code works once per number.
+    await setFeatures(['invites']);
+    const again = await newShop('0921111122', 'Again Shop');
+    expect(again.id).not.toBe(s);
+    expect((await mine(again.auth)).mine.canEnter).toBe(false);
+    await enter(again.auth, code).expect(409);
+    const kept = (await pool.query(`select phone_hash from invites where invitee_id = $1`, [s])).rows[0].phone_hash;
+    expect(kept).toBeTruthy();
+    expect(kept).not.toContain('921111122');
   });
 });

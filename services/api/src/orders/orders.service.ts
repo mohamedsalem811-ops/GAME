@@ -541,7 +541,11 @@ export class OrdersService {
     });
     await this.db.insert(auditLog).values({ actorId: sellerId, action: 'order.cancel', targetId: id, data: { fee: updated.cancellationFee } });
     await recordEvent(this.db, id, 'cancelled', sellerId, { fee: updated.cancellationFee, reason: reason ?? null });
-    if (row.driverId) this.push.orderCancelled(row.driverId, row);
+    if (row.driverId) {
+      this.push.orderCancelled(row.driverId, row);
+      // The shop's own card is pinned while a driver is on the way: it ends with the order.
+      this.push.orderCard(updated, { stage: 'cancelled', progress: null, arrivesAt: null });
+    }
     return this.view(updated, await this.pricing.context());
   }
 

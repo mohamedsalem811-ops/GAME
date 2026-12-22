@@ -1030,7 +1030,9 @@ export const invites = pgTable(
     /** Why the office held or cancelled it. */
     reason: text('reason'),
     decidedBy: uuid('decided_by').references(() => users.id),
+    /** The new person's phone, scrambled with the server's key: one code per number, even after the account is deleted. */
+    phoneHash: text('phone_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('invites_inviter_idx').on(t.inviterId, t.createdAt)],
+  (t) => [index('invites_inviter_idx').on(t.inviterId, t.createdAt), index('invites_phone_hash_idx').on(t.phoneHash)],
 );

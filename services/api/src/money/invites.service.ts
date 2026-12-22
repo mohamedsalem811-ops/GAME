@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { randomInt } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
 import {
   DEFAULT_INVITE_SETTINGS,
   INVITE_ALPHABET,
@@ -165,14 +165,23 @@ export class InvitesService {
     };
   }
 
+  private phoneHash(phone: string) {
+    return createHmac('sha256', this.config.JWT_ACCESS_SECRET).update(`invite:${phone}`).digest('base64url');
+  }
+
+  /** This person, or an earlier account with the same phone number, already joined with a code. */
+  private async usedBefore(u: { id: string; phone: string }): Promise<boolean> {
+    const [r] = await this.db.select({ id: invites.id }).from(invites).where(or(eq(invites.inviteeId, u.id), eq(invites.phoneHash, this.phoneHash(u.phone)))).limit(1);
+    return !!r;
+  }
+
   /** New accounts only: days since joining (a driver not registered yet always counts as new), nothing delivered, no code yet. */
   private async canEnter(userId: string): Promise<boolean> {
     if ((await this.features.settings()).switches.invites.mode === 'off') return false;
     const u = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
     if (!u || (u.role !== 'seller' && u.role !== 'driver')) return false;
     if (!(u.role === 'driver' && u.status === 'pending') && Date.now() - u.createdAt.getTime() > INVITE_ENTRY_DAYS * DAY) return false;
-    const [used] = await this.db.select({ id: invites.id }).from(invites).where(eq(invites.inviteeId, userId));
-    if (used) return false;
+    if (await this.usedBefore(u)) return false;
     const party = u.role === 'seller' ? orders.sellerId : orders.driverId;
     const [sent] = await this.db.select({ id: orders.id }).from(orders).where(and(eq(party, userId), eq(orders.status, 'delivered'))).limit(1);
     return !sent;
@@ -196,13 +205,13 @@ export class InvitesService {
     const owner = await this.owner(raw);
     if (!owner) throw new ApiError('invite_not_found', HttpStatus.NOT_FOUND);
     if (owner.id === userId) throw new ApiError('invite_own', HttpStatus.UNPROCESSABLE_ENTITY);
-    const [used] = await this.db.select({ id: invites.id }).from(invites).where(eq(invites.inviteeId, userId));
-    if (used) throw new ApiError('invite_used', HttpStatus.CONFLICT);
+    const u = await this.db.query.users.findFirst({ where: eq(users.id, userId) });
+    if (!u) throw new ApiError('not_found', HttpStatus.NOT_FOUND);
+    if (await this.usedBefore(u)) throw new ApiError('invite_used', HttpStatus.CONFLICT);
     if (!(await this.canEnter(userId))) throw new ApiError('invite_too_late', HttpStatus.UNPROCESSABLE_ENTITY);
     // Two people can't each be the other's inviter.
     const [back] = await this.db.select({ id: invites.id }).from(invites).where(and(eq(invites.inviterId, userId), eq(invites.inviteeId, owner.id)));
     if (back) throw new ApiError('invite_not_found', HttpStatus.NOT_FOUND);
-    const u = (await this.db.query.users.findFirst({ where: eq(users.id, userId) }))!;
     const kind = u.role as InviteKind;
     const s = (await this.settings())[kind];
     const on = inviteRewardOn(s, tripoliToday());
@@ -217,6 +226,7 @@ export class InvitesService {
         deliveries: s.deliveries,
         days: s.days,
         monthlyMax: s.monthlyMax,
+        phoneHash: this.phoneHash(u.phone),
       })
       .onConflictDoNothing()
       .returning({ id: invites.id });

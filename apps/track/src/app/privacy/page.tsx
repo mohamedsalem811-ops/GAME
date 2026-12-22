@@ -5,7 +5,7 @@ import { COMPANY, LegalPage, OfficeLine, legalDate, legalLang, privacyInfo, reco
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'سياسة الخصوصية | Privacy policy · وصّلي Wasly' };
 
-const UPDATED = '2026-12-21';
+const UPDATED = '2026-12-22';
 
 /** What Wasly collects, why, who sees it and for how long. The periods come live from the dashboard. */
 export default async function PrivacyPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
@@ -144,6 +144,10 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
             <tr>
               <td>{L('حساب التاجر أو السائق وأوراق السائق', 'A seller’s or driver’s account, and a driver’s papers')}</td>
               <td>{L('حتى يُحذف الحساب', 'Until the account is deleted')}</td>
+            </tr>
+            <tr>
+              <td>{L('من انضم برمز دعوة: شكل مشفّر من رقم الهاتف لا يمكن قراءته [يؤكدها المحامي]', 'If you joined with an invite code: a scrambled form of the phone number that nobody can read [For the lawyer to confirm]')}</td>
+              <td>{L('يبقى بعد حذف الحساب، حتى لا تُدفع المكافأة مرتين للرقم نفسه', 'Stays after the account is deleted, so the reward isn’t paid twice for one number')}</td>
             </tr>
             <tr>
               <td>{L('الطلبات وسجلات المال والعقود الموقّعة', 'Orders, money records and signed contracts')}</td>

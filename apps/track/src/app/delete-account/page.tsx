@@ -5,7 +5,7 @@ import { LegalPage, OfficeLine, legalDate, legalLang, privacyInfo } from '@/comp
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'حذف الحساب | Delete your account · وصّلي Wasly' };
 
-const UPDATED = '2026-12-08';
+const UPDATED = '2026-12-22';
 
 /** How a seller or driver deletes their account, and what stays. App stores link here. */
 export default async function DeleteAccountPage({ searchParams }: { searchParams: Promise<{ lang?: string }> }) {
@@ -59,6 +59,7 @@ export default async function DeleteAccountPage({ searchParams }: { searchParams
               `Chats and photos are erased on their usual schedule: ${info.chatDays} days for chats and ${info.mediaDays} days for photos after each order ends.`,
             )}
           </li>
+          <li>{L('من انضم برمز دعوة: شكل مشفّر من رقم هاتفه لا يمكن قراءته، حتى لا تُدفع مكافأة الدعوة مرتين للرقم نفسه. [يؤكدها المحامي]', 'If you joined with an invite code: a scrambled form of your phone number that nobody can read, so the invite reward isn’t paid twice for one number. [For the lawyer to confirm]')}</li>
           <li>{L('النسخ الاحتياطية تُمحى خلال 60 يومًا.', 'Backups are erased within 60 days.')}</li>
         </ul>
         <p>

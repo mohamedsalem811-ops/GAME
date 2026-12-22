@@ -60,7 +60,7 @@ export async function settleInvite(tx: Tx, inv: InviteRecord, actorId: string | 
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'invites:' + inv.inviterId}))`);
   const month = await tx.execute<{ n: string }>(sql`
     select count(*) as n from invites
-    where inviter_id = ${inv.inviterId} and paid_inviter > 0
+    where inviter_id = ${inv.inviterId} and kind = ${inv.kind} and paid_inviter > 0
       and date_trunc('month', done_at at time zone 'Africa/Tripoli') = date_trunc('month', now() at time zone 'Africa/Tripoli')`);
   const canPay = inviter?.status === 'active' && Number(month.rows[0]?.n ?? 0) < inv.monthlyMax;
   const toInviter = canPay ? inv.rewardInviter : 0;

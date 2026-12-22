@@ -3,7 +3,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { cardTitle, type CardKind, type InviteKind, ORDER_QUIET_CHANNEL, orderCardTag, ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
 import { DB, Db } from '../db/database';
-import { OrderRow, pushTokens, users } from '../db/schema';
+import { OrderRow, orders, pushTokens, users } from '../db/schema';
 import { FeaturesService } from '../features/features.service';
 import type { InvitePaid } from '../money/invites';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
@@ -329,19 +329,24 @@ export class PushService {
     });
   }
 
-  /** The order's card again, without a sound: a new time of arrival, or the driver is at the door. */
+  /** The order's card again, without a sound: a new time of arrival, the driver at the door, or the shop's own cancellation. */
   orderCard(order: OrderRow, state: OrderCardState) {
     const code = orderCode(order.number);
     const by = state.arrivesAt ? tripoliClock(state.arrivesAt) : null;
     const text: Text = (l) => {
       if (state.stage === 'at_shop') return { title: t('السائق عندك', 'The driver is at your shop')(l), body: t(`جهّز الطلب ${code}.`, `Have ${code} ready.`)(l) };
+      if (state.stage === 'cancelled') return { title: t('أُلغي الطلب', 'Order cancelled')(l), body: code };
       if (state.stage === 'arrived') return { title: t('السائق عند الزبون', 'The driver is at the customer')(l), body: t(`${code}: ننتظر التسليم.`, `${code}: waiting for the handover.`)(l) };
       if (state.stage === 'to_pickup') return { title: t(`السائق يصلك حوالي ${by}`, `Driver reaches you about ${by}`)(l), body: t(`جهّز الطلب ${code}.`, `Have ${code} ready.`)(l) };
       return { title: t(`يصل الزبون حوالي ${by}`, `Reaches the customer about ${by}`)(l), body: t(`${code} في الطريق.`, `${code} is on its way.`)(l) };
     };
-    this.later(() =>
-      this.toUsers([{ userId: order.sellerId, text, data: { type: 'order', orderId: order.id }, channelId: ORDER_QUIET_CHANNEL, card: { ...state, orderId: order.id, quiet: true } }]),
-    );
+    this.later(async () => {
+      if (!(await this.features.on('orderCard', order.sellerId))) return;
+      // The order may have moved on since the card was worked out: an old state must not cover "Delivered".
+      const [now] = await this.db.select({ status: orders.status }).from(orders).where(eq(orders.id, order.id));
+      if (now?.status !== order.status) return;
+      await this.toUsers([{ userId: order.sellerId, text, data: { type: 'order', orderId: order.id }, channelId: ORDER_QUIET_CHANNEL, card: { ...state, orderId: order.id, quiet: true } }]);
+    });
   }
 
   /** Someone joined with this person's code. */
