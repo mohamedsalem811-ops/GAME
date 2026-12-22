@@ -1,4 +1,4 @@
 import { CardsList } from '../screens/cards-list';
+import { canShareFiles, sharePicture } from '../share-picture';
 
-/** The driver build has no picture sharing yet, so the card goes out as its link, with the picture as the preview. */
-export const DriverCardsScreen = () => <CardsList driver />;
+export const DriverCardsScreen = () => <CardsList driver sharePicture={canShareFiles ? sharePicture : undefined} />;

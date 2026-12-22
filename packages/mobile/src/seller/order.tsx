@@ -7,7 +7,7 @@ import { Button, Card, Divider, Field, Money, ParcelIcon, RoadLine, Row, Screen,
 import { radii, space } from '../ds/tokens';
 import { useL } from '../i18n';
 import { pinLink, trackLink, useLoad, useSellerApi } from './data';
-import { canShareFiles, sharePicture } from './share-in';
+import { canShareFiles, sharePicture } from '../share-picture';
 import { RateDriverCard } from './rate-driver';
 import { eventText, failReasonText, sizeLabel, statusText, vehicleLabel, zoneName } from './labels';
 import { PhotoStrip, PhotoViewer } from '../photos';

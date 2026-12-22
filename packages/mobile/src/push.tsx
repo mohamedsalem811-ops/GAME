@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import { requireOptionalNativeModule } from 'expo';
 import { router } from 'expo-router';
 import { OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, ORDER_QUIET_CHANNEL, PushData } from '@wasly/shared';
 import { useAuth } from './auth';
@@ -9,6 +10,9 @@ import { useL } from './i18n';
 
 import { emitPush, setPushToken } from './push-token';
 export { onPush } from './push-token';
+
+/** Seller builds from 1.5.0 draw the order's card themselves, with a line the driver moves along; older ones show plain text. */
+const orderCardKind = Platform.OS === 'android' && requireOptionalNativeModule('WaslyOrderCard') ? 'live' : 'tag';
 
 /**
  * Push needs a real app build. Expo Go on Android can't receive it, and the web has
@@ -93,7 +97,7 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
       if (status !== 'granted' || cancelled) return;
       const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
       const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS, offerSound: chime, ...(app === 'seller' && Platform.OS === 'android' ? { orderCard: 'tag' } : {}) }) });
+      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS, offerSound: chime, ...(app === 'seller' && Platform.OS === 'android' ? { orderCard: orderCardKind } : {}) }) });
       setPushToken(token);
     })().catch(() => {
       // No notifications on this phone (no Google services, or no credentials yet): the app still checks by itself.
