@@ -10,6 +10,9 @@ dist/
 coverage/
 ios/
 android/
+# Our own native modules are source, not generated.
+!apps/*/modules/*/android/
+apps/*/modules/*/android/build/
 web-build/
 *.tsbuildinfo
 .DS_Store

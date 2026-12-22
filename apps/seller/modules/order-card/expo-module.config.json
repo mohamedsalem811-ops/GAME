@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["ly.com.wasl.ordercard.OrderCardModule"]
+  }
+}
