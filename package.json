@@ -23,6 +23,9 @@
     "onlyBuiltDependencies": [
       "esbuild",
       "@swc/core"
-    ]
+    ],
+    "overrides": {
+      "exceljs>unzipper": "^0.12.5"
+    }
   }
 }
