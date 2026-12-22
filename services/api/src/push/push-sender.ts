@@ -8,7 +8,9 @@ export interface PushMessage {
   data: Record<string, unknown>;
   channelId: string;
   /** A sound file in the app build; the phone's default sound when missing. */
-  sound?: string;
+  sound?: string | null;
+  /** Android: replaces the notification already on the phone with the same tag. */
+  tag?: string;
   /** Seconds the message is worth delivering; an offer is useless once it expires. */
   ttl?: number;
 }
@@ -47,7 +49,7 @@ export class ExpoPushSender implements PushSender {
         const res = await fetch(ExpoPushSender.URL, {
           method: 'POST',
           headers: { accept: 'application/json', 'content-type': 'application/json' },
-          body: JSON.stringify(chunk.map((m) => ({ ...m, sound: m.sound ?? 'default', priority: 'high' }))),
+          body: JSON.stringify(chunk.map((m) => ({ ...m, sound: m.sound === undefined ? 'default' : m.sound, priority: 'high' }))),
           signal: AbortSignal.timeout(10_000),
         });
         const body = (await res.json().catch(() => null)) as { data?: { status: string; message?: string; details?: { error?: string } }[] } | null;

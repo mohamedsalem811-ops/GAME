@@ -26,6 +26,7 @@ import { PushService } from '../push/push.service';
 import { ChatService } from '../orders/chat.service';
 import { TrackingService } from '../orders/tracking.service';
 import { FeaturesService } from '../features/features.service';
+import { practiceNeeded } from '../drivers/practice';
 import { PlacesService } from '../orders/places.service';
 import { VoiceService } from '../voice/voice.service';
 import { readFinanceSettings } from '../money/finance-settings';
@@ -102,6 +103,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const p = await this.db.query.driverProfiles.findFirst({ where: eq(driverProfiles.userId, driverId) });
       if (p?.pausedUntil && p.pausedUntil > new Date()) throw new ApiError('driver_paused', HttpStatus.FORBIDDEN, { until: p.pausedUntil.toISOString() });
       const ended = p ? documentExpiry(p, tripoliToday()).filter((e) => e.daysLeft < 0 && DOCS_NEEDED_TO_DRIVE.includes(e.doc)) : [];
+      if (await practiceNeeded(this.db, this.features, driverId)) throw new ApiError('practice_needed', HttpStatus.FORBIDDEN);
       if (ended.length) throw new ApiError('document_expired', HttpStatus.FORBIDDEN, { documents: ended.map((e) => e.doc) });
     }
     await this.db
@@ -338,12 +340,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     // A new contract came out while they were online: take them offline so the app shows why.
     if (contractNeeded && p?.online) {
       await this.db.update(driverProfiles).set({ online: false }).where(eq(driverProfiles.userId, driverId));
-      return { online: false, contractNeeded, pausedUntil: null, documents: [] };
+      return { online: false, contractNeeded, pausedUntil: null, documents: [], practiceNeeded: false };
     }
     const pausedUntil = p?.pausedUntil && p.pausedUntil > new Date() ? p.pausedUntil.toISOString() : null;
     // Documents ending soon, so the driver renews them in time.
     const documents = p ? documentExpiry(p, tripoliToday()) : [];
-    return { online: p?.online ?? false, contractNeeded, pausedUntil, documents };
+    return { online: p?.online ?? false, contractNeeded, pausedUntil, documents, practiceNeeded: !p?.online && (await practiceNeeded(this.db, this.features, driverId)) };
   }
 
   /**

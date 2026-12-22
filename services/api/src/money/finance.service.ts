@@ -31,6 +31,7 @@ import { FeaturesService } from '../features/features.service';
 import { SMS_SENDER, SmsSender } from '../sms/sms-sender';
 import { deliveryLines, feeLines, Line, post, returnFeeFor, tryFeeFor, Tx, waitingFeeFor } from './ledger';
 import { FINANCE_KEY, readFinanceSettings } from './finance-settings';
+import { InvitePaid, lockInvites, settleInvite, shopCredit, spendCredit } from './invites';
 import { incentiveView, INCENTIVES_KEY, postBonuses, readIncentives } from './incentives';
 
 const TRIPOLI_MS = 2 * 3600_000;
@@ -133,15 +134,21 @@ export class FinanceService {
     return { pricing, finance, incentives };
   }
 
-  /** Returns any bonus the driver earned on top of their share. */
+  /** Returns any bonus the driver earned on top of their share, and the invite rewards this delivery completed. */
   async onDelivered(tx: Tx, o: OrderRow, actorId: string, r: Awaited<ReturnType<FinanceService['rules']>>) {
-    if (!o.quote || !o.driverId) return { launch: 0, target: 0 };
+    const invites: InvitePaid[] = [];
+    if (!o.quote || !o.driverId) return { launch: 0, target: 0, invites };
+    const open = await lockInvites(tx, o);
     await post(tx, { kind: 'delivery', orderId: o.id, actorId }, deliveryLines(o));
     await post(tx, { kind: 'try_fee', orderId: o.id, actorId }, feeLines(o, tryFeeFor(o), r.pricing, o.driverId));
     if (r.finance.chargeWaiting) {
       await post(tx, { kind: 'waiting_fee', orderId: o.id, actorId }, feeLines(o, waitingFeeFor(o, o.deliveredAt, r.pricing), r.pricing, o.driverId));
     }
-    return postBonuses(tx, o, actorId, r.incentives);
+    const bonus = await postBonuses(tx, o, actorId, r.incentives);
+    await spendCredit(tx, o, actorId);
+    // After this order used its credit: a reward pays for the next deliveries.
+    for (const inv of open) invites.push(...((await settleInvite(tx, inv, actorId)) ?? []));
+    return { ...bonus, invites };
   }
 
   /** Back with the seller: the return fee, and any waiting. */
@@ -151,6 +158,7 @@ export class FinanceService {
     if (r.finance.chargeWaiting) {
       await post(tx, { kind: 'waiting_fee', orderId: o.id, actorId }, feeLines(o, waitingFeeFor(o, o.failedAt, r.pricing), r.pricing, o.driverId));
     }
+    await spendCredit(tx, o, actorId);
   }
 
   /** A paid cancellation; the driver who was on the way gets their share. */
@@ -158,6 +166,7 @@ export class FinanceService {
     if (fee <= 0) return;
     const pricing = await this.pricing.settings();
     await post(tx, { kind: 'cancellation_fee', orderId: o.id, actorId }, feeLines(o, fee, pricing, o.driverId));
+    await spendCredit(tx, o, actorId);
   }
 
   /* ---- Drivers ---- */
@@ -188,7 +197,7 @@ export class FinanceService {
       where driver_id = ${driverId} and status = 'delivered' and delivered_at >= ${from}`).then((r) => r.rows);
     const [f] = await this.db.execute<{ n: string | null }>(sql`
       select coalesce(sum(-amount), 0) as n from ledger_entries
-      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'try_fee', 'launch_bonus', 'target_bonus') and created_at >= ${from}`).then((r) => r.rows);
+      where account = 'driver' and party_id = ${driverId} and kind in ('cancellation_fee', 'return_fee', 'waiting_fee', 'try_fee', 'launch_bonus', 'target_bonus', 'invite_reward') and created_at >= ${from}`).then((r) => r.rows);
     return Number(d?.n ?? 0) + Number(f?.n ?? 0);
   }
 
@@ -299,6 +308,7 @@ export class FinanceService {
       ...b,
       available,
       withdrawable: open ? 0 : withdrawableNow(available, s.withdrawDailyLimit, await this.takenToday(sellerId)),
+      deliveryCredit: await shopCredit(this.db, sellerId),
       payoutMinimum: s.payoutMinimum,
       dailyLimit: s.withdrawDailyLimit,
       withdrawal: open ? withdrawalView(open) : null,
@@ -670,6 +680,7 @@ export class FinanceService {
         driversHold: total('driver'),
         owedToSellers: -(total('seller_cash') + total('seller_bank')),
         transfersHeld: -total('transfers'),
+        deliveryCredit: -total('seller_credit'),
         revenue: -total('revenue'),
       },
       drivers,

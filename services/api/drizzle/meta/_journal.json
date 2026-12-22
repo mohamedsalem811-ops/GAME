@@ -330,6 +330,13 @@
       "when": 1797891655888,
       "tag": "0046_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797901515297,
+      "tag": "0047_invites_practice",
+      "breakpoints": true
     }
   ]
 }

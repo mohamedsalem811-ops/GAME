@@ -2,6 +2,8 @@ import { HttpStatus, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit }
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_PRIVACY_SETTINGS, PrivacySettings, privacySettingsSchema } from '@wasly/shared';
 import { APP_CONFIG, AppConfig } from '../config';
+import { shopCredit } from '../money/invites';
+import { post } from '../money/ledger';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
 import { appSettings, auditLog, driverContracts, driverProfiles, messages, orders, photos, pickupAddresses, pushTokens, refreshTokens, shareCards, deviceKeys, passkeys, sellerProfiles, supportMessages, users } from '../db/schema';
@@ -159,7 +161,7 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
       where (seller_id = ${userId} or driver_id = ${userId}) and status in (${sql.join(OPEN_ORDER.map((s) => sql`${s}`), sql`, `)})`);
     if (open.rows[0].n > 0) throw new ApiError('has_active_orders', HttpStatus.CONFLICT, { orders: open.rows[0].n });
     const balances = await this.db.execute<{ account: string; n: string }>(sql`
-      select account, sum(amount)::text as n from ledger_entries where party_id = ${userId} group by account having sum(amount) <> 0`);
+      select account, sum(amount)::text as n from ledger_entries where party_id = ${userId} and account <> 'seller_credit' group by account having sum(amount) <> 0`);
     const [dp] = await this.db.select({ owed: driverProfiles.cashOwed }).from(driverProfiles).where(eq(driverProfiles.userId, userId));
     if (balances.rows.length || (dp && dp.owed !== 0)) {
       throw new ApiError('balance_not_settled', HttpStatus.CONFLICT, { balances: Object.fromEntries(balances.rows.map((b) => [b.account, Number(b.n)])) });
@@ -167,9 +169,15 @@ export class PrivacyService implements OnModuleInit, OnModuleDestroy {
 
     const now = new Date();
     const papers = await this.db.transaction(async (tx) => {
+      // Delivery credit is not money owed to the shop: it ends with the account.
+      const credit = await shopCredit(tx, userId);
+      await post(tx, { kind: 'adjustment', note: 'account deleted' }, [
+        { account: 'seller_credit', partyId: userId, amount: credit },
+        { account: 'revenue', amount: -credit },
+      ]);
       await tx
         .update(users)
-        .set({ phone: `deleted:${userId}`, name: null, passwordHash: null, mustChangePassword: false, status: 'suspended', deletedAt: now, deletionRequestedAt: u.deletionRequestedAt ?? now, updatedAt: now })
+        .set({ phone: `deleted:${userId}`, name: null, inviteCode: null, passwordHash: null, mustChangePassword: false, status: 'suspended', deletedAt: now, deletionRequestedAt: u.deletionRequestedAt ?? now, updatedAt: now })
         .where(eq(users.id, userId));
       await tx
         .update(sellerProfiles)

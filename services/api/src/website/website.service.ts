@@ -12,12 +12,13 @@ import {
   SitePrice,
   trackLookupSchema,
   VehicleType,
+  inviteCodeSchema,
   WebsiteSettings,
   websiteSettingsSchema,
 } from '@wasly/shared';
 import { ApiError } from '../common/api-error';
 import { DB, Db } from '../db/database';
-import { appSettings, auditLog, leads, orders } from '../db/schema';
+import { appSettings, auditLog, leads, orders, sellerProfiles, users } from '../db/schema';
 import { PricingService } from '../pricing/pricing.service';
 import { DriversService } from '../drivers/drivers.service';
 
@@ -87,19 +88,30 @@ export class WebsiteService {
     const open = await this.db.query.leads.findFirst({
       where: and(eq(leads.phone, input.phone), eq(leads.kind, input.kind), eq(leads.status, 'new'), gte(leads.createdAt, since)),
     });
-    if (open) await this.db.update(leads).set({ name: input.name, extra: input.extra }).where(eq(leads.id, open.id));
-    else await this.db.insert(leads).values({ kind: input.kind, name: input.name, phone: input.phone, extra: input.extra });
+    const inviteCode = await this.inviteCode(input.inviteCode);
+    if (open) await this.db.update(leads).set({ name: input.name, extra: input.extra, ...(inviteCode ? { inviteCode } : {}) }).where(eq(leads.id, open.id));
+    else await this.db.insert(leads).values({ kind: input.kind, name: input.name, phone: input.phone, extra: input.extra, inviteCode });
     return { ok: true };
+  }
+
+  /** The code as we store it, or null when nobody has it. */
+  private async inviteCode(raw?: string): Promise<string | null> {
+    const code = inviteCodeSchema.safeParse(raw ?? '');
+    if (!code.success) return null;
+    const [u] = await this.db.select({ id: users.id }).from(users).where(eq(users.inviteCode, code.data));
+    return u ? code.data : null;
   }
 
   async leadsList(status?: LeadStatus) {
     const rows = await this.db
-      .select()
+      .select({ l: leads, inviter: users.name, shop: sellerProfiles.shopName })
       .from(leads)
+      .leftJoin(users, eq(users.inviteCode, leads.inviteCode))
+      .leftJoin(sellerProfiles, eq(sellerProfiles.userId, users.id))
       .where(status ? eq(leads.status, status) : inArray(leads.status, ['new', 'called', 'joined', 'not_interested']))
       .orderBy(desc(leads.createdAt))
       .limit(300);
-    return rows.map(LEAD_VIEW);
+    return rows.map((r) => ({ ...LEAD_VIEW(r.l), invitedBy: r.l.inviteCode ? { name: r.shop ?? r.inviter, code: r.l.inviteCode } : null }));
   }
 
   async newLeads() {

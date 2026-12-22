@@ -8,3 +8,5 @@ export { SellerMoneyScreen } from './money';
 export { SellerAddressesScreen } from './addresses';
 export { SellerBankScreen } from './bank';
 export { SellerCardsScreen } from './cards';
+export { SellerPracticeScreen } from './practice';
+export { InviteScreen } from '../invites';

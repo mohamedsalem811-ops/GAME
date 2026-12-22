@@ -5,3 +5,5 @@ export { LOCATION_TASK } from './location';
 export { DriverChatScreen } from './chat';
 export { DriverMoneyScreen } from './money';
 export { DriverCardsScreen } from './cards';
+export { DriverPracticeScreen } from './practice';
+export { InviteScreen } from '../invites';

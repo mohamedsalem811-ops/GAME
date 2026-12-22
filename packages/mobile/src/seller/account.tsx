@@ -11,6 +11,7 @@ import { zoneName } from './labels';
 import { AccountPrivacy } from '../account-privacy';
 import { inAppMap, PinPicker } from '../pin-map';
 import { featuresOf } from '../features';
+import { prefKey, usePref } from '../prefs';
 
 type SellerType = (typeof SELLER_TYPES)[number];
 
@@ -22,6 +23,8 @@ export function SellerAccountScreen() {
   const sellerApi = useSellerApi();
   const profile = useLoad(sellerApi.profile);
   const addresses = useLoad(sellerApi.addresses);
+
+  const [fullForm, setFullForm] = usePref(prefKey('full_order', user?.id));
 
   const [name, setName] = useState('');
   const [shopName, setShopName] = useState('');
@@ -142,6 +145,17 @@ export function SellerAccountScreen() {
           <NewAddress first={(addresses.data?.length ?? 0) === 0} onSaved={() => addresses.reload()} />
         )}
       </Section>
+
+      {featuresOf(profile.data).simpleOrder ? (
+        <Section title={L('شاشة الطلب الجديد', 'New order screen')}>
+          <Toggle
+            label={L('أظهر كل الخيارات دائمًا', 'Always show every option')}
+            detail={L('بدونها: الهاتف والمكان والفلوس، والباقي تحت «خيارات أكثر».', 'Without it: phone, place and money, with the rest under “More options”.')}
+            value={fullForm === '1'}
+            onChange={(v) => setFullForm(v ? '1' : null)}
+          />
+        </Section>
+      ) : null}
 
       <AccountPrivacy />
     </Screen>

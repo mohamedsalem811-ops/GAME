@@ -1,9 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { cardTitle, type CardKind, ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
+import { cardTitle, type CardKind, type InviteKind, ORDER_QUIET_CHANNEL, orderCardTag, ExpiringDocument, FailReason, OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, orderCode, pushTokenSchema, toLyd, tripoliClock, windowLabel, type WindowKind } from '@wasly/shared';
 import { DB, Db } from '../db/database';
-import { OrderRow, pushTokens } from '../db/schema';
+import { OrderRow, pushTokens, users } from '../db/schema';
+import { FeaturesService } from '../features/features.service';
+import type { InvitePaid } from '../money/invites';
 import { PUSH_SENDER, PushMessage, PushSender } from './push-sender';
 
 type Lang = 'ar' | 'en';
@@ -14,6 +16,25 @@ const t = (ar: string, en: string) => (lang: Lang) => (lang === 'ar' ? ar : en);
 export type SellerNotice = 'assigned' | 'picked_up' | 'delivered' | 'failed' | 'returned' | 'released' | 'bad_packaging' | 'kept_some' | 'no_driver' | 'cancelled_by_office' | 'code_reset' | 'pin_expired';
 /** What the office changed on a driver's order. */
 export type DriverNotice = 'return' | 'done' | 'code' | 'edited';
+
+/** What the live card draws besides its text. */
+export type OrderCardState = { stage: string; progress: number | null; arrivesAt: Date | null };
+/** Where each notice puts the order on its card. */
+const NOTICE_STAGE: Record<SellerNotice, string> = {
+  assigned: 'to_pickup',
+  picked_up: 'on_the_way',
+  delivered: 'delivered',
+  failed: 'not_delivered',
+  returned: 'returned',
+  released: 'finding_driver',
+  bad_packaging: 'finding_driver',
+  kept_some: 'not_delivered',
+  no_driver: 'finding_driver',
+  cancelled_by_office: 'cancelled',
+  code_reset: 'on_the_way',
+  pin_expired: 'cancelled',
+};
+type Send = { userId: string; text: Text; data: Record<string, unknown>; channelId: string; ttl?: number; card?: OrderCardState & { orderId: string; quiet: boolean } };
 
 const FAIL_TEXT: Record<FailReason, [string, string]> = {
   no_answer: ['الزبون لم يرد', 'The customer didn’t answer'],
@@ -35,6 +56,7 @@ export class PushService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(PUSH_SENDER) private readonly sender: PushSender,
+    private readonly features: FeaturesService,
   ) {}
 
   /** A phone signed in: it now belongs to this user (and no one else). */
@@ -42,8 +64,8 @@ export class PushService {
     const now = new Date();
     await this.db
       .insert(pushTokens)
-      .values({ token: input.token, userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, seenAt: now })
-      .onConflictDoUpdate({ target: pushTokens.token, set: { userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, seenAt: now } });
+      .values({ token: input.token, userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, orderCard: input.orderCard ?? null, seenAt: now })
+      .onConflictDoUpdate({ target: pushTokens.token, set: { userId, app: input.app, lang: input.lang, platform: input.platform, offerSound: input.offerSound, orderCard: input.orderCard ?? null, seenAt: now } });
   }
 
   /** Signing out: the phone stops getting this user's notifications. */
@@ -299,7 +321,56 @@ export class PushService {
         body: t(`ما زلنا نبحث عن سائق لـ ${code}. فريقنا يتابعه.`, `We’re still looking for a driver for ${code}. Our team is on it.`)(l),
       }),
     };
-    this.later(() => this.toUser(order.sellerId, texts[notice], { type: 'order', orderId: order.id }, ORDER_CHANNEL));
+    this.later(async () => {
+      const card = (await this.features.on('orderCard', order.sellerId))
+        ? { orderId: order.id, quiet: false, stage: NOTICE_STAGE[notice], progress: null, arrivesAt: null }
+        : undefined;
+      await this.toUsers([{ userId: order.sellerId, text: texts[notice], data: { type: 'order', orderId: order.id }, channelId: ORDER_CHANNEL, card }]);
+    });
+  }
+
+  /** The order's card again, without a sound: a new time of arrival, or the driver is at the door. */
+  orderCard(order: OrderRow, state: OrderCardState) {
+    const code = orderCode(order.number);
+    const by = state.arrivesAt ? tripoliClock(state.arrivesAt) : null;
+    const text: Text = (l) => {
+      if (state.stage === 'at_shop') return { title: t('السائق عندك', 'The driver is at your shop')(l), body: t(`جهّز الطلب ${code}.`, `Have ${code} ready.`)(l) };
+      if (state.stage === 'arrived') return { title: t('السائق عند الزبون', 'The driver is at the customer')(l), body: t(`${code}: ننتظر التسليم.`, `${code}: waiting for the handover.`)(l) };
+      if (state.stage === 'to_pickup') return { title: t(`السائق يصلك حوالي ${by}`, `Driver reaches you about ${by}`)(l), body: t(`جهّز الطلب ${code}.`, `Have ${code} ready.`)(l) };
+      return { title: t(`يصل الزبون حوالي ${by}`, `Reaches the customer about ${by}`)(l), body: t(`${code} في الطريق.`, `${code} is on its way.`)(l) };
+    };
+    this.later(() =>
+      this.toUsers([{ userId: order.sellerId, text, data: { type: 'order', orderId: order.id }, channelId: ORDER_QUIET_CHANNEL, card: { ...state, orderId: order.id, quiet: true } }]),
+    );
+  }
+
+  /** Someone joined with this person's code. */
+  inviteJoined(inviterId: string, name: string | null, kind: InviteKind) {
+    const who: [string, string] = name ? [name, name] : kind === 'driver' ? ['سائق جديد', 'A new driver'] : ['متجر جديد', 'A new shop'];
+    this.later(() =>
+      this.toUser(
+        inviterId,
+        (lang) => ({ title: t('دعوتك وصلت', 'Your invite worked')(lang), body: t(`انضم ${who[0]} إلى وصّلي برمزك.`, `${who[1]} joined Wasly with your code.`)(lang) }),
+        { type: 'invite' },
+        ORDER_CHANNEL,
+      ),
+    );
+  }
+
+  /** An invite reached its target: both sides were just paid. */
+  inviteRewards(paid: InvitePaid[]) {
+    for (const p of paid) {
+      this.later(async () => {
+        const [u] = await this.db.select({ role: users.role }).from(users).where(eq(users.id, p.userId));
+        const where: [string, string] = u?.role === 'driver' ? ['أرباحك', 'your earnings'] : ['رصيد التوصيل', 'your delivery credit'];
+        await this.toUser(
+          p.userId,
+          (lang) => ({ title: t('وصلتك مكافأة الدعوة', 'Your invite reward is here')(lang), body: t(`أضفنا ${toLyd(p.amount)} د.ل إلى ${where[0]}.`, `We added ${toLyd(p.amount)} LYD to ${where[1]}.`)(lang) }),
+          { type: 'invite' },
+          ORDER_CHANNEL,
+        );
+      });
+    }
   }
 
   /** A new chat message: the sender and the start of the message. */
@@ -385,10 +456,10 @@ export class PushService {
     return this.toUsers([{ userId, text, data, channelId, ttl }]);
   }
 
-  private async toUsers(list: { userId: string; text: Text; data: Record<string, unknown>; channelId: string; ttl?: number }[]) {
+  private async toUsers(list: Send[]) {
     if (!list.length) return;
     const tokens = await this.db
-      .select({ userId: pushTokens.userId, token: pushTokens.token, lang: pushTokens.lang, offerSound: pushTokens.offerSound })
+      .select({ userId: pushTokens.userId, token: pushTokens.token, lang: pushTokens.lang, offerSound: pushTokens.offerSound, orderCard: pushTokens.orderCard })
       .from(pushTokens)
       .where(inArray(pushTokens.userId, [...new Set(list.map((x) => x.userId))]));
     if (!tokens.length) return;
@@ -396,19 +467,26 @@ export class PushService {
     const messages: PushMessage[] = [];
     for (const x of list) {
       for (const tk of tokens.filter((tk) => tk.userId === x.userId)) {
+        // Quiet card updates only make sense where they replace the card already there.
+        const card = x.card && tk.orderCard ? x.card : null;
+        if (x.card?.quiet && !card) continue;
         sent.push(tk.token);
         // Offers ring with Wasly's own chime on phones whose build has it.
         const chime = x.channelId === OFFER_CHANNEL && tk.offerSound;
         messages.push({
           to: tk.token,
           ...x.text(tk.lang === 'en' ? 'en' : 'ar'),
-          data: x.data,
+          data: card
+            ? { ...x.data, card: true, quiet: card.quiet, ...(tk.orderCard === 'live' ? { live: { stage: card.stage, progress: card.progress, arrivesAt: card.arrivesAt?.toISOString() ?? null } } : {}) }
+            : x.data,
           channelId: chime ? OFFER_SOUND_CHANNEL : x.channelId,
-          ...(chime ? { sound: OFFER_SOUND } : {}),
+          ...(chime ? { sound: OFFER_SOUND } : card?.quiet ? { sound: null } : {}),
+          ...(card ? { tag: orderCardTag(card.orderId) } : {}),
           ...(x.ttl ? { ttl: x.ttl } : {}),
         });
       }
     }
+    if (!messages.length) return;
     const results = await this.sender.send(messages);
     const gone = [...new Set(sent.filter((_, i) => results[i] === 'gone'))];
     if (gone.length) await this.db.delete(pushTokens).where(inArray(pushTokens.token, gone));

@@ -45,6 +45,7 @@ export function MoneyBoard({ lang }: { lang: Language }) {
     [L('مع السائقين', 'With drivers'), L('نقد جمعوه ولم يسلّموه بعد', "Cash they collected and haven’t handed in"), a.driversHold],
     [L('للتجار', 'Owed to sellers'), L('أرصدتهم حتى يسحبوها', 'Their balances until they withdraw'), a.owedToSellers],
     [L('تحويلات قبل التسليم', 'Transfers held'), L('وصلت، والطرد لم يُسلَّم بعد', 'Arrived; parcel not yet delivered'), a.transfersHeld],
+    ...(a.deliveryCredit ? [[L('رصيد توصيل للمتاجر', 'Shops’ delivery credit'), L('من الدعوات؛ يدفع توصيلاتهم ولا يُسحب', 'From invites; pays for deliveries, never withdrawn'), a.deliveryCredit] as [string, string, number]] : []),
     [L('إيراد وصّلي', 'Wasly revenue'), L('بعد حصص السائقين', "After drivers' shares"), a.revenue],
   ];
   const toConfirm = m.transfers.filter((t) => t.action === 'confirm');

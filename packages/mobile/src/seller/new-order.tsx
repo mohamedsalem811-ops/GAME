@@ -40,6 +40,8 @@ import { RecordingBar, useVoiceRecorder, VoicePlayer } from '../voice';
 import { TermsGate } from './terms';
 import { inAppMap, PinPicker } from '../pin-map';
 import { featuresOf } from '../features';
+import { useAuth } from '../auth';
+import { prefKey, readPref, usePref, writePref } from '../prefs';
 
 /** When a closed shop opens, in Tripoli time: the weekday and the clock. */
 function openingText(iso: string, lang: 'ar' | 'en') {
@@ -57,6 +59,13 @@ export function SellerNewOrderScreen() {
   const addresses = useLoad(sellerApi.addresses);
   const profile = useLoad(sellerApi.profile);
   const features = featuresOf(profile.data);
+  const { user } = useAuth();
+  // The short screen, unless this seller chose the full one in their account.
+  const [fullForm] = usePref(prefKey('full_order', user?.id));
+  const simple = features.simpleOrder && fullForm !== '1';
+  /** "More options" is open. Always "open" on the full screen. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const more = !simple || moreOpen;
   const zones = useLoad(sellerApi.zones);
   const terms = useLoad(sellerApi.terms);
   const customers = useLoad(() => sellerApi.customers());
@@ -123,6 +132,29 @@ export function SellerNewOrderScreen() {
     if (pickupId && addresses.data.some((a) => a.id === pickupId)) return;
     setPickupId((addresses.data.find((a) => a.isDefault) ?? addresses.data[0]).id);
   }, [addresses.data, pickupId]);
+
+  // What stays the same from order to order for this shop. The payment method and the price are always asked.
+  const lastKey = prefKey('last_order', user?.id);
+  useEffect(() => {
+    if (!simple || again) return;
+    let live = true;
+    void readPref(lastKey).then((raw) => {
+      if (!live || !raw) return;
+      try {
+        const l = JSON.parse(raw) as { vehicle?: VehicleType | null; feePayer?: FeePayer; pieces?: string };
+        if (l.vehicle) setVehicle(l.vehicle);
+        if (l.feePayer) setFeePayer(l.feePayer);
+        // A message shared into the app says how many pieces itself.
+        if (l.pieces && !shared) setPieces(l.pieces);
+      } catch {
+        // An unreadable copy: start fresh.
+      }
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [simple, lastKey]);
 
   // Each pickup place brings its own handling defaults.
   const windows = useLoad(() => (features.deliveryWindows && pickupId ? sellerApi.windows(pickupId) : Promise.resolve(null)), [pickupId, features.deliveryWindows]);
@@ -332,6 +364,7 @@ export function SellerNewOrderScreen() {
     if (!phoneOk || !placeOk || !pickupId || !picked) return;
     if (photos.failed) {
       setError('photos_failed');
+      setMoreOpen(true);
       return;
     }
     setBusy(true);
@@ -354,6 +387,7 @@ export function SellerNewOrderScreen() {
         sendAtOpening: sendAtOpening || undefined,
         window: features.deliveryWindows && win.kind !== 'now' ? win : undefined,
       }, orderKey.current);
+      writePref(lastKey, JSON.stringify({ vehicle, feePayer, pieces: String(pieceCount) }));
       // The order is made; a voice note that fails to upload can be recorded again on the order.
       if (voiceNote) await sellerApi.noteVoice(order.id, voiceNote.uri).catch(() => undefined);
       router.replace(`/orders/${order.id}` as never);
@@ -401,6 +435,110 @@ export function SellerNewOrderScreen() {
       </Screen>
     );
   }
+
+  const nameField = (
+        <Field label={L('الاسم', 'Name')} value={name} onChangeText={setName} placeholder={L('الزبون', 'Customer')} />
+  );
+  const landmarkField = (
+        <Field
+          label={L('أقرب معلم', 'Nearest landmark')}
+          value={landmark}
+          onChangeText={setLandmark}
+          placeholder={L('قرب جامع، مقابل صيدلية…', 'Near a mosque, opposite a pharmacy…')}
+        />
+  );
+  const feePayerField = (
+    <>
+        <Txt variant="label">{L('من يدفع التوصيل؟', 'Who pays for delivery?')}</Txt>
+        <Row accessibilityRole="radiogroup">
+          <Chip label={L('الزبون', 'Customer')} selected={feePayer === 'recipient'} onPress={() => setFeePayer('recipient')} />
+          <Chip label={L('أنا', 'Me')} selected={feePayer === 'seller'} onPress={() => setFeePayer('seller')} />
+        </Row>
+    </>
+  );
+  const parcelSection = (
+      <Section title={L('الطرد', 'Parcel')}>
+        <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} accessibilityRole="radiogroup">
+          {PARCEL_SIZES.map((s) => (
+            <Chip key={s} label={sizeLabel(s, L)} selected={size === s} onPress={() => setSize(s)}>
+              <ParcelIcon size={s} px={40} color={size === s ? colors.brand : colors.textMuted} fill={size === s ? colors.surface : colors.surfaceMuted} />
+            </Chip>
+          ))}
+        </ScrollView>
+        <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
+          <Field grow label={L('عدد القطع', 'Pieces')} value={pieces} onChangeText={setPieces} keyboardType="number-pad" ltr />
+          <Field grow label={L('الوزن (كغ، اختياري)', 'Weight (kg, optional)')} value={weight} onChangeText={setWeight} keyboardType="numeric" placeholder="0" ltr />
+        </Row>
+        <Txt variant="label">{L('صور الطرد (اختياري، حتى 3)', 'Parcel photos (optional, up to 3)')}</Txt>
+        <PhotoPicker uploads={photos} hint={L('يراها السائق قبل أن يقبل، فيعرف ما سيحمل.', 'The driver sees them before accepting, so they know what they will carry.')} />
+        <Txt variant="label">{L('المركبة', 'Vehicle')}</Txt>
+        <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
+          {(quote?.vehicles ?? []).map((v) => (
+            <Chip
+              key={v.vehicle}
+              label={`${vehicleLabel(v.vehicle, L)}${v.quote ? ` · ${toLyd(v.quote.delivery)}` : ''}`}
+              selected={picked?.vehicle === v.vehicle}
+              onPress={() => v.available && setVehicle(v.vehicle)}
+            >
+              <View style={{ opacity: v.available ? 1 : 0.35 }}>
+                <Icon name={vehicleIcon(v.vehicle)} color={picked?.vehicle === v.vehicle ? colors.brand : colors.textMuted} />
+              </View>
+            </Chip>
+          ))}
+        </Row>
+      </Section>
+  );
+  const moneySection = (
+      <Section title={L('الفلوس', 'Money')}>
+        <Txt variant="label">{L('كيف يدفع الزبون ثمن البضاعة؟', 'How does the customer pay for the goods?')}</Txt>
+        <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
+          <Chip label={L('نقدًا للسائق', 'Cash to the driver')} selected={payment === 'cash'} onPress={() => setPayment('cash')} />
+          <Chip label={L('تحويل', 'Transfer')} selected={payment === 'transfer'} onPress={() => setPayment('transfer')} />
+          <Chip label={L('دفع مسبقًا', 'Already paid')} selected={payment === 'prepaid'} onPress={() => setPayment('prepaid')} />
+        </Row>
+        {payment !== 'prepaid' ? (
+          <>
+            <Field
+              label={L('ثمن البضاعة (د.ل)', 'Goods price (LYD)')}
+              value={goods}
+              onChangeText={(v) => {
+                setGoods(v);
+                setCheckGoods(false);
+              }}
+              onFocus={() => setCheckGoods(false)}
+              keyboardType="numeric"
+              placeholder="0"
+              ltr
+            />
+            {checkGoods ? (
+              <StatusBadge tone="waiting" label={L('المبلغ منسوخ من الطلب السابق: هل هو نفسه هذه المرة؟', 'Copied from the last order: is it the same this time?')} />
+            ) : null}
+          </>
+        ) : null}
+        {simple ? null : feePayerField}
+        {q && q.discount > 0 ? <StatusBadge tone="done" label={L(`خصمك: ${toLyd(q.discount)} د.ل`, `Your discount: LYD ${toLyd(q.discount)}`)} /> : null}
+        {q && q.codFee > 0 ? (
+          <Txt variant="small" tone="muted">
+            {L(`رسوم التحصيل ${toLyd(q.codFee)} د.ل تُخصم مما يصلك.`, `The LYD ${toLyd(q.codFee)} cash-collection fee comes out of what you receive.`)}
+          </Txt>
+        ) : null}
+      </Section>
+  );
+  /** What "more options" holds now, so nothing is sent unseen. */
+  const summary = [
+    sizeLabel(size, L),
+    L(pieceCount === 1 ? 'قطعة واحدة' : `${pieceCount} قطع`, `${pieceCount} piece${pieceCount === 1 ? '' : 's'}`),
+    vehicleLabel(picked?.vehicle ?? suggested, L),
+    feePayer === 'recipient' ? L('التوصيل على الزبون', 'customer pays delivery') : L('التوصيل عليك', 'you pay delivery'),
+    name.trim() || null,
+    landmark.trim() || null,
+    photos.ids.length ? L(`${photos.ids.length} صور`, `${photos.ids.length} photo${photos.ids.length === 1 ? '' : 's'}`) : null,
+    ...(features.handling ? (handling ?? []).map((h) => HANDLING_LABELS[h][lang]) : []),
+    win.kind !== 'now' ? L('موعد محدد', 'delivery time set') : null,
+    notes.trim() || voiceNote ? L('ملاحظة للسائق', 'note for the driver') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <Screen
@@ -476,15 +614,19 @@ export function SellerNewOrderScreen() {
     >
       <TopBar title={L('طلب جديد', 'New order')} home="/home" />
 
-      {features.shopAddresses && addresses.data?.length ? (
+      {features.shopAddresses && addresses.data && addresses.data.length > (more ? 0 : 1) ? (
         <PickupCard addresses={addresses.data} selectedId={pickupId} onSelect={setPickupId} onChanged={() => addresses.reload(true)} />
       ) : null}
 
       <Card style={{ backgroundColor: colors.brandSoft, borderColor: colors.brandSoft }}>
+        {simple ? null : (
+          <>
         <Txt variant="bodyStrong">{L('الطلب في محادثة واتساب أو ماسنجر؟', 'Order in a WhatsApp or Messenger chat?')}</Txt>
         <Txt variant="small" tone="muted">
           {L('انسخ رسالة الزبون أو موقعه ثم اضغط هنا. نملأ الرقم والاسم والمكان والمبلغ، والدبوس من رابط الموقع.', 'Copy the customer’s message or location, then tap here. We fill the number, name, place and amount, and the pin from a location link.')}
         </Txt>
+          </>
+        )}
         <Button variant="primary" icon="paste" title={L('الصق من المحادثة', 'Paste from chat')} onPress={paste} />
         {pasted === 'ok' ? <StatusBadge tone="done" label={L('تمت التعبئة، راجعها', 'Filled in: check it')} /> : null}
         {linkState === 'reading' ? <StatusBadge tone="waiting" label={L('نقرأ رابط الموقع…', 'Reading the location link…')} /> : null}
@@ -561,7 +703,7 @@ export function SellerNewOrderScreen() {
             onPress={() => fillCustomer(c)}
           />
         ))}
-        <Field label={L('الاسم', 'Name')} value={name} onChangeText={setName} placeholder={L('الزبون', 'Customer')} />
+        {simple ? null : nameField}
         {filled ? (
           <StatusBadge tone="done" label={again ? L('نفس الطلب السابق: راجع المبلغ وأرسل', 'Same as last time: check the amount and send') : L('من زبائنك السابقين', 'One of your past customers')} />
         ) : null}
@@ -650,12 +792,7 @@ export function SellerNewOrderScreen() {
         ) : null}
           </>
         )}
-        <Field
-          label={L('أقرب معلم', 'Nearest landmark')}
-          value={landmark}
-          onChangeText={setLandmark}
-          placeholder={L('قرب جامع، مقابل صيدلية…', 'Near a mosque, opposite a pharmacy…')}
-        />
+        {simple ? null : landmarkField}
       </Section>
 
       {!features.shopAddresses && addresses.data && addresses.data.length > 1 ? (
@@ -668,76 +805,35 @@ export function SellerNewOrderScreen() {
         </Section>
       ) : null}
 
-      <Section title={L('الطرد', 'Parcel')}>
-        <ScrollView style={{ flexGrow: 0 }} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }} accessibilityRole="radiogroup">
-          {PARCEL_SIZES.map((s) => (
-            <Chip key={s} label={sizeLabel(s, L)} selected={size === s} onPress={() => setSize(s)}>
-              <ParcelIcon size={s} px={40} color={size === s ? colors.brand : colors.textMuted} fill={size === s ? colors.surface : colors.surfaceMuted} />
-            </Chip>
-          ))}
-        </ScrollView>
-        <Row gap={space.md} style={{ alignItems: 'flex-start' }}>
-          <Field grow label={L('عدد القطع', 'Pieces')} value={pieces} onChangeText={setPieces} keyboardType="number-pad" ltr />
-          <Field grow label={L('الوزن (كغ، اختياري)', 'Weight (kg, optional)')} value={weight} onChangeText={setWeight} keyboardType="numeric" placeholder="0" ltr />
-        </Row>
-        <Txt variant="label">{L('صور الطرد (اختياري، حتى 3)', 'Parcel photos (optional, up to 3)')}</Txt>
-        <PhotoPicker uploads={photos} hint={L('يراها السائق قبل أن يقبل، فيعرف ما سيحمل.', 'The driver sees them before accepting, so they know what they will carry.')} />
-        <Txt variant="label">{L('المركبة', 'Vehicle')}</Txt>
-        <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
-          {(quote?.vehicles ?? []).map((v) => (
-            <Chip
-              key={v.vehicle}
-              label={`${vehicleLabel(v.vehicle, L)}${v.quote ? ` · ${toLyd(v.quote.delivery)}` : ''}`}
-              selected={picked?.vehicle === v.vehicle}
-              onPress={() => v.available && setVehicle(v.vehicle)}
-            >
-              <View style={{ opacity: v.available ? 1 : 0.35 }}>
-                <Icon name={vehicleIcon(v.vehicle)} color={picked?.vehicle === v.vehicle ? colors.brand : colors.textMuted} />
-              </View>
-            </Chip>
-          ))}
-        </Row>
-      </Section>
+      {simple ? moneySection : parcelSection}
+      {simple ? (
+        <Card
+          onPress={() => setMoreOpen((v) => !v)}
+          label={`${moreOpen ? L('إخفاء الخيارات', 'Hide options') : L('خيارات أكثر', 'More options')}. ${summary}`}
+        >
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">{moreOpen ? L('إخفاء الخيارات', 'Hide options') : L('خيارات أكثر', 'More options')}</Txt>
+              <Txt variant="small" tone="muted">{summary}</Txt>
+            </View>
+            <Icon name={moreOpen ? 'close' : 'plus'} color={colors.brand} />
+          </Row>
+        </Card>
+      ) : null}
+      {simple && moreOpen ? (
+        <>
+          {parcelSection}
+          <Section title={L('التوصيل والعنوان', 'Delivery and address')}>
+            {feePayerField}
+            {nameField}
+            {landmarkField}
+          </Section>
+        </>
+      ) : null}
+      {simple ? null : moneySection}
 
-      <Section title={L('الفلوس', 'Money')}>
-        <Txt variant="label">{L('كيف يدفع الزبون ثمن البضاعة؟', 'How does the customer pay for the goods?')}</Txt>
-        <Row style={{ flexWrap: 'wrap' }} accessibilityRole="radiogroup">
-          <Chip label={L('نقدًا للسائق', 'Cash to the driver')} selected={payment === 'cash'} onPress={() => setPayment('cash')} />
-          <Chip label={L('تحويل', 'Transfer')} selected={payment === 'transfer'} onPress={() => setPayment('transfer')} />
-          <Chip label={L('دفع مسبقًا', 'Already paid')} selected={payment === 'prepaid'} onPress={() => setPayment('prepaid')} />
-        </Row>
-        {payment !== 'prepaid' ? (
-          <>
-            <Field
-              label={L('ثمن البضاعة (د.ل)', 'Goods price (LYD)')}
-              value={goods}
-              onChangeText={(v) => {
-                setGoods(v);
-                setCheckGoods(false);
-              }}
-              onFocus={() => setCheckGoods(false)}
-              keyboardType="numeric"
-              placeholder="0"
-              ltr
-            />
-            {checkGoods ? (
-              <StatusBadge tone="waiting" label={L('المبلغ منسوخ من الطلب السابق: هل هو نفسه هذه المرة؟', 'Copied from the last order: is it the same this time?')} />
-            ) : null}
-          </>
-        ) : null}
-        <Txt variant="label">{L('من يدفع التوصيل؟', 'Who pays for delivery?')}</Txt>
-        <Row accessibilityRole="radiogroup">
-          <Chip label={L('الزبون', 'Customer')} selected={feePayer === 'recipient'} onPress={() => setFeePayer('recipient')} />
-          <Chip label={L('أنا', 'Me')} selected={feePayer === 'seller'} onPress={() => setFeePayer('seller')} />
-        </Row>
-        {q && q.discount > 0 ? <StatusBadge tone="done" label={L(`خصمك: ${toLyd(q.discount)} د.ل`, `Your discount: LYD ${toLyd(q.discount)}`)} /> : null}
-        {q && q.codFee > 0 ? (
-          <Txt variant="small" tone="muted">
-            {L(`رسوم التحصيل ${toLyd(q.codFee)} د.ل تُخصم مما يصلك.`, `The LYD ${toLyd(q.codFee)} cash-collection fee comes out of what you receive.`)}
-          </Txt>
-        ) : null}
-      </Section>
-
+      {more ? (
+        <>
       {features.handling ? (
         <Section title={L('تعليمات الطرد', 'Handling')}>
           <Row style={{ flexWrap: 'wrap' }}>
@@ -846,6 +942,8 @@ export function SellerNewOrderScreen() {
               {recorder.error === 'mic_denied' ? L('اسمح للتطبيق باستخدام الميكروفون من الإعدادات.', 'Allow the app to use the microphone in Settings.') : L('تعذّر التسجيل. جرّب مرة ثانية.', 'Could not record. Try again.')}
             </Txt>
           ) : null}
+        </>
+      ) : null}
         </>
       ) : null}
     </Screen>

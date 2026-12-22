@@ -66,6 +66,8 @@ export const leadSchema = z.object({
   /** Shop or page name for a seller; vehicle for a driver. */
   extra: z.string().trim().max(120).optional().default(''),
   website: z.string().max(0).optional(),
+  /** From an invite link; a wrong code is dropped, never an error. */
+  inviteCode: z.string().trim().max(20).optional(),
 });
 export type LeadInput = z.input<typeof leadSchema>;
 
@@ -84,6 +86,8 @@ export interface LeadView {
   note: string | null;
   createdAt: string;
   handledAt: string | null;
+  /** Who invited them, when they came through an invite link. */
+  invitedBy?: { name: string | null; code: string } | null;
 }
 
 /** "Lost the link?": the order number and the recipient's phone open its page. */

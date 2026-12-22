@@ -322,11 +322,16 @@ export const pushTokenSchema = z.object({
   platform: z.enum(['android', 'ios']),
   /** The app build carries Wasly's own offer chime (driver builds from 1.3.0). */
   offerSound: z.boolean().default(false),
+  /**
+   * How this app shows an order's card: 'tag' = one notification per order, replaced in place
+   * (Android, the quiet channel is made); 'live' = the build also draws Android's live card.
+   */
+  orderCard: z.enum(['tag', 'live']).optional(),
 });
 export const removePushTokenSchema = z.object({ token: z.string().max(200) });
 
 /** What a notification is about, so a tap opens the right screen. */
-export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support' | 'money' | 'paused' | 'card'; orderId?: string; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
+export type PushData = { type: 'offer' | 'order' | 'cancelled' | 'chat' | 'job' | 'support' | 'money' | 'paused' | 'card' | 'invite'; orderId?: string; /** The order's own card. */ card?: boolean; quiet?: boolean; ticketId?: string; thread?: 'seller_driver' | 'driver_recipient' };
 /** Android channel for new offers: loud, vibrating, shown over other apps. */
 export const OFFER_CHANNEL = 'offers';
 /** Android fixes a channel's sound once made, so the chime needs a channel of its own. */
@@ -334,3 +339,9 @@ export const OFFER_SOUND_CHANNEL = 'offers_chime';
 /** The chime's file in the app build (Android res/raw, iOS bundle). */
 export const OFFER_SOUND = 'wasly_offer.wav';
 export const ORDER_CHANNEL = 'orders';
+/** The order card's time changes: shown, without a sound. */
+export const ORDER_QUIET_CHANNEL = 'orders_quiet';
+export const orderCardTag = (orderId: string) => `order-${orderId}`;
+/** The time on a card is sent again when it moved this much, or this long after the last one. */
+export const CARD_MIN_CHANGE_MINUTES = 3;
+export const CARD_REFRESH_MINUTES = 5;

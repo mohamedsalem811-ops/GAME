@@ -24,6 +24,8 @@ interface Work {
   online: boolean;
   /** A new contract edition is out and this driver has not signed it at the office yet. */
   contractNeeded?: boolean;
+  /** The practice delivery comes first (a setting, and only for a driver who never delivered). */
+  practiceNeeded?: boolean;
   /** Paused by the give-back rule until then. */
   pausedUntil?: string | null;
   /** Documents ending within 30 days, or ended. */
@@ -56,7 +58,7 @@ const km = (m: number) => (m < 1000 ? `${Math.round(m / 50) * 50}` : (m / 1000).
  * Online and offline, offers and the order in hand. While online the app asks the
  * server every few seconds for an offer (push notifications replace this later).
  */
-export function WorkPanel({ demand = false }: { demand?: boolean }) {
+export function WorkPanel({ demand = false, big = false, onJobChange }: { demand?: boolean; big?: boolean; /** Tells the home screen when an order is in hand. */ onJobChange?: (onJob: boolean) => void }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   const { request } = useAuth();
@@ -119,6 +121,7 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
   // and while the app is open; also once on start.
   const online = work?.online ?? false;
   const onJob = !!work?.job;
+  useEffect(() => onJobChange?.(onJob), [onJob, onJobChange]);
   const queued = useOutboxCount();
   // Steps waiting on the phone keep the checks going until they are through.
   const active = online || onJob || queued > 0;
@@ -198,6 +201,17 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
 
   if (!work) return <Txt tone="muted">{L('جارٍ التحميل…', 'Loading…')}</Txt>;
 
+  const strips = (
+    <>
+      {work.documents?.length ? <DocumentsStrip documents={work.documents} /> : null}
+      {work.incentive && !work.job ? <BonusStrip b={work.incentive} /> : null}
+      {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
+      {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
+    </>
+  );
+  // At the wheel the order comes first; the notices wait below it.
+  const onRoad = big && !!work.job;
+
   return (
     <>
       {savedCopy ? (
@@ -211,13 +225,11 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
           </Txt>
         </View>
       ) : null}
-      {work.documents?.length ? <DocumentsStrip documents={work.documents} /> : null}
-      {work.incentive && !work.job ? <BonusStrip b={work.incentive} /> : null}
-      {work.collection ? <CollectionCard c={work.collection} onOpen={() => router.push('/money' as never)} /> : null}
-      {work.money ? <CashStrip money={work.money} onOpen={() => router.push('/money' as never)} /> : null}
+      {onRoad ? null : strips}
       {work.job ? (
         <JobCard
           job={work.job}
+          big={big}
           onChange={(job) => {
             setNotice(null);
             setWork((w) => (w ? { ...w, job } : w));
@@ -227,6 +239,13 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
             setTipFor(d.tipFor ?? null);
           }}
         />
+      ) : work.practiceNeeded && !online ? (
+        <View style={{ backgroundColor: colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
+          <StatusBadge tone="info" label={L('قبل أول طلب', 'Before your first order')} />
+          <Txt variant="title" tone="onHero">{L('أكمل التوصيلة التدريبية', 'Finish the practice delivery')}</Txt>
+          <Txt tone="onHeroMuted">{L('دقيقتان على هاتفك، ثم تبدأ العمل.', 'Two minutes on your phone, then you start work.')}</Txt>
+          <Button variant="accent" large icon="play" title={L('ابدأ التدريب', 'Start practice')} onPress={() => router.push('/practice' as never)} />
+        </View>
       ) : work.contractNeeded && !online ? (
         <View style={{ backgroundColor: colors.dangerSoft, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
           <StatusBadge tone="problem" label={L('عقد جديد', 'New contract')} />
@@ -269,6 +288,7 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
           label={L(`${queued} خطوة محفوظة على الهاتف: تُرسل وحدها عند عودة الإشارة`, `${queued} step${queued === 1 ? '' : 's'} saved on the phone: sent by itself when the signal is back`)}
         />
       ) : null}
+      {onRoad ? strips : null}
       {tipFor ? <DoorTipCard orderId={tipFor} onClose={() => setTipFor(null)} /> : null}
       {notice ? (
         <Txt tone={notice.ok ? 'brand' : 'danger'} accessibilityLiveRegion="polite">
@@ -284,7 +304,7 @@ export function WorkPanel({ demand = false }: { demand?: boolean }) {
 
 /* ---- The offer: full screen, swipe to accept, one tap to skip ---- */
 
-function OfferModal({ offer, onAccept, onReject, onTimeout }: { offer: OfferView; onAccept: (o: OfferView) => void; onReject: (o: OfferView) => void; onTimeout: () => void }) {
+export function OfferModal({ offer, practice, onAccept, onReject, onTimeout }: { offer: OfferView; /** A made-up offer: say so on the screen. */ practice?: boolean; onAccept: (o: OfferView) => void; onReject: (o: OfferView) => void; onTimeout: () => void }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   // Count down from what the server said, on this phone's clock.
@@ -322,6 +342,11 @@ function OfferModal({ offer, onAccept, onReject, onTimeout }: { offer: OfferView
             </>
           }
         >
+          {practice ? (
+            <View style={{ backgroundColor: colors.warningSoft, borderRadius: radii.lg, padding: space.md }}>
+              <Txt variant="bodyStrong">{L('تدريب، ليس طلبًا حقيقيًا', 'Practice, not a real order')}</Txt>
+            </View>
+          ) : null}
           <View style={{ backgroundColor: colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.lg }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <View style={{ gap: space.xs }}>

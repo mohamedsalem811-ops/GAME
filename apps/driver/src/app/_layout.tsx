@@ -6,5 +6,5 @@ import '@wasly/mobile/driver';
 export { ErrorBoundary } from '@wasly/mobile';
 
 export default function RootLayout() {
-  return <RootStack app="driver" screens={['home', 'money', 'chat/[order]/[thread]', 'support']} />;
+  return <RootStack app="driver" screens={['home', 'money', 'chat/[order]/[thread]', 'support', 'cards', 'practice', 'invite']} />;
 }

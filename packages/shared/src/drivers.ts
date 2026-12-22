@@ -139,6 +139,8 @@ export interface DriverView {
   contract: { signedVersion: number | null; signedAt: string | null; currentVersion: number };
   /** Orders given back before pickup. */
   releases: number;
+  /** When they finished the practice delivery in the app. */
+  practiceDoneAt: string | null;
   delivered: number;
   /** Asked from the app to have the account deleted. */
   deletionRequestedAt: string | null;

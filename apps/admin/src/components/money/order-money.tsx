@@ -19,6 +19,7 @@ const ACCOUNT: Record<LedgerAccount, [string, string]> = {
   cash_desk: ['الخزينة', 'Cash desk'],
   bank: ['البنك', 'Bank'],
   transfers: ['تحويلات قبل التسليم', 'Transfers held'],
+  seller_credit: ['رصيد التوصيل', 'Delivery credit'],
   payouts_pending: ['سحوبات في الطريق', 'Payouts on the way'],
 };
 

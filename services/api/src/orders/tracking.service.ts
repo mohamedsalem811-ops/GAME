@@ -243,6 +243,12 @@ export class TrackingService {
     }
   }
 
+  /** What the shop's order card shows now. */
+  async cardOf(o: OrderRow) {
+    const stage = trackStage(o);
+    return this.live(o, stage, o.driverId ? await this.driver(o.driverId) : null);
+  }
+
   private live(o: OrderRow, stage: TrackStage, driver: DriverRow | null): Omit<SellerLiveView, 'unread'> {
     const driverAt =
       driver && driver.lastLat !== null && driver.lastLng !== null && driver.lastLocationAt

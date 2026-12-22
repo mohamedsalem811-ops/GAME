@@ -9,6 +9,7 @@ import { radii, space } from '../ds/tokens';
 import { useAuth } from '../auth';
 import { useL } from '../i18n';
 import { PhotoPicker, PhotoUploads, usePhotoUploads } from '../photos';
+import { usePref } from '../prefs';
 import { outbox, QueuedPath } from './outbox';
 import { MapPin, PinMap } from '../pin-map';
 import * as Location from 'expo-location';
@@ -84,7 +85,7 @@ function useMetresTo(target: { lat: number | null; lng: number | null } | null):
  * The order in hand, one step at a time. Each step is a swipe, and every
  * proof photo comes from the camera there and then, never from the gallery.
  */
-export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChange: (job: DriverJobView | null) => void; onDone: (d: JobDone) => void }) {
+export function JobCard({ job, big = false, onChange, onDone }: { job: DriverJobView; /** Three large controls while on the way. */ big?: boolean; onChange: (job: DriverJobView | null) => void; onDone: (d: JobDone) => void }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   const { request } = useAuth();
@@ -94,6 +95,12 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
   const toSeller = job.status !== 'picked_up';
   const waitingToArrive = (job.status === 'assigned' && !job.arrivedPickupAt) || (job.status === 'picked_up' && !job.arrivedDropAt);
   const metres = useMetresTo(waitingToArrive ? (job.status === 'assigned' ? job.pickup : job.drop) : null);
+  /** On the road (to the shop, to the customer, or back to the shop): only what is needed at the wheel. */
+  const driving = big && (waitingToArrive || job.status === 'failed');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const leg = `${job.orderId}:${job.status}`;
+  useEffect(() => setMoreOpen(false), [leg]);
+  const unread = (job.unread.seller_driver ?? 0) + (job.unread.driver_recipient ?? 0);
   const near = metres != null && metres <= NEAR_M;
   const target = toSeller ? job.pickup : job.drop;
   const nav = target.lat != null && target.lng != null ? `${target.lat},${target.lng}` : null;
@@ -188,57 +195,7 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
           : L('في الطريق للتسليم', 'Going to drop-off')
         : L('أرجع الطرد للتاجر', 'Take the parcel back to the seller');
 
-  return (
-    <>
-      <View style={{ backgroundColor: job.status === 'failed' ? colors.warningSoft : colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <StatusBadge tone={job.status === 'failed' ? 'problem' : 'info'} label={headline} />
-          <Txt variant="label" tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'} style={{ writingDirection: 'ltr' }}>
-            {job.code}
-          </Txt>
-        </Row>
-        <Txt variant="title" tone={job.status === 'failed' ? 'default' : 'onHero'}>
-          {toSeller ? (job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller')) : job.recipient.name}
-        </Txt>
-        {toSeller && (job.pickup.label || job.pickup.building) ? (
-          <Txt variant="bodyStrong" tone={job.status === 'failed' ? 'default' : 'onHero'}>
-            {[job.pickup.label, job.pickup.building].filter(Boolean).join(' · ')}
-          </Txt>
-        ) : null}
-        <Txt tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'}>
-          {[zoneName(target.zone, lang), toSeller ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
-        </Txt>
-        {!toSeller && job.drop.door ? (
-          <View style={{ backgroundColor: colors.surface, borderRadius: radii.lg, padding: space.md, gap: space.xs }}>
-            <Txt variant="bodyStrong">
-              {`📍 «${job.drop.door.name}»`}
-              {job.drop.door.verified ? L(' · ✓ موقع مؤكد', ' · ✓ Confirmed place') : ''}
-            </Txt>
-            {job.drop.door.tips.length ? (
-              job.drop.door.tips.map((t) => (
-                <Txt key={t.id} tone="muted">
-                  {`💡 ${t.text}`}
-                </Txt>
-              ))
-            ) : (
-              <Txt tone="muted">{L('ما فيش نصائح عن الباب بعد.', 'No door tips yet.')}</Txt>
-            )}
-          </View>
-        ) : null}
-        <Row style={{ flexWrap: 'wrap' }}>
-          {nav ? (
-            <>
-              <Button variant="accent" icon="navigate" title={L('خرائط Google', 'Google Maps')} onPress={() => open(`https://www.google.com/maps/dir/?api=1&destination=${nav}`)} />
-              <Button variant="secondary" icon="navigate" title="Waze" onPress={() => open(`https://waze.com/ul?ll=${nav}&navigate=yes`)} />
-            </>
-          ) : null}
-          <Button
-            variant="secondary"
-            icon="phone"
-            title={toSeller ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
-            onPress={() => call(toSeller ? 'seller' : 'recipient')}
-          />
-        </Row>
+  const chats = (
         <Row style={{ flexWrap: 'wrap' }}>
           {(['seller_driver', 'driver_recipient'] as const).map((thread) => {
             const n = job.unread[thread] ?? 0;
@@ -254,8 +211,9 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
             );
           })}
         </Row>
-      </View>
-
+  );
+  const info = (
+    <>
       <PinMap pins={jobPins(job, L)} showsMe />
 
       {job.window ? (
@@ -281,7 +239,10 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
           </Row>
         </Card>
       ) : null}
-
+    </>
+  );
+  const steps = (
+    <>
       {near ? (
         <Card style={{ borderColor: colors.brand, borderWidth: 2 }}>
           <Row style={{ gap: space.sm, alignItems: 'center' }}>
@@ -345,7 +306,10 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
           {error}
         </Txt>
       ) : null}
-
+    </>
+  );
+  const rest = (
+    <>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <Txt variant="label" tone="muted">
@@ -373,6 +337,201 @@ export function JobCard({ job, onChange, onDone }: { job: DriverJobView; onChang
 
       {job.status === 'assigned' ? <ReleaseLink busy={busy} onRelease={(body) => send('release', body).then((r) => r !== null && r !== NETWORK && onChange(null))} /> : null}
     </>
+  );
+
+  if (driving) {
+    return (
+      <>
+        <DrivingCard
+          headline={headline}
+          code={job.code}
+          failed={job.status === 'failed'}
+          place={toSeller ? (job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller')) : job.recipient.name}
+          detail={[zoneName(target.zone, lang), toSeller ? (job.pickup.building ?? job.pickup.details) : (job.drop.landmark ?? job.drop.details)].filter(Boolean).join(' — ')}
+          note={
+            !toSeller && job.window
+              ? L(`⏰ لا تصل قبل ${tripoliClock(job.window.start)}`, `⏰ Don’t arrive before ${tripoliClock(job.window.start)}`)
+              : !toSeller && job.handling?.includes('fragile')
+                ? L('قابل للكسر: سُق على مهل', 'Fragile: drive gently')
+                : null
+          }
+          nav={nav}
+          callLabel={toSeller ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
+          onCall={() => call(toSeller ? 'seller' : 'recipient')}
+          onOpen={open}
+        />
+        {steps}
+        <Button
+          variant={unread && !moreOpen ? 'accent' : 'secondary'}
+          large
+          icon={moreOpen ? 'close' : unread ? 'chat' : 'list'}
+          title={moreOpen ? L('إخفاء', 'Hide') : unread ? L(`المزيد · ${unread} رسالة جديدة`, `More · ${unread} new message${unread === 1 ? '' : 's'}`) : L('المزيد', 'More')}
+          onPress={() => setMoreOpen((v) => !v)}
+        />
+        {moreOpen ? (
+          <>
+            {chats}
+            {info}
+            {rest}
+          </>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <View style={{ backgroundColor: job.status === 'failed' ? colors.warningSoft : colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.md }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <StatusBadge tone={job.status === 'failed' ? 'problem' : 'info'} label={headline} />
+          <Txt variant="label" tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'} style={{ writingDirection: 'ltr' }}>
+            {job.code}
+          </Txt>
+        </Row>
+        <Txt variant="title" tone={job.status === 'failed' ? 'default' : 'onHero'}>
+          {toSeller ? (job.seller.shopName ?? job.seller.name ?? L('التاجر', 'The seller')) : job.recipient.name}
+        </Txt>
+        {toSeller && (job.pickup.label || job.pickup.building) ? (
+          <Txt variant="bodyStrong" tone={job.status === 'failed' ? 'default' : 'onHero'}>
+            {[job.pickup.label, job.pickup.building].filter(Boolean).join(' · ')}
+          </Txt>
+        ) : null}
+        <Txt tone={job.status === 'failed' ? 'muted' : 'onHeroMuted'}>
+          {[zoneName(target.zone, lang), toSeller ? job.pickup.details : [job.drop.landmark, job.drop.details].filter(Boolean).join(' · ')].filter(Boolean).join(' — ')}
+        </Txt>
+        {!toSeller && job.drop.door ? (
+          <View style={{ backgroundColor: colors.surface, borderRadius: radii.lg, padding: space.md, gap: space.xs }}>
+            <Txt variant="bodyStrong">
+              {`📍 «${job.drop.door.name}»`}
+              {job.drop.door.verified ? L(' · ✓ موقع مؤكد', ' · ✓ Confirmed place') : ''}
+            </Txt>
+            {job.drop.door.tips.length ? (
+              job.drop.door.tips.map((t) => (
+                <Txt key={t.id} tone="muted">
+                  {`💡 ${t.text}`}
+                </Txt>
+              ))
+            ) : (
+              <Txt tone="muted">{L('ما فيش نصائح عن الباب بعد.', 'No door tips yet.')}</Txt>
+            )}
+          </View>
+        ) : null}
+        <Row style={{ flexWrap: 'wrap' }}>
+          {nav ? (
+            <>
+              <Button variant="accent" icon="navigate" title={L('خرائط Google', 'Google Maps')} onPress={() => open(`https://www.google.com/maps/dir/?api=1&destination=${nav}`)} />
+              <Button variant="secondary" icon="navigate" title="Waze" onPress={() => open(`https://waze.com/ul?ll=${nav}&navigate=yes`)} />
+            </>
+          ) : null}
+          <Button
+            variant="secondary"
+            icon="phone"
+            title={toSeller ? L('اتصل بالتاجر', 'Call the seller') : L('اتصل بالزبون', 'Call the recipient')}
+            onPress={() => call(toSeller ? 'seller' : 'recipient')}
+          />
+        </Row>
+        {chats}
+      </View>
+
+      {info}
+      {steps}
+      {rest}
+    </>
+  );
+}
+
+/* ---- On the road: the place, the map, a call. Nothing else until the driver stops ---- */
+
+type NavApp = 'google' | 'waze';
+const NAV_URL: Record<NavApp, (at: string) => string> = {
+  google: (at) => `https://www.google.com/maps/dir/?api=1&destination=${at}`,
+  waze: (at) => `https://waze.com/ul?ll=${at}&navigate=yes`,
+};
+const NAV_NAME: Record<NavApp, [string, string]> = { google: ['خرائط Google', 'Google Maps'], waze: ['Waze', 'Waze'] };
+
+export function DrivingCard({
+  headline,
+  code,
+  failed,
+  place,
+  detail,
+  note,
+  nav,
+  callLabel,
+  onCall,
+  onOpen,
+}: {
+  headline: string;
+  code: string;
+  failed?: boolean;
+  place: string;
+  detail: string;
+  note?: string | null;
+  /** "lat,lng"; null until the recipient sends their pin. */
+  nav: string | null;
+  callLabel: string;
+  onCall: () => void;
+  onOpen: (url: string) => void;
+}) {
+  const { L } = useL();
+  const { colors } = useTheme();
+  // The map app is chosen once; holding the button down changes it.
+  const [saved, setSaved] = usePref('wasly_nav_app');
+  const [choosing, setChoosing] = useState(false);
+  const app: NavApp | null = saved === 'google' || saved === 'waze' ? saved : null;
+  const go = (a: NavApp) => {
+    setSaved(a);
+    setChoosing(false);
+    if (nav) onOpen(NAV_URL[a](nav));
+  };
+  return (
+    <View style={{ backgroundColor: failed ? colors.warningSoft : colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.lg }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <StatusBadge tone={failed ? 'problem' : 'info'} label={headline} />
+        <Txt variant="label" tone={failed ? 'muted' : 'onHeroMuted'} style={{ writingDirection: 'ltr' }}>
+          {code}
+        </Txt>
+      </Row>
+      <View>
+        <Txt variant="display" tone={failed ? 'default' : 'onHero'} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} style={{ paddingBottom: space.sm }}>
+          {place}
+        </Txt>
+        {detail ? (
+          <Txt variant="heading" tone={failed ? 'muted' : 'onHeroMuted'} numberOfLines={3}>
+            {detail}
+          </Txt>
+        ) : null}
+      </View>
+      {note ? <Txt variant="heading" tone={failed ? 'default' : 'accent'}>{note}</Txt> : null}
+      {nav ? (
+        choosing || (saved !== undefined && !app) ? (
+          <View style={{ gap: space.md }}>
+            <Txt variant="bodyStrong" tone={failed ? 'default' : 'onHero'}>
+              {L('أي خريطة تستعمل؟ نتذكّرها لك.', 'Which map do you use? We remember it.')}
+            </Txt>
+            {(['google', 'waze'] as const).map((a) => (
+              <Button key={a} huge variant="accent" icon="navigate" title={L(...NAV_NAME[a])} onPress={() => go(a)} />
+            ))}
+          </View>
+        ) : (
+          <View style={{ gap: space.xs }}>
+            <Button
+              huge
+              variant="accent"
+              icon="navigate"
+              title={L('افتح الخريطة', 'Open the map')}
+              hint={L('اضغط مطولًا لتغيير تطبيق الخريطة', 'Hold to change the map app')}
+              onPress={() => app && go(app)}
+              onLongPress={() => setChoosing(true)}
+            />
+            <Txt variant="small" tone={failed ? 'muted' : 'onHeroMuted'} style={{ textAlign: 'center' }}>
+              {app ? L(`${NAV_NAME[app][0]} · اضغط مطولًا لتغييرها`, `${NAV_NAME[app][1]} · hold to change`) : ''}
+            </Txt>
+          </View>
+        )
+      ) : null}
+      <Button huge variant="secondary" icon="phone" title={callLabel} onPress={onCall} />
+    </View>
   );
 }
 

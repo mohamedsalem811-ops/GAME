@@ -118,10 +118,16 @@ export function Button({
   disabled,
   busy,
   large,
+  huge,
   hint,
+  onLongPress,
 }: {
   title: string;
   onPress: () => void;
+  /** A second, rarer action; say so in `hint` and on the screen. */
+  onLongPress?: () => void;
+  /** For a driver on the road: taller than the 64-point target, with larger words. */
+  huge?: boolean;
   variant?: ButtonVariant;
   icon?: IconName;
   disabled?: boolean;
@@ -146,13 +152,14 @@ export function Button({
         Haptics.selectionAsync().catch(() => undefined);
         onPress();
       }}
+      onLongPress={onLongPress}
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!inactive, busy: !!busy }}
       style={({ pressed }) => ({
-        minHeight: large ? touch.large : touch.min,
+        minHeight: huge ? touch.huge : large ? touch.large : touch.min,
         borderRadius: radii.md,
         backgroundColor: pressed ? l.pressed : l.bg,
         borderWidth: l.border ? 1 : 0,
@@ -169,8 +176,8 @@ export function Button({
         <ActivityIndicator color={l.fg} />
       ) : (
         <>
-          {icon ? <Icon name={icon} color={l.fg} size={large ? 24 : 20} /> : null}
-          <Text style={[type.button, { color: l.fg }, large && { fontSize: 19 }]}>{title}</Text>
+          {icon ? <Icon name={icon} color={l.fg} size={huge ? 32 : large ? 24 : 20} /> : null}
+          <Text style={[type.button, { color: l.fg }, large && { fontSize: 19 }, huge && { fontSize: 24, lineHeight: 34 }]}>{title}</Text>
         </>
       )}
     </Pressable>

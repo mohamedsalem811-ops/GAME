@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
-import { OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, PushData } from '@wasly/shared';
+import { OFFER_CHANNEL, OFFER_SOUND, OFFER_SOUND_CHANNEL, ORDER_CHANNEL, ORDER_QUIET_CHANNEL, PushData } from '@wasly/shared';
 import { useAuth } from './auth';
 import { useL } from './i18n';
 
@@ -21,8 +21,11 @@ if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
       // An offer already fills the screen when the app is open; no banner over it.
-      const offer = (n.request.content.data as Partial<PushData> | undefined)?.type === 'offer';
-      return { shouldPlaySound: !offer, shouldSetBadge: false, shouldShowBanner: !offer, shouldShowList: !offer };
+      const data = n.request.content.data as Partial<PushData> | undefined;
+      const offer = data?.type === 'offer';
+      // The order's card moving its time: into the list, without a banner or a sound.
+      const quiet = data?.quiet === true;
+      return { shouldPlaySound: !offer && !quiet, shouldSetBadge: false, shouldShowBanner: !offer && !quiet, shouldShowList: !offer };
     },
   });
 }
@@ -61,6 +64,14 @@ async function channels(L: (ar: string, en: string) => string, chime: boolean) {
     vibrationPattern: [0, 250, 250, 250],
     sound: 'default',
   });
+  // The order card's time changes. Never sounds: Android fixes that when the channel is made.
+  await Notifications.setNotificationChannelAsync(ORDER_QUIET_CHANNEL, {
+    name: L('وقت وصول السائق (بلا صوت)', 'Driver’s arrival time (silent)'),
+    importance: Notifications.AndroidImportance.LOW,
+    sound: null,
+    enableVibrate: false,
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+  });
 }
 
 /**
@@ -82,7 +93,7 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
       if (status !== 'granted' || cancelled) return;
       const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
       const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS, offerSound: chime }) });
+      await request('/push/token', { method: 'POST', body: JSON.stringify({ token, app, lang, platform: Platform.OS, offerSound: chime, ...(app === 'seller' && Platform.OS === 'android' ? { orderCard: 'tag' } : {}) }) });
       setPushToken(token);
     })().catch(() => {
       // No notifications on this phone (no Google services, or no credentials yet): the app still checks by itself.
@@ -99,7 +110,8 @@ export function PushSetup({ app }: { app: 'seller' | 'driver' }) {
       if (data.type === 'support' && data.ticketId) router.push(`/support/${data.ticketId}` as never);
       else if (data.type === 'chat' && data.orderId && data.thread) {
         router.push((app === 'seller' ? `/orders/${data.orderId}/chat` : `/chat/${data.orderId}/${data.thread}`) as never);
-      } else if (data.type === 'money') router.push('/money' as never);
+      } else if (data.type === 'invite') router.push('/invite' as never);
+      else if (data.type === 'money') router.push('/money' as never);
       else if (data.type === 'card') router.push('/cards' as never);
       else if (app === 'seller' && data.orderId) router.push(`/orders/${data.orderId}` as never);
       else if (app === 'driver') router.push('/home' as never);

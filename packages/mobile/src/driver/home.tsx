@@ -15,6 +15,8 @@ import { stopTracking } from './location';
 import { WorkPanel } from './work';
 import { featuresOf } from '../features';
 import { useSupportUnread } from '../support';
+import { InviteCodeCard } from '../invites';
+import { prefKey, usePref } from '../prefs';
 import { AccountPrivacy } from '../account-privacy';
 
 const SHOW_PROTOTYPES = process.env.EXPO_PUBLIC_SHOW_PROTOTYPES === '1';
@@ -28,6 +30,8 @@ interface DriverMe {
   suspendedReason: string | null;
   office: OfficeSettings;
   features?: Partial<FeatureFlags>;
+  /** Missing on an older server. */
+  practice?: { doneAt: string | null; needed: boolean };
 }
 
 /** The driver app's home: join, then visit the office, then work. */
@@ -39,6 +43,7 @@ export function DriverHomeScreen() {
   const me = useLoad(() => request<DriverMe>('/driver/me'));
   const supportUnread = useSupportUnread();
   const [editing, setEditing] = useState(false);
+  const [onJob, setOnJob] = useState(false);
 
   /** Signing out also stops offers and location sharing. */
   async function signOut() {
@@ -75,6 +80,8 @@ export function DriverHomeScreen() {
               {L('نصوّرها في المكتب ونوقّع العقد معك، ثم يفتح حسابك للعمل في نفس اليوم.', 'We photograph them at the office and sign the contract with you; your account opens for work the same day.')}
             </Txt>
           </Card>
+          <PracticeCard me={d} />
+          <InviteCodeCard />
           <Button variant="ghost" icon="undo" title={L('عدّل طلبك', 'Change your request')} onPress={() => setEditing(true)} />
         </>
       ) : d.status === 'suspended' ? (
@@ -90,7 +97,9 @@ export function DriverHomeScreen() {
         </>
       ) : (
         <>
-          <WorkPanel demand={featuresOf(d).demandMap} />
+          <WorkPanel demand={featuresOf(d).demandMap} big={featuresOf(d).bigButtons} onJobChange={setOnJob} />
+          {onJob ? null : <PracticeCard me={d} />}
+          {featuresOf(d).invites && !onJob ? <Button variant="secondary" icon="share" title={L('ادعُ متجرًا أو سائقًا', 'Invite a shop or a driver')} onPress={() => router.push('/invite' as never)} /> : null}
           <Button variant="secondary" icon="cash" title={L('المال والأرباح', 'Money and earnings')} onPress={() => router.push('/money' as never)} />
           {featuresOf(d).driverMilestones ? <Button variant="secondary" icon="image" title={L('بطاقات إنجازاتي', 'My milestone cards')} onPress={() => router.push('/cards' as never)} /> : null}
           <Card>
@@ -118,6 +127,27 @@ export function DriverHomeScreen() {
       <SignInSettings />
       <Button variant="ghost" icon="door" title={L('تسجيل الخروج', 'Log out')} onPress={signOut} />
     </Screen>
+  );
+}
+
+/** Offered until it is done or closed; it stays under Help afterwards. */
+function PracticeCard({ me }: { me: DriverMe }) {
+  const { L } = useL();
+  const { colors } = useTheme();
+  const { user } = useAuth();
+  const [closed, setClosed] = usePref(prefKey('practice_closed', user?.id));
+  if (!featuresOf(me).practiceDelivery || me.practice?.doneAt || me.practice?.needed || closed === undefined || closed === '1') return null;
+  return (
+    <Card style={{ backgroundColor: colors.accentSoft, borderColor: colors.accentSoft }}>
+      <Row>
+        <View style={{ flex: 1 }}>
+          <Txt variant="bodyStrong">{L('جرّب توصيلة كاملة', 'Try a whole delivery')}</Txt>
+          <Txt variant="small" tone="muted">{L('دقيقتان على هاتفك فقط، بلا طلب حقيقي.', 'Two minutes, on your phone only. Not a real order.')}</Txt>
+        </View>
+        <IconButton icon="close" tone="muted" label={L('إخفاء', 'Hide')} onPress={() => setClosed('1')} />
+      </Row>
+      <Button variant="primary" icon="play" title={L('ابدأ التدريب', 'Start practice')} onPress={() => router.push('/practice' as never)} />
+    </Card>
   );
 }
 

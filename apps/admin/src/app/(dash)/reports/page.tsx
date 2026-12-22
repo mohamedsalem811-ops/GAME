@@ -4,7 +4,7 @@ import { formatLibyanPhone, formatLyd, ReportView } from '@wasly/shared';
 import { getT } from '@/lib/i18n';
 import { backendFetch, currentUser } from '@/lib/session';
 import { makeL } from '@/lib/text';
-import { minutesText, Preset, PRESET_LABEL, PRESETS, presetRange, REPORT_ROLES } from '@/lib/reports';
+import { minutesText, Preset, PRESET_LABEL, PRESETS, presetRange, REPORT_MONEY_ROLES, REPORT_ROLES } from '@/lib/reports';
 import { WeekHeat } from '@/components/reports/week-heat';
 import { BarChart } from '@/components/reports/bar-chart';
 import '../studio.css';
@@ -45,6 +45,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
         <div className="actions">
           <Link className="link-btn btn-secondary" href="/reports/cards">{L('بطاقات الشهر', 'Month cards')}</Link>
+          {REPORT_MONEY_ROLES.includes(user.role) && <Link className="link-btn btn-secondary" href="/reports/invites">{L('الدعوات', 'Invites')}</Link>}
           <Link className="link-btn btn-secondary" href="/reports/whatsapp">{L('واتساب', 'WhatsApp')}</Link>
           <a className="link-btn btn-secondary" href={`/api/backend/admin/reports/orders.csv?${qs}`} download={`wasly-orders-${from}-to-${to}.csv`}>
             {L('نزّل الطلبات (CSV)', 'Download orders (CSV)')}

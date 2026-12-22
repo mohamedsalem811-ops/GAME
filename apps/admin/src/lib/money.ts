@@ -5,7 +5,7 @@ import type { L } from './text';
 export interface MoneyOverview {
   settings: FinanceSettings;
   withdrawals: (WithdrawalView & { sellerId: string; name: string | null; phone: string; shop: string | null })[];
-  accounts: { cashDesk: number; bank: number; driversHold: number; owedToSellers: number; transfersHeld: number; revenue: number };
+  accounts: { cashDesk: number; bank: number; driversHold: number; owedToSellers: number; transfersHeld: number; deliveryCredit?: number; revenue: number };
   drivers: { id: string; name: string | null; phone: string; owed: number; dueBy: string | null; blocked: 'limit' | 'late' | null }[];
   sellers: {
     id: string;

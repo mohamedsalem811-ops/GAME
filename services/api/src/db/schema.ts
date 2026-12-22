@@ -102,6 +102,8 @@ export const users = pgTable('users', {
   /** Signed in with an SMS code or a temporary password: must choose a new password first. */
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+  /** Their own invite code, made the first time they open the invite screen. */
+  inviteCode: text('invite_code').unique(),
   ...timestamps,
 });
 
@@ -158,6 +160,8 @@ export const driverProfiles = pgTable(
     cashOwedSince: timestamp('cash_owed_since', { withTimezone: true }),
     /** The driver lets their milestone cards show the full name; otherwise the first name only. */
     cardFullName: boolean('card_full_name').notNull().default(false),
+    /** When the driver finished the practice delivery in the app. */
+    practiceDoneAt: timestamp('practice_done_at', { withTimezone: true }),
     ...timestamps,
   },
   // Dispatch looks for online drivers near a pickup.
@@ -526,6 +530,8 @@ export const pushTokens = pgTable(
     platform: text('platform').notNull(),
     /** This phone's build has the offer chime. */
     offerSound: boolean('offer_sound').notNull().default(false),
+    /** How this phone shows an order's card: 'tag', 'live', or null for plain notifications. */
+    orderCard: text('order_card').$type<'tag' | 'live'>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -824,6 +830,8 @@ export const leads = pgTable(
     name: text('name').notNull(),
     phone: text('phone').notNull(),
     extra: text('extra').notNull().default(''),
+    /** The invite link they came through. */
+    inviteCode: text('invite_code'),
     status: leadStatusEnum('status').notNull().default('new'),
     note: text('note'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -997,3 +1005,32 @@ export const whatsappOptOuts = pgTable('whatsapp_opt_outs', {
   phone: text('phone').primaryKey(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * One person who joined with a code. The amounts are copied from Settings on the day they
+ * joined, so a later change never touches a reward already promised.
+ */
+export const invites = pgTable(
+  'invites',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    inviterId: uuid('inviter_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    inviteeId: uuid('invitee_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+    kind: leadKindEnum('kind').notNull(),
+    rewardInviter: integer('reward_inviter').notNull(),
+    rewardInvitee: integer('reward_invitee').notNull(),
+    deliveries: integer('deliveries').notNull(),
+    days: integer('days').notNull(),
+    monthlyMax: integer('monthly_max').notNull(),
+    /** 'expired' is worked out from the days, not stored. */
+    status: text('status').$type<'open' | 'held' | 'done' | 'cancelled'>().notNull().default('open'),
+    paidInviter: integer('paid_inviter'),
+    paidInvitee: integer('paid_invitee'),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    /** Why the office held or cancelled it. */
+    reason: text('reason'),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('invites_inviter_idx').on(t.inviterId, t.createdAt)],
+);

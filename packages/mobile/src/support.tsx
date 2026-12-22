@@ -50,7 +50,7 @@ const STATUS_TONE: Record<TicketSummary["status"], StatusTone> = {
 };
 
 /** The person's requests to Wasly, newest activity first. */
-export function SupportListScreen({ home }: { home: string }) {
+export function SupportListScreen({ home, practice = false }: { home: string; /** The practice screen is on for this person. */ practice?: boolean }) {
   const { L, lang } = useL();
   const { colors } = useTheme();
   const { request } = useAuth();
@@ -82,6 +82,14 @@ export function SupportListScreen({ home }: { home: string }) {
         title={L("طلب مساعدة جديد", "New request")}
         onPress={() => router.push("/support/new" as never)}
       />
+      {practice ? (
+        <Button
+          variant="secondary"
+          icon="play"
+          title={L("التدريب، بلا طلب حقيقي", "Practice, with no real order")}
+          onPress={() => router.push("/practice" as never)}
+        />
+      ) : null}
       {!tickets ? (
         list.error ? (
           <Txt tone="danger">{errorMessage(lang, list.error)}</Txt>

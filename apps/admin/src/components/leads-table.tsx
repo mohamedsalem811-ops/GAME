@@ -42,7 +42,10 @@ export function LeadsTable({ lang, rows }: { lang: Language; rows: LeadView[] })
               <td>{l.kind === 'seller' ? L('تاجر', 'Seller') : L('سائق', 'Driver')}</td>
               <td>{l.name}</td>
               <td><a href={`tel:${l.phone}`} dir="ltr">{formatLibyanPhone(l.phone)}</a></td>
-              <td>{l.extra || '—'}</td>
+              <td>
+                {l.extra || '—'}
+                {l.invitedBy && <div className="muted small">{L('دعاه', 'Invited by')} {l.invitedBy.name ?? l.invitedBy.code}</div>}
+              </td>
               <td>
                 <input
                   aria-label={L('ملاحظة', 'Note')}

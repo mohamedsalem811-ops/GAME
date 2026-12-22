@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 /** "Call me": a seller or a driver leaves a number and the office calls them back. */
-export function LeadForm({ ar }: { ar: boolean }) {
+export function LeadForm({ ar, inviteCode }: { ar: boolean; inviteCode?: string }) {
   const L = (a: string, e: string) => (ar ? a : e);
   const [kind, setKind] = useState<'seller' | 'driver'>('seller');
   const [name, setName] = useState('');
@@ -20,7 +20,7 @@ export function LeadForm({ ar }: { ar: boolean }) {
     const res = await fetch('/api/site/leads', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind, name, phone, extra, ...(trap ? { website: trap } : {}) }),
+      body: JSON.stringify({ kind, name, phone, extra, ...(inviteCode ? { inviteCode } : {}), ...(trap ? { website: trap } : {}) }),
     }).catch(() => null);
     if (res?.ok) return setState('done');
     setState('idle');

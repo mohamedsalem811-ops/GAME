@@ -35,6 +35,12 @@ export class DriverController {
     return this.drivers.join(me.sub, body);
   }
 
+  @Post('practice')
+  @HttpCode(HttpStatus.OK)
+  practice(@CurrentUser() me: AccessPayload) {
+    return this.drivers.practiceDone(me.sub);
+  }
+
   /** The contract this driver signed at the office, to read again in the app. */
   @Get('contract')
   contract(@CurrentUser() me: AccessPayload) {

@@ -31,6 +31,7 @@ import { DispatchService } from './dispatch.service';
 import { PushService } from '../push/push.service';
 import { TrackingService } from '../orders/tracking.service';
 import { readFinanceSettings } from '../money/finance-settings';
+import type { InvitePaid } from '../money/invites';
 import { FinanceService } from '../money/finance.service';
 import { PlacesService } from '../orders/places.service';
 
@@ -119,7 +120,7 @@ export class JobService {
     const gps = await this.near(driverId, job, 'drop', t);
     const now = t.at;
     const rules = await this.finance.rules();
-    let bonus = { launch: 0, target: 0 };
+    let bonus: Awaited<ReturnType<FinanceService['onDelivered']>> = { launch: 0, target: 0, invites: [] };
     await this.step(
       job,
       driverId,
@@ -137,6 +138,7 @@ export class JobService {
       },
     );
     this.push.seller('delivered', job);
+    this.push.inviteRewards(bonus.invites);
     this.cards.afterDelivery(job.sellerId, driverId);
     void this.tracking.sendDelivered(job.id);
     if (bonus.target) this.push.targetReached(driverId, rules.incentives.daily.deliveries, bonus.target);
@@ -241,6 +243,7 @@ export class JobService {
     const q = job.quote ? keptSomeQuote(job.quote, input.collected!, job.feePayer) : null;
     if (!q) throw new ApiError('invalid_input', HttpStatus.UNPROCESSABLE_ENTITY);
     const rules = await this.finance.rules();
+    let paid: InvitePaid[] = [];
     await this.step(
       job,
       driverId,
@@ -259,11 +262,12 @@ export class JobService {
         data: { ...data, collected: input.collected, piecesBack: input.piecesBack ?? 1 },
         at: now,
         after: async (tx, o) => {
-          await this.finance.onDelivered(tx, o, driverId, rules);
+          paid = (await this.finance.onDelivered(tx, o, driverId, rules)).invites;
         },
       },
     );
     this.push.seller('kept_some', job);
+    this.push.inviteRewards(paid);
     return this.view(driverId);
   }
 

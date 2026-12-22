@@ -7,6 +7,7 @@ import { ApiError } from '../common/api-error';
 import { KV_STORE, KvStore } from '../common/kv-store';
 import { DB, Db } from '../db/database';
 import { auditLog, OrderRow, orders } from '../db/schema';
+import type { InvitePaid } from '../money/invites';
 import { FinanceService } from '../money/finance.service';
 import { PricingService } from '../pricing/pricing.service';
 import { PushService } from '../push/push.service';
@@ -63,16 +64,18 @@ export class OfficeOrdersService {
   /** The delivery happened but the driver couldn't finish it in the app. Money is booked as usual. */
   async deliver(actorId: string, id: string, input: z.output<typeof officeDeliverSchema>) {
     const rules = await this.finance.rules();
+    let paid: InvitePaid[] = [];
     const { after } = await this.move(actorId, id, ['picked_up', 'failed'], 'deliver', input.reason, async (tx, o) => {
       const now = new Date();
       const cash = o.quote?.driverCollects ?? 0;
       const [u] = await this.update(tx, o, { status: 'delivered', deliveredAt: now, arrivedDropAt: o.arrivedDropAt ?? now, cashCollected: cash, failedAt: null, failReason: null });
-      await this.finance.onDelivered(tx, u, actorId, rules);
+      paid = (await this.finance.onDelivered(tx, u, actorId, rules)).invites;
       await recordEvent(tx, o.id, 'delivered', actorId, { by: 'office', note: input.reason, ...(cash ? { cash } : {}) });
       return u;
     });
     if (after.driverId) this.push.driverNotice(after.driverId, after, 'done');
     this.push.seller('delivered', after);
+    this.push.inviteRewards(paid);
     return after;
   }
 

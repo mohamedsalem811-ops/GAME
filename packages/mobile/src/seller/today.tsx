@@ -9,6 +9,8 @@ import { SellerOrder, useLoad, useSellerApi } from './data';
 import { statusText, zoneName } from './labels';
 import { featuresOf } from '../features';
 import { useSupportUnread } from '../support';
+import { InviteCodeCard } from '../invites';
+import { prefKey, usePref } from '../prefs';
 
 const go = (href: string) => router.push(href as never);
 const ACTIVE = ['pending', 'assigned', 'picked_up'];
@@ -20,7 +22,8 @@ export function SellerHomeScreen() {
   const { L, lang } = useL();
   const { setLanguage } = useI18n();
   const { colors, dark, setPreference } = useTheme();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const [guideClosed, setGuideClosed] = usePref(prefKey('guide_closed', user?.id));
   const sellerApi = useSellerApi();
   const profile = useLoad(sellerApi.profile);
   const addresses = useLoad(sellerApi.addresses);
@@ -42,6 +45,9 @@ export function SellerHomeScreen() {
   };
 
   const setupNeeded = profile.data && (!profile.data.complete || (addresses.data && addresses.data.length === 0));
+
+  // Until the first real order, or until the shop closes it. It stays under Help.
+  const showGuide = featuresOf(profile.data).shopGuide && !!orders.data && list.length === 0 && guideClosed !== undefined && guideClosed !== '1';
 
   return (
     <Screen
@@ -90,6 +96,22 @@ export function SellerHomeScreen() {
           </Row>
         </Card>
       ) : null}
+
+      {showGuide ? (
+        <Card style={{ backgroundColor: colors.accentSoft, borderColor: colors.accentSoft }}>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Txt variant="bodyStrong">{L('جرّب طلبك الأول', 'Try your first order')}</Txt>
+              <Txt variant="small" tone="muted">
+                {L('خمس خطوات في دقيقة، على هاتفك فقط. لا سائق ولا رسالة ولا مال.', 'Five steps in a minute, on your phone only. No driver, no message, no money.')}
+              </Txt>
+            </View>
+            <IconButton icon="close" tone="muted" label={L('إخفاء', 'Hide')} onPress={() => setGuideClosed('1')} />
+          </Row>
+          <Button variant="primary" icon="play" title={L('ابدأ التجربة', 'Start')} onPress={() => go('/practice')} />
+        </Card>
+      ) : null}
+      <InviteCodeCard />
 
       <View style={{ backgroundColor: colors.hero, borderRadius: radii.xl, padding: space.xl, gap: space.lg }}>
         <Txt variant="heading" tone="onHero">
@@ -153,6 +175,9 @@ export function SellerHomeScreen() {
         </Section>
       ) : null}
 
+      {featuresOf(profile.data).invites ? (
+        <Button variant="secondary" icon="share" title={L('ادعُ متجرًا أو سائقًا', 'Invite a shop or a driver')} onPress={() => go('/invite')} />
+      ) : null}
       {featuresOf(profile.data).shopCards ? (
         <Button variant="secondary" icon="image" title={L('بطاقاتي للمشاركة', 'My cards to share')} onPress={() => go('/cards')} />
       ) : null}

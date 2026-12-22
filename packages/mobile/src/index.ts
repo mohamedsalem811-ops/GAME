@@ -7,6 +7,7 @@ export { PasswordScreen } from './screens/password-screen';
 export { SignInSettings } from './screens/sign-in-settings';
 export { useAuth } from './auth';
 export { useI18n } from './i18n';
+export { featuresOf } from './features';
 export { API_URL } from './api';
 export { colors, spacing, radius, fontSize } from './theme';
 export * from './ds';

@@ -4,6 +4,7 @@ import { WhatsappForm } from '@/components/whatsapp-form';
 import { FeaturesForm } from '@/components/features-form';
 import { FinanceForm } from '@/components/finance-form';
 import { IncentivesForm } from '@/components/incentives-form';
+import { InvitesForm } from '@/components/invites-form';
 import { LegalForm } from '@/components/legal-form';
 import { OfficeForm } from '@/components/office-form';
 import { PrivacyForm } from '@/components/privacy-form';
@@ -21,6 +22,7 @@ const SECTIONS = [
   { id: 'fees', ar: 'الرسوم والحدود', en: 'Fees and limits' },
   { id: 'money', ar: 'المال والسحب', en: 'Money and withdrawals' },
   { id: 'bonuses', ar: 'مكافآت السائقين', en: 'Driver bonuses' },
+  { id: 'invites', ar: 'مكافأة الدعوات', en: 'Invite rewards' },
   { id: 'dispatch', ar: 'إرسال الطلبات للسائقين', en: 'Sending orders to drivers' },
   { id: 'office', ar: 'مكتب التسجيل', en: 'Registration office' },
   { id: 'website', ar: 'الموقع', en: 'Website' },
@@ -58,6 +60,7 @@ export default async function SettingsPage() {
       <div id="fees" className="jump-target"><SettingsForm lang={lang} canEdit={canEdit} /></div>
       <div id="money" className="jump-target"><FinanceForm lang={lang} canEdit={canEdit} /></div>
       <div id="bonuses" className="jump-target"><IncentivesForm lang={lang} canEdit={canEdit} /></div>
+      {(me.role === 'super_admin' || me.role === 'admin') && <div id="invites" className="jump-target"><InvitesForm lang={lang} canEdit={canEdit} /></div>}
       <div id="dispatch" className="jump-target"><DispatchForm lang={lang} canEdit={canEdit} /></div>
       <div id="office" className="jump-target"><OfficeForm lang={lang} canEdit={canEdit} /></div>
       <div id="website" className="jump-target"><WebsiteForm lang={lang} canEdit={canEdit} /></div>

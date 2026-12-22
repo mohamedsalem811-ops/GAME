@@ -136,6 +136,18 @@ export function SellerMoneyScreen() {
 
           {d.split ? <SplitCard split={d.split} /> : null}
 
+          {d.deliveryCredit ? (
+            <Card>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Txt variant="bodyStrong">{L('رصيد التوصيل', 'Delivery credit')}</Txt>
+                <Money amount={toLyd(d.deliveryCredit)} lang={lang} variant="bodyStrong" />
+              </Row>
+              <Txt variant="small" tone="muted">
+                {L('من الدعوات. يدفع رسوم توصيلك القادمة وحده، ولا يُسحب نقدًا.', 'From invites. It pays your next delivery fees by itself and can’t be withdrawn.')}
+              </Txt>
+            </Card>
+          ) : null}
+
           {bp && sheet ? <WithdrawSheet money={d} busy={busy} onCancel={() => setSheet(false)} onSend={(body) => act(() => api.withdraw(body))} /> : null}
 
           {w ? (

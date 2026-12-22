@@ -81,7 +81,7 @@ export const WEEKDAYS: [string, string][] = [
  * transfers waiting for delivery, earnings) and Wasly's own revenue count down.
  * Every movement is a set of entries that adds up to zero.
  */
-export const LEDGER_ACCOUNTS = ['driver', 'seller_cash', 'seller_bank', 'revenue', 'cash_desk', 'bank', 'transfers', 'payouts_pending'] as const;
+export const LEDGER_ACCOUNTS = ['driver', 'seller_cash', 'seller_bank', 'revenue', 'cash_desk', 'bank', 'transfers', 'payouts_pending', 'seller_credit'] as const;
 export type LedgerAccount = (typeof LEDGER_ACCOUNTS)[number];
 
 export const LEDGER_KINDS = [
@@ -105,6 +105,10 @@ export const LEDGER_KINDS = [
   /** Back to the shop: a rejected request, or a transfer the bank returned. */
   'payout_returned',
   'payout_fee',
+  /** An invite reached its target: delivery credit for a shop, money off the cash owed for a driver. */
+  'invite_reward',
+  /** A shop's delivery credit paying for a delivery or a fee. */
+  'credit_used',
 ] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
@@ -130,6 +134,8 @@ export const KIND_LABEL: Record<LedgerKind, [string, string]> = {
   payout_sent: ['حوالة مرسلة', 'Transfer sent'],
   payout_returned: ['رجوع مبلغ', 'Money returned'],
   payout_fee: ['رسوم حوالة', 'Transfer fee'],
+  invite_reward: ['مكافأة دعوة', 'Invite reward'],
+  credit_used: ['من رصيد التوصيل', 'From delivery credit'],
 };
 
 /* ---- Requests ---- */
@@ -250,6 +256,8 @@ export interface SellerMoney {
   available: Dirhams;
   /** What a withdrawal asked for now would be: the available balance within today's limit. */
   withdrawable: Dirhams;
+  /** Delivery credit from invites: pays for deliveries and fees, never withdrawn. Missing on an older server. */
+  deliveryCredit?: Dirhams;
   payoutMinimum: Dirhams;
   /** 0 = no limit. */
   dailyLimit: Dirhams;

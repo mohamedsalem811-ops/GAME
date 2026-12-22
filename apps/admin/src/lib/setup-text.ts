@@ -125,6 +125,18 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
     howAr: 'حساب مطوّر Google Play (25 دولارًا مرة واحدة) وحساب Apple Developer (99 دولارًا سنويًا) باسم الشركة. نصوص صفحات المتجر بالعربية والإنجليزية وإجابات "أمان البيانات" جاهزة في docs/store-listing.md. أول نسخة على Google Play تُرفع يدويًا من Play Console، وبعدها يرفعها Claude إلى الاختبار الداخلي. مفاتيح الرفع (حساب خدمة Google ومفتاح App Store Connect) تُضاف في expo.dev لا في المحادثة. للمراجعين: "دخول مراجعي المتاجر" في صفحة رموز الدخول.',
     howEn: 'A Google Play developer account ($25 once) and an Apple Developer account ($99 a year) in the company name. Store page texts in Arabic and English and the Data safety answers are ready in docs/store-listing.md. The first Google Play build is uploaded by hand in Play Console; after that Claude sends builds to internal testing. Upload keys (Google service account, App Store Connect key) go on expo.dev, never in the chat. For reviewers: "Store reviewer access" on the Login codes page.',
   },
+  first_days: {
+    ar: 'تجربة ميزات الأيام الأولى',
+    en: 'Try the first-days features',
+    howAr: 'اختر متجرًا واحدًا وسائقًا واحدًا. في الإعدادات ← الميزات الجديدة، شغّل لهما: طلب جديد مختصر، أزرار كبيرة، الطلب التدريبي، التوصيلة التدريبية، الدعوات، بطاقة الطلب. نفّذ طلبًا حقيقيًا من البداية للنهاية، ثم شغّل ما أعجبك للجميع وعلّم هذا البند.',
+    howEn: 'Choose one shop and one driver. In Settings → New features, turn on for them: simple new order, bigger buttons, the shop guide, the practice delivery, invites and the order card. Do one real order from start to finish, then turn on what you like for everyone and mark this done.',
+  },
+  invite_terms: {
+    ar: 'موافقة المحامي على شروط الدعوات',
+    en: 'Lawyer approves the invite terms',
+    howAr: 'الشروط القصيرة مكتوبة في docs/invite-terms.md وتظهر في التطبيق عند تشغيل المكافأة. أرسلها للمحامي قبل أن تشغّل «المكافأة مفعّلة» للجميع، ثم علّم هذا البند.',
+    howEn: 'The short terms are in docs/invite-terms.md and show in the app while the reward is on. Send them to the lawyer before you turn the reward on for everyone, then mark this done.',
+  },
   production_server: {
     ar: 'خادم الإطلاق الرسمي',
     en: 'Launch server',

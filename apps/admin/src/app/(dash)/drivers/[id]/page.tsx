@@ -8,6 +8,7 @@ import { makeL } from '@/lib/text';
 import { DriverPerformanceView } from '@/components/people/driver-performance';
 import { MONEY_ROLES } from '@/lib/money';
 import { DeletionNotice } from '@/components/people/deletion-notice';
+import { EnterInvite } from '@/components/people/enter-invite';
 import { PauseNotice } from '@/components/drivers/pause-notice';
 import '../../studio.css';
 
@@ -32,6 +33,11 @@ export default async function DriverPage({ params }: { params: Promise<{ id: str
       )}
       {driver.pausedUntil && <PauseNotice lang={lang} driverId={driver.id} until={driver.pausedUntil} canLift={['super_admin', 'admin', 'dispatcher'].includes(me.role)} />}
       <DriverRegistration lang={lang} initial={driver} canEdit={(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt} />
+      {(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt && (
+        <section className="card">
+          <EnterInvite lang={lang} userId={driver.id} />
+        </section>
+      )}
       {perf && <DriverPerformanceView lang={lang} driverId={id} p={perf} canSeeMoney={MONEY_ROLES.includes(me.role)} />}
       {(me.role === 'super_admin' || me.role === 'admin') && !driver.deletedAt && driver.registeredAt && (
         <section className="card">

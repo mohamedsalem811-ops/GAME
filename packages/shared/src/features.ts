@@ -32,6 +32,18 @@ export const FEATURES = [
   'demandMap',
   /** Customer messages by WhatsApp, with text messages as the fallback. */
   'whatsapp',
+  /** The short new-order screen: phone, place and money; the rest under "more options". */
+  'simpleOrder',
+  /** The driving screen: three large controls while on the way. */
+  'bigButtons',
+  /** A practice order for new shops. */
+  'shopGuide',
+  /** A practice delivery for new drivers. */
+  'practiceDelivery',
+  /** Invite a shop or a driver with a code. The reward has its own switch. */
+  'invites',
+  /** One notification per order that updates itself (Android). */
+  'orderCard',
 ] as const;
 export type FeatureKey = (typeof FEATURES)[number];
 
@@ -98,6 +110,9 @@ export const featureNumbersSchema = z.object({
   monthlyCardMinimum: int(0, 1000),
   /* WhatsApp */
   whatsappFallbackMinutes: int(1, 60),
+  /* Practice */
+  /** A driver who has never delivered must finish the practice before going online. */
+  practiceRequired: z.boolean(),
 });
 export type FeatureNumbers = z.infer<typeof featureNumbersSchema>;
 
@@ -134,6 +149,7 @@ export const DEFAULT_FEATURE_NUMBERS: FeatureNumbers = {
   unusualPayoutFactor: 3,
   monthlyCardMinimum: 10,
   whatsappFallbackMinutes: 2,
+  practiceRequired: false,
 };
 
 export const DEFAULT_FEATURE_SETTINGS: FeatureSettings = {

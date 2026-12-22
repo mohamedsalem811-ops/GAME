@@ -1,6 +1,7 @@
 import { FeaturesService } from '../features/features.service';
+import { practiceNeeded } from './practice';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, count, desc, eq, inArray, sql, SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, sql, SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   CONTRACT_EDITION,
@@ -209,7 +210,14 @@ export class DriversService {
       suspendedReason: d.status === 'suspended' ? d.suspendedReason : null,
       office: await this.office(),
       features: await this.features.flags(driverId),
+      practice: { doneAt: d.practiceDoneAt?.toISOString() ?? null, needed: await practiceNeeded(this.db, this.features, driverId) },
     };
+  }
+
+  /** The practice delivery is finished; only the first time counts. */
+  async practiceDone(driverId: string) {
+    await this.db.update(driverProfiles).set({ practiceDoneAt: new Date() }).where(and(eq(driverProfiles.userId, driverId), isNull(driverProfiles.practiceDoneAt)));
+    return this.me(driverId);
   }
 
   /** The request to join, sent from the app; it can be corrected until the office registers the driver. */
@@ -294,6 +302,7 @@ export class DriversService {
       documents,
       missing: missingForActivation({ ...d, documents, contractSigned: signed?.version === currentVersion }),
       contract: { signedVersion: signed?.version ?? null, signedAt: signed?.signedAt.toISOString() ?? null, currentVersion },
+      practiceDoneAt: d.practiceDoneAt?.toISOString() ?? null,
       releases: (await releaseCounts(this.db, [id])).get(id) ?? 0,
       delivered: await this.deliveredCount(id),
     };

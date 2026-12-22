@@ -21,6 +21,12 @@ const NAMES: Record<FeatureKey, { ar: string; en: string; hintAr: string; hintEn
   driverMilestones: { ar: 'إنجازات السائق', en: 'Driver milestones', hintAr: 'بطاقات عند الأرقام المهمة.', hintEn: 'Cards at the big numbers.' },
   demandMap: { ar: 'خريطة الطلب', en: 'Demand map', hintAr: 'المناطق المزدحمة مظللة على خريطة السائق.', hintEn: 'Busy zones shaded on the driver’s map.' },
   whatsapp: { ar: 'رسائل واتساب', en: 'WhatsApp messages', hintAr: 'يحتاج موافقة Meta ومفاتيحها على الخادم. الرسائل النصية بديل تلقائي.', hintEn: 'Needs Meta’s approval and its keys on the server. Text messages are the automatic fallback.' },
+  simpleOrder: { ar: 'طلب جديد مختصر', en: 'Simple new order', hintAr: 'الهاتف والمكان والفلوس فقط، والباقي تحت «خيارات أكثر». من يريد الشاشة الكاملة يختارها من حسابه.', hintEn: 'Phone, place and money only; the rest under “more options”. Anyone who prefers the full screen picks it in their account.' },
+  bigButtons: { ar: 'أزرار كبيرة أثناء القيادة', en: 'Bigger buttons while driving', hintAr: 'خريطة واتصال ووصلت، والباقي تحت «المزيد».', hintEn: 'Map, call and arrived; the rest under “more”.' },
+  shopGuide: { ar: 'طلب تدريبي للمتجر', en: 'First-order guide for shops', hintAr: 'خمس خطوات على الهاتف فقط: لا طلب ولا رسالة ولا مال.', hintEn: 'Five steps on the phone only: no order, no message, no money.' },
+  practiceDelivery: { ar: 'توصيلة تدريبية للسائق', en: 'Practice delivery for drivers', hintAr: 'من العرض إلى التسليم، بلا طلب حقيقي. يمكن جعلها شرطًا قبل العمل، في الأسفل.', hintEn: 'From the offer to the door, without a real order. It can be made a must before work, below.' },
+  invites: { ar: 'ادعُ متجرًا أو سائقًا', en: 'Invite a shop or a driver', hintAr: 'رمز ورابط لكل شخص. المكافأة لها مفتاح خاص في «مكافأة الدعوات».', hintEn: 'A code and a link for each person. The reward has its own switch under “Invite rewards”.' },
+  orderCard: { ar: 'بطاقة الطلب على شاشة القفل', en: 'Order card on the lock screen', hintAr: 'إشعار واحد لكل طلب يتحدّث وحده، في هواتف أندرويد.', hintEn: 'One notification per order that updates itself, on Android phones.' },
 };
 
 const MODES: { mode: FeatureMode; ar: string; en: string }[] = [
@@ -29,7 +35,7 @@ const MODES: { mode: FeatureMode; ar: string; en: string }[] = [
   { mode: 'everyone', ar: 'الجميع', en: 'Everyone' },
 ];
 
-type NumberKey = Exclude<keyof FeatureNumbers, 'bankCutoff' | 'autoApproveSmall'>;
+type NumberKey = Exclude<keyof FeatureNumbers, 'bankCutoff' | 'autoApproveSmall' | 'practiceRequired'>;
 /** scale 1000: the API keeps money in dirhams; the form shows dinars. */
 const NUMBERS: { group: [string, string]; fields: { key: NumberKey; ar: string; en: string; unit: [string, string]; scale?: number }[] }[] = [
   {
@@ -91,6 +97,7 @@ export function FeaturesForm({ lang, canEdit }: { lang: Language; canEdit: boole
   const [numbers, setNumbers] = useState<Record<NumberKey, string> | null>(null);
   const [cutoff, setCutoff] = useState('12:00');
   const [autoSmall, setAutoSmall] = useState(false);
+  const [practiceFirst, setPracticeFirst] = useState(false);
   const [phones, setPhones] = useState<Partial<Record<FeatureKey, string>>>({});
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -100,6 +107,7 @@ export function FeaturesForm({ lang, canEdit }: { lang: Language; canEdit: boole
     setNumbers(Object.fromEntries(ALL_FIELDS.map((f) => [f.key, String(v.numbers[f.key] / (f.scale ?? 1))])) as Record<NumberKey, string>);
     setCutoff(v.numbers.bankCutoff);
     setAutoSmall(v.numbers.autoApproveSmall);
+    setPracticeFirst(v.numbers.practiceRequired);
   }
 
   useEffect(() => {
@@ -148,6 +156,7 @@ export function FeaturesForm({ lang, canEdit }: { lang: Language; canEdit: boole
         ...(Object.fromEntries(ALL_FIELDS.map((f) => [f.key, f.key === 'unusualPayoutFactor' ? Number(numbers![f.key]) : Math.round(Number(numbers![f.key]) * (f.scale ?? 1))])) as Record<NumberKey, number>),
         bankCutoff: cutoff,
         autoApproveSmall: autoSmall,
+        practiceRequired: practiceFirst,
       },
     };
     const res = await api<View>('/admin/settings/features', { method: 'PUT', body: JSON.stringify(body) });
@@ -234,6 +243,11 @@ export function FeaturesForm({ lang, canEdit }: { lang: Language; canEdit: boole
           </div>
         </div>
       ))}
+      <h3>{L('التوصيلة التدريبية', 'Practice delivery')}</h3>
+      <label className="check">
+        <input type="checkbox" checked={practiceFirst} disabled={!canEdit} onChange={(e) => setPracticeFirst(e.target.checked)} />{' '}
+        {L('السائق الذي لم يوصّل من قبل يكملها قبل أن يبدأ العمل', 'A driver who has never delivered must finish it before going online')}
+      </label>
       {canEdit && (
         <div className="actions" style={{ marginBlockStart: 20 }}>
           <button type="submit">{L('حفظ', 'Save')}</button>

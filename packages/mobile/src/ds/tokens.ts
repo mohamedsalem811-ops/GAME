@@ -143,4 +143,4 @@ export const type = {
 export type TypeVariant = keyof typeof type;
 
 /** Minimum touch target. Drivers use the app with gloves, in the sun, on a moving bike. */
-export const touch = { min: 48, large: 64 } as const;
+export const touch = { min: 48, large: 64, huge: 80 } as const;

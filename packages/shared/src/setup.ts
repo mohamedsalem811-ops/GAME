@@ -22,6 +22,8 @@ export const SETUP_ITEMS = [
   'offsite_backups',
   'website',
   'whatsapp',
+  'first_days',
+  'invite_terms',
   // Before the official launch
   'google_maps',
   'map_tiles',

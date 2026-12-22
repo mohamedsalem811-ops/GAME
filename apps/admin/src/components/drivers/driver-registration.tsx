@@ -129,6 +129,12 @@ export function DriverRegistration({ lang, initial, canEdit }: { lang: Language;
               <span className={d.releases >= 3 ? 'error' : undefined}>{L(`أرجع ${d.releases} طلبًا قبل الاستلام`, `${d.releases} given back before pickup`)}</span>
             </p>
           )}
+          {d.practiceDoneAt && (
+            <p className="muted">
+              {L('أكمل التوصيلة التدريبية يوم', 'Finished the practice delivery on')}{' '}
+              {new Date(d.practiceDoneAt).toLocaleDateString(lang === 'ar' ? 'ar-LY-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Tripoli' })}
+            </p>
+          )}
         </div>
       </header>
 
