@@ -124,12 +124,9 @@ offline → notification disappears.
    `eas submit` to TestFlight.
 5. Internal testers: the pilot sellers and drivers by email (Play) and by Apple ID (TestFlight).
 
-## Next driver build (1.3.0)
+## Current builds (22 December 2026)
 
-The driver app's `version` in `apps/driver/app.json` goes from 1.2.0 to **1.3.0** with the next
-store build, because that build carries the offer chime (`assets/sounds/wasly_offer.wav`, added
-through the `expo-notifications` plugin). From 1.3.0 the app tells the server it has the chime,
-and offers on a locked phone ring with it on their own Android channel (`offers_chime`).
-Phones still on 1.2.0 keep the usual sound when locked and get the chime inside the app.
-Updates over the air reach each build only for its own version, so the switch happens once
-drivers install 1.3.0.
+Seller **1.5.1** and driver **1.4.1**, for Android and iPhone. They carry the live order card
+(seller, Android), picture sharing and the offer chime (driver, since 1.3.0). Updates over the air
+reach each build only for its own version, so phones on older builds need these installed first.
+Raise the version in `apps/<app>/app.json` whenever the native packages change.

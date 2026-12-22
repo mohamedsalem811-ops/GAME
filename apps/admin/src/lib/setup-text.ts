@@ -128,14 +128,14 @@ export const SETUP_TEXT: Record<SetupItem, { ar: string; en: string; howAr: stri
   first_days: {
     ar: 'تجربة ميزات الأيام الأولى',
     en: 'Try the first-days features',
-    howAr: 'اختر متجرًا واحدًا وسائقًا واحدًا. في الإعدادات ← الميزات الجديدة، شغّل لهما: طلب جديد مختصر، أزرار كبيرة، الطلب التدريبي، التوصيلة التدريبية، الدعوات، بطاقة الطلب. نفّذ طلبًا حقيقيًا من البداية للنهاية، ثم شغّل ما أعجبك للجميع وعلّم هذا البند.',
-    howEn: 'Choose one shop and one driver. In Settings → New features, turn on for them: simple new order, bigger buttons, the shop guide, the practice delivery, invites and the order card. Do one real order from start to finish, then turn on what you like for everyone and mark this done.',
+    howAr: 'ثبّت أولًا التطبيقين النهائيين (التاجر 1.5.1 والسائق 1.4.1) وتأكد أن الإشعارات تصل. اختر متجرًا واحدًا وسائقًا واحدًا. في الإعدادات ← الميزات الجديدة، شغّل لهما: طلب جديد مختصر، أزرار كبيرة، الطلب التدريبي، التوصيلة التدريبية، الدعوات، بطاقة الطلب. نفّذ طلبًا حقيقيًا من البداية للنهاية، ثم شغّل ما أعجبك للجميع وعلّم هذا البند.',
+    howEn: 'First install the final apps (seller 1.5.1 and driver 1.4.1) and check that notifications arrive. Choose one shop and one driver. In Settings → New features, turn on for them: simple new order, bigger buttons, the shop guide, the practice delivery, invites and the order card. Do one real order from start to finish, then turn on what you like for everyone and mark this done.',
   },
   invite_terms: {
     ar: 'موافقة المحامي على شروط الدعوات',
     en: 'Lawyer approves the invite terms',
-    howAr: 'الشروط القصيرة مكتوبة في docs/invite-terms.md وتظهر في التطبيق عند تشغيل المكافأة. أرسلها للمحامي قبل أن تشغّل «المكافأة مفعّلة» للجميع، ثم علّم هذا البند.',
-    howEn: 'The short terms are in docs/invite-terms.md and show in the app while the reward is on. Send them to the lawyer before you turn the reward on for everyone, then mark this done.',
+    howAr: 'الشروط القصيرة مكتوبة في docs/invite-terms.md (أرسل نسخة 22 ديسمبر، فهي تحل محل السابقة) وتظهر في التطبيق عند تشغيل المكافأة. أرسلها للمحامي قبل أن تشغّل «المكافأة مفعّلة» للجميع، ثم علّم هذا البند.',
+    howEn: 'The short terms are in docs/invite-terms.md (send the 22 December version; it replaces the earlier one) and show in the app while the reward is on. Send them to the lawyer before you turn the reward on for everyone, then mark this done.',
   },
   production_server: {
     ar: 'خادم الإطلاق الرسمي',
